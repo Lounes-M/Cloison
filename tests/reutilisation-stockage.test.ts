@@ -9,6 +9,7 @@ vi.mock('@/lib/env', () => ({
   },
 }))
 import { jwtVerify } from 'jose'
+import { MARGE_HORLOGE_JWT } from '@/lib/acces/emission-jwt'
 import { clientStockage } from '@/lib/acces/stockage'
 const cible = {
   dossierId: '11111111-1111-4111-8111-111111111111',
@@ -33,7 +34,11 @@ test('atteste source et destination avec signature et expiration courte', async 
     copie_piece: source.dossierId,
     copie_version: 'copie-v1',
   })
-  expect(p.exp! - p.iat!).toBe(300)
+  const maintenant = Math.floor(Date.now() / 1000)
+  expect(maintenant - p.iat!).toBeGreaterThanOrEqual(MARGE_HORLOGE_JWT)
+  expect(maintenant - p.iat!).toBeLessThanOrEqual(MARGE_HORLOGE_JWT + 1)
+  expect(p.exp! - maintenant).toBeGreaterThanOrEqual(299)
+  expect(p.exp! - maintenant).toBeLessThanOrEqual(300)
 })
 test('un depot ordinaire ne porte aucune autorisation de copie', async () => {
   await clientStockage(cible)
