@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { Route } from 'next'
 import { Icone } from '@/components/ui/Icone'
-import { cn } from '@/lib/utils'
+import { joindre } from '@/lib/classes'
 
 /** Couleur de l'etiquette. La case de la fleche reste orange, sauf sur `flame`. */
 const tones = {
@@ -68,26 +68,28 @@ export function Button({
   className,
   ...rest
 }: ButtonProps) {
-  const classes = cn(
-    'bouton group inline-flex max-w-full cursor-pointer items-stretch gap-[0.22rem] text-left',
+  // `inline-flex` vient de `.bouton` (couche `components`) : un appelant peut
+  // passer `hidden sm:inline-flex` sans que `tailwind-merge` ait a trancher.
+  const classes = joindre(
+    'bouton group max-w-full cursor-pointer items-stretch gap-[0.22rem] text-left',
     sizes[size],
     className,
   )
   const fleche = tone === 'flame' ? 'bg-ink text-white' : 'bg-flame text-white'
   const content = (
     <>
-      <span aria-hidden className={cn('bouton-fleche bouton-fleche-avant', fleche)}>
+      <span aria-hidden className={joindre('bouton-fleche bouton-fleche-avant', fleche)}>
         <Icone nom="fleche" />
       </span>
       <span
-        className={cn(
+        className={joindre(
           'rounded-brut flex min-h-[var(--bouton-h)] items-center px-[0.625rem] leading-tight',
           tones[tone],
         )}
       >
         {children}
       </span>
-      <span aria-hidden className={cn('bouton-fleche bouton-fleche-apres', fleche)}>
+      <span aria-hidden className={joindre('bouton-fleche bouton-fleche-apres', fleche)}>
         <Icone nom="fleche" />
       </span>
     </>

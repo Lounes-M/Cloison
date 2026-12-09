@@ -41,19 +41,24 @@ const PRERENDUES = [
 /** Pages publiques rendues a la demande, par construction (nonce, session). */
 const A_LA_DEMANDE = ['/demarrer', '/connexion']
 
-/** Plafonds par page, en octets compresses. */
+/**
+ * Plafonds par page, en octets compresses. Les scripts sont ceux qu'un
+ * navigateur actuel telecharge vraiment : les polyfills `nomodule` de Next
+ * (40 Ko) n'en font pas partie. Sur une page sans formulaire, il reste a peu
+ * pres 135 Ko de React et de Next, incompressibles, et quelques Ko a nous.
+ */
 const BUDGET_PAGE = {
   document: 40 * KO,
-  scripts: 215 * KO,
+  scripts: 175 * KO,
   styles: 26 * KO,
   polices: 45 * KO,
-  total: 320 * KO,
+  total: 240 * KO,
 }
 
 /** Plafonds des fichiers servis tels quels depuis `public/`. */
 const BUDGET_FICHIER = [
   { motif: /\.(jpe?g|png|webp|avif)$/, plafond: 260 * KO, nature: 'image' },
-  { motif: /\.(mp4|webm)$/, plafond: 1300 * KO, nature: 'video' },
+  { motif: /\.(mp4|webm)$/, plafond: 1000 * KO, nature: 'video' },
 ]
 const BUDGET_PUBLIC_TOTAL = 3600 * KO
 
@@ -97,6 +102,9 @@ export function ressourcesCritiques(html) {
   const ressources = { scripts: new Set(), styles: new Set(), polices: new Set() }
   for (const balise of balises) {
     if (balise.startsWith('<script')) {
+      // `nomodule` : les polyfills de Next. Un navigateur qui lit les modules,
+      // c'est-a-dire tous ceux que le site vise, ne les telecharge jamais.
+      if (/\snomodule\b/i.test(balise)) continue
       const src = attribut(balise, 'src')
       if (src?.startsWith('/')) ressources.scripts.add(src)
       continue
@@ -234,6 +242,7 @@ assert.deepEqual(
   ressourcesCritiques(
     '<link rel="stylesheet" href="/a.css"/><link rel="preload" as="font" href="/f.woff2?x=1&amp;y=2"/>' +
       '<script src="/b.js" async=""></script><script src="https://exemple.invalid/c.js"></script>' +
+      '<script src="/polyfills.js" noModule=""></script>' +
       '<link rel="preload" as="image" href="/i.jpg"/>',
   ),
   {
