@@ -1,6 +1,11 @@
 import type { NextConfig } from 'next'
 
-import { politiqueStatique, sourcePolitiqueStatique } from './lib/securite/csp'
+import {
+  enteteReportingEndpoints,
+  lireEmpreintes,
+  politiqueStatique,
+  sourcePolitiqueStatique,
+} from './lib/securite/csp'
 
 /**
  * En-tetes de securite appliques a toutes les reponses.
@@ -8,7 +13,7 @@ import { politiqueStatique, sourcePolitiqueStatique } from './lib/securite/csp'
  * La Content-Security-Policy n'est pas ici mais juste en dessous, parce
  * qu'elle a deux formes : celle du site public, statique, declaree dans ce
  * fichier, et celle de l'applicatif, avec un nonce par requete, posee par le
- * middleware. Le raisonnement est dans `lib/securite/csp.ts`.
+ * proxy. Le raisonnement est dans `lib/securite/csp.ts`.
  */
 const securityHeaders = [
   {
@@ -44,7 +49,28 @@ const securityHeaders = [
     key: 'Cross-Origin-Opener-Policy',
     value: 'same-origin',
   },
+  {
+    // Ou le navigateur envoie les refus de la Content-Security-Policy : le
+    // groupe que ses directives `report-to` nomment.
+    key: 'Reporting-Endpoints',
+    value: enteteReportingEndpoints(),
+  },
 ]
+
+/**
+ * Les empreintes des scripts et des styles en ligne des pages prerendues.
+ *
+ * Elles ne peuvent etre connues qu'une fois le HTML produit : le build tourne
+ * donc deux fois (`scripts/construire.mjs`). La premiere passe les releve, la
+ * seconde les recoit ici, avec l'identifiant de build de la premiere pour que
+ * le HTML, donc les empreintes, soit le meme. Hors de ce script, les deux
+ * variables sont absentes et rien ne change.
+ */
+const empreintesEnLigne = {
+  scripts: lireEmpreintes(process.env.CSP_EMPREINTES_SCRIPTS),
+  styles: lireEmpreintes(process.env.CSP_EMPREINTES_STYLES),
+}
+const identifiantDeBuild = process.env.CSP_IDENTIFIANT_BUILD?.trim()
 
 /**
  * URL publique du site, resolue une seule fois au build et exposee a tout le
@@ -108,6 +134,9 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   typedRoutes: true,
+
+  // `null` laisse Next tirer le sien : voir `empreintesEnLigne` plus haut.
+  generateBuildId: () => identifiantDeBuild || null,
 
   // `@napi-rs/canvas` charge un binaire natif (`.node`) que Turbopack ne sait
   // pas emballer, et `pdfjs-dist` va chercher ses polices sur disque a cote de
@@ -204,12 +233,17 @@ const nextConfig: NextConfig = {
         headers: securityHeaders,
       },
       {
-        // Le site public seulement : l'applicatif et `/demarrer` recoivent leur
-        // politique, avec nonce, du proxy. Deux en-tetes CSP sur la meme
-        // reponse s'appliqueraient tous les deux. Le reste du marketing reste
-        // prerendu, donc avec `'unsafe-inline'` : voir `lib/securite/csp.ts`.
+        // Les pages prerendues et ce qui n'est pas une page : tout le reste
+        // recoit sa politique, avec nonce, du proxy. Deux en-tetes CSP sur la
+        // meme reponse s'appliqueraient tous les deux. Voir
+        // `lib/securite/csp.ts`.
         source: sourcePolitiqueStatique(),
-        headers: [{ key: 'Content-Security-Policy', value: politiqueStatique() }],
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: politiqueStatique(process.env.NODE_ENV === 'production', empreintesEnLigne),
+          },
+        ],
       },
     ]
   },

@@ -2,8 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import {
-  PAGES_NONCE_PUBLIQUES,
+  CHEMIN_RAPPORTS_CSP,
+  PAGES_PRERENDUES,
   SEGMENTS_APPLICATIFS,
+  enteteReportingEndpoints,
+  estCheminApplicatif,
+  lireEmpreintes,
+  motifProxyReste,
   nouveauNonce,
   politiqueAvecNonce,
   politiqueStatique,
@@ -14,9 +19,9 @@ import {
  * La Content-Security-Policy.
  *
  * Ce qui se teste ici n'est pas qu'une politique existe, mais qu'elle
- * interdit ce qu'elle doit interdire, et qu'aucune page de l'applicatif ne
- * puisse tomber, par oubli, sous la politique du site public, celle qui
- * laisse passer les scripts en ligne.
+ * interdit ce qu'elle doit interdire, et que chaque page recoive une
+ * politique et une seule : celle a empreintes si elle est prerendue, celle a
+ * nonce sinon.
  */
 
 const racine = join(import.meta.dirname, '..')
@@ -59,6 +64,17 @@ describe('la politique de l applicatif', () => {
     expect(d.get('upgrade-insecure-requests')).toBe('')
   })
 
+  test('un bloc de style ne vient que de nos fichiers ou porte le nonce', () => {
+    expect(d.get('style-src-elem')).toBe(`'self' 'nonce-${nonce}'`)
+    expect(d.get('style-src-attr')).toBe(`'unsafe-inline'`)
+  })
+
+  test('les refus sont remontes a notre route', () => {
+    expect(d.get('report-uri')).toBe(CHEMIN_RAPPORTS_CSP)
+    expect(d.get('report-to')).toBe('csp')
+    expect(enteteReportingEndpoints()).toBe(`csp="${CHEMIN_RAPPORTS_CSP}"`)
+  })
+
   test('un nonce trop court ou mal forme est refuse', () => {
     for (const mauvais of ['', 'court', "abc'; script-src *", 'a'.repeat(15)]) {
       expect(() => politiqueAvecNonce(mauvais, true)).toThrow('Nonce CSP invalide')
@@ -72,14 +88,34 @@ describe('la politique de l applicatif', () => {
   })
 })
 
-describe('la politique du site public', () => {
-  const d = directives(politiqueStatique(true))
+describe('la politique des pages prerendues', () => {
+  const script = 'sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+  const style = 'sha256-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB='
+  const d = directives(politiqueStatique(true, { scripts: [script], styles: [style] }))
 
-  test('elle admet les scripts en ligne de Next, et rien d autre', () => {
-    // Le site public est prerendu : pas de nonce possible. C'est la concession
-    // documentee, et elle ne vaut que la ou aucun tiers ne saisit rien.
-    expect(d.get('script-src')).toBe(`'self' 'unsafe-inline'`)
+  test('seuls nos fichiers et les scripts releves au build s executent', () => {
+    expect(d.get('script-src')).toBe(`'self' '${script}'`)
+    expect(d.get('script-src')).not.toContain(`'unsafe-inline'`)
     expect(d.get('script-src')).not.toContain(`'unsafe-eval'`)
+  })
+
+  test('un bloc de style injecte est refuse, un attribut reste admis', () => {
+    expect(d.get('style-src-elem')).toBe(`'self' '${style}'`)
+    expect(d.get('style-src-elem')).not.toContain(`'unsafe-inline'`)
+    expect(d.get('style-src-attr')).toBe(`'unsafe-inline'`)
+  })
+
+  test('sans empreintes, la premiere passe du build garde les scripts en ligne', () => {
+    expect(directives(politiqueStatique(true)).get('script-src')).toBe(`'self' 'unsafe-inline'`)
+  })
+
+  test('une empreinte mal formee n atteint jamais l en-tete', () => {
+    for (const mauvaise of ["sha256-abc'; script-src *", 'sha1-abc', `${script};`]) {
+      expect(() => politiqueStatique(true, { scripts: [mauvaise], styles: [] })).toThrow()
+      expect(() => lireEmpreintes(mauvaise)).toThrow('Empreinte CSP invalide')
+    }
+    expect(lireEmpreintes(undefined)).toEqual([])
+    expect(lireEmpreintes(` ${script}  ${style} `)).toEqual([script, style])
   })
 
   test('elle interdit la meme chose que l applicatif pour le reste', () => {
@@ -87,17 +123,21 @@ describe('la politique du site public', () => {
     expect(d.get('object-src')).toBe(`'none'`)
     expect(d.get('connect-src')).toBe(`'self'`)
     expect(d.get('form-action')).toBe(`'self'`)
+    expect(d.get('report-uri')).toBe(CHEMIN_RAPPORTS_CSP)
+    expect(d.get('report-to')).toBe('csp')
   })
 
   test('en developpement seulement, le rechargement a chaud passe', () => {
-    const dev = directives(politiqueStatique(false))
+    const dev = directives(politiqueStatique(false, { scripts: [script], styles: [] }))
     expect(dev.get('script-src')).toContain(`'unsafe-eval'`)
+    expect(dev.get('script-src')).toContain(`'unsafe-inline'`)
     expect(dev.get('connect-src')).toContain('ws:')
     expect(dev.has('upgrade-insecure-requests')).toBe(false)
+    expect(dev.has('style-src-elem')).toBe(false)
   })
 })
 
-describe('aucune page de l applicatif ne tombe sous la politique du site public', () => {
+describe('chaque chemin recoit une politique et une seule', () => {
   /** Les segments d'URL de premier niveau sous les groupes applicatifs. */
   function segmentsSurLeDisque(): string[] {
     return ['(agence)', '(porteur)']
@@ -110,40 +150,97 @@ describe('aucune page de l applicatif ne tombe sous la politique du site public'
   }
 
   /** Le `matcher` du proxy, tel que Next le lit : ecrit en clair. */
-  function motifsDuMiddleware(): string[] {
+  function motifsDuProxy(): string[] {
     const source = readFileSync(join(racine, 'proxy.ts'), 'utf8')
     const bloc = /matcher:\s*\[([^\]]*)\]/.exec(source)
     expect(bloc, 'le matcher du proxy doit etre un tableau litteral').not.toBeNull()
-    return [...bloc![1]!.matchAll(/'([^']+)'/g)].map((m) => m[1]!)
+    // `\\.` dans le source est `\.` dans la chaine que Next recoit.
+    return [...bloc![1]!.matchAll(/'([^']+)'/g)].map((m) => m[1]!.replaceAll('\\\\', '\\'))
   }
+
+  /** Le proxy traite-t-il ce chemin ? Les motifs, lus comme Next les lit. */
+  function sousLeProxy(chemin: string): boolean {
+    return motifsDuProxy().some((motif) =>
+      motif.endsWith('/:path*')
+        ? chemin === motif.slice(0, -'/:path*'.length) ||
+          chemin.startsWith(motif.slice(0, -':path*'.length))
+        : new RegExp(`^${motif}$`).test(chemin),
+    )
+  }
+
+  const statique = new RegExp(`^${sourcePolitiqueStatique()}$`)
 
   test('la liste, le proxy et les dossiers disent la meme chose', () => {
     const attendus = [...SEGMENTS_APPLICATIFS].sort()
-    const motifs = motifsDuMiddleware()
-    const pages = [...PAGES_NONCE_PUBLIQUES].map((page) => `${page}/:path*`)
+    const motifs = motifsDuProxy()
     const segments = motifs
-      .filter((motif) => !pages.includes(motif))
+      .filter((motif) => motif.endsWith('/:path*'))
       .map((motif) => motif.slice(1, motif.indexOf('/:path*')))
       .sort()
     expect(segmentsSurLeDisque()).toEqual(attendus)
     expect(segments).toEqual(attendus)
-    expect(motifs.filter((motif) => pages.includes(motif)).sort()).toEqual([...pages].sort())
+    expect(motifs.filter((motif) => !motif.endsWith('/:path*'))).toEqual([motifProxyReste()])
   })
 
-  test('l exclusion du site public couvre l applicatif et l ouverture', () => {
+  test('la configuration applique la politique statique a sa source', () => {
     const config = readFileSync(join(racine, 'next.config.ts'), 'utf8')
-    expect(config).toContain('sourcePolitiqueStatique()')
-    const exclusion = new RegExp(`^${sourcePolitiqueStatique()}`)
+    expect(config).toContain('source: sourcePolitiqueStatique()')
+  })
+
+  test('une page prerendue recoit les empreintes, jamais le nonce', () => {
+    for (const page of PAGES_PRERENDUES) {
+      expect(statique.test(page), page).toBe(true)
+      expect(sousLeProxy(page), page).toBe(false)
+    }
+  })
+
+  test('une page rendue a la requete recoit le nonce, jamais les empreintes', () => {
+    const dynamiques = [
+      ...SEGMENTS_APPLICATIFS.flatMap((s) => [`/${s}`, `/${s}/quelque-chose`, `/${s}/a.b.c`]),
+      '/demarrer',
+      '/en/demarrer',
+      '/candidater/ABC123',
+      '/en/candidater/ABC123',
+      '/en/connexion',
+      '/nulle-part',
+      '/en/nulle-part',
+      '/agences/nulle-part',
+      '/garanties',
+      '/lienvers',
+      '/apis',
+    ]
+    for (const chemin of dynamiques) {
+      expect(sousLeProxy(chemin), chemin).toBe(true)
+      expect(statique.test(chemin), chemin).toBe(false)
+    }
+  })
+
+  test('ce qui n est pas une page garde la politique statique, sans proxy', () => {
+    for (const chemin of [
+      '/api/securite/csp',
+      '/api/paiement/webhook',
+      '/_next/static/chunks/a.js',
+      '/_next/image',
+      '/accueil/photo.jpg',
+      '/favicon.ico',
+      '/robots.txt',
+      '/sitemap.xml',
+      '/manifest.webmanifest',
+      '/opengraph-image',
+      '/twitter-image',
+    ]) {
+      expect(statique.test(chemin), chemin).toBe(true)
+      expect(sousLeProxy(chemin), chemin).toBe(false)
+    }
+  })
+
+  test('seul l applicatif est ecarte des moteurs de recherche', () => {
     for (const segment of SEGMENTS_APPLICATIFS) {
-      expect(exclusion.test(`/${segment}`), segment).toBe(false)
-      expect(exclusion.test(`/${segment}/quelque-chose`), segment).toBe(false)
+      expect(estCheminApplicatif(`/${segment}`)).toBe(true)
+      expect(estCheminApplicatif(`/${segment}/suite`)).toBe(true)
     }
-    for (const page of PAGES_NONCE_PUBLIQUES) {
-      expect(exclusion.test(page), page).toBe(false)
-      expect(exclusion.test(`${page}/suite`), page).toBe(false)
-    }
-    for (const publique of ['/', '/agences', '/en', '/en/agences', '/garanties', '/lienvers']) {
-      expect(exclusion.test(publique), publique).toBe(true)
+    for (const publique of ['/', '/demarrer', '/candidater/ABC', '/en/connexion', '/lienvers']) {
+      expect(estCheminApplicatif(publique), publique).toBe(false)
     }
   })
 })

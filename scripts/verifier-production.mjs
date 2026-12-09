@@ -55,9 +55,19 @@ function politique(headers, prive, nonces) {
   exiger(directives.has('upgrade-insecure-requests'))
   const scripts = directives.get('script-src') ?? []
   exiger(!scripts.includes("'unsafe-eval'"))
+  exiger(!scripts.includes("'unsafe-inline'"))
+  // Les refus sont remontes, et un bloc de style ne vient que de nos fichiers.
+  exiger(directives.get('report-uri')?.join(' ') === '/api/securite/csp')
+  exiger(directives.get('report-to')?.join(' ') === 'csp')
+  exiger(headers.get('reporting-endpoints') === 'csp="/api/securite/csp"')
+  const styles = directives.get('style-src-elem') ?? []
+  exiger(styles.includes("'self'") && !styles.includes("'unsafe-inline'"))
   if (!prive) {
+    // Une page prerendue : nos fichiers, et les empreintes relevees au build.
     exiger(
-      scripts.length === 2 && scripts.includes("'self'") && scripts.includes("'unsafe-inline'"),
+      scripts.length >= 2 &&
+        scripts.includes("'self'") &&
+        scripts.every((v) => v === "'self'" || /^'sha256-[A-Za-z0-9+/]{43}='$/.test(v)),
     )
     return
   }
