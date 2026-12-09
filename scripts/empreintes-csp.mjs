@@ -62,25 +62,45 @@ function fichierDe(page) {
   return join(app, page === '/' ? 'index.html' : `${page.slice(1)}.html`)
 }
 
-async function inscrire() {
-  const { PAGES_PRERENDUES, politiquePrerendue } = await import('../lib/securite/csp.ts')
+const PROVISOIRE = /(^|;\s*)script-src 'self' 'unsafe-inline'(?=;|$)/
+const STYLES = /(^|;\s*)style-src-elem 'self'(?=;|$)/
+const EMPREINTE = /^sha256-[A-Za-z0-9+/]{43}=$/
+
+/**
+ * La politique d'une page, a partir de sa valeur provisoire : les empreintes
+ * prennent la place d'`'unsafe-inline'`. Le reste de la politique n'est pas
+ * reecrit ici : il reste celui de `lib/securite/csp.ts`, que ce script
+ * n'importe pas pour ne dependre d'aucune lecture de TypeScript par Node.
+ */
+export function politiqueAvecEmpreintes(provisoire, blocs) {
+  for (const e of [...blocs.scripts, ...blocs.styles]) assert.match(e, EMPREINTE)
+  assert.match(provisoire, PROVISOIRE, 'La valeur provisoire a change de forme')
+  assert.match(provisoire, STYLES, 'style-src-elem a change de forme')
+  const liste = (empreintes) => ["'self'", ...empreintes.map((e) => `'${e}'`)].join(' ')
+  return provisoire
+    .replace(PROVISOIRE, (_, avant) => `${avant}script-src ${liste(blocs.scripts)}`)
+    .replace(STYLES, (_, avant) => `${avant}style-src-elem ${liste(blocs.styles)}`)
+}
+
+if (import.meta.main) {
   assert.ok(existsSync(manifeste), 'Lancer `next build` avant ce script')
+  const routes = JSON.parse(readFileSync(manifeste, 'utf8'))
+  // Les regles a valeur provisoire sont celles des pages prerendues, une par
+  // page, declarees par `next.config.ts` d'apres `PAGES_PRERENDUES`.
+  const regles = routes.headers.filter((regle) =>
+    regle.headers.some((e) => e.key === ENTETE && PROVISOIRE.test(e.value)),
+  )
   assert.deepEqual(
+    regles.map((regle) => regle.source).sort(),
     pagesPrerendues(),
-    [...PAGES_PRERENDUES].sort(),
     'PAGES_PRERENDUES (lib/securite/csp.ts) et le motif du proxy doivent lister exactement les pages prerendues',
   )
-  const routes = JSON.parse(readFileSync(manifeste, 'utf8'))
   let total = 0
-  for (const page of PAGES_PRERENDUES) {
-    const blocs = blocsEnLigne(readFileSync(fichierDe(page), 'utf8'))
-    assert.ok(blocs.scripts.length > 0, `Aucun script en ligne dans ${page} : le HTML a change`)
-    const regles = routes.headers.filter(
-      (regle) => regle.source === page && regle.headers.some((e) => e.key === ENTETE),
-    )
-    assert.equal(regles.length, 1, `Une regle d'en-tete et une seule est attendue pour ${page}`)
-    const entete = regles[0].headers.find((e) => e.key === ENTETE)
-    entete.value = politiquePrerendue(true, blocs)
+  for (const regle of regles) {
+    const blocs = blocsEnLigne(readFileSync(fichierDe(regle.source), 'utf8'))
+    assert.ok(blocs.scripts.length > 0, `Aucun script en ligne dans ${regle.source}`)
+    const entete = regle.headers.find((e) => e.key === ENTETE)
+    entete.value = politiqueAvecEmpreintes(entete.value, blocs)
     total += blocs.scripts.length
   }
   // Rien ne doit rester sous la valeur provisoire.
@@ -94,17 +114,6 @@ async function inscrire() {
   }
   writeFileSync(manifeste, JSON.stringify(routes, null, 2))
   console.log(
-    `CSP : ${PAGES_PRERENDUES.length} pages prerendues, ${total} scripts en ligne autorises par empreinte.`,
+    `CSP : ${regles.length} pages prerendues, ${total} scripts en ligne autorises par empreinte.`,
   )
-}
-
-// Diagnostic temporaire : l'apercu Vercel echoue sans journal lisible d'ici.
-// Avec `--tolerant`, un echec de ce script ne fait pas echouer le build.
-if (import.meta.main) {
-  try {
-    await inscrire()
-  } catch (erreur) {
-    if (!process.argv.includes('--tolerant')) throw erreur
-    console.error('CSP : empreintes non inscrites', erreur)
-  }
 }
