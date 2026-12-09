@@ -682,6 +682,8 @@
     display: flex;
     align-items: center;
     gap: 0.625rem;
+    /* Sans largeur propre, `left: 50%` ne laisserait que la moitie de l'ecran. */
+    width: max-content;
     max-width: calc(100vw - 2rem);
     padding: 0.625rem 1rem;
     border: 1px solid color-mix(in srgb, var(--color-ink) 15%, transparent);
