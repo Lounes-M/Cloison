@@ -1,10 +1,11 @@
 import type { NextConfig } from 'next'
 
 import {
+  PAGES_PRERENDUES,
   enteteReportingEndpoints,
-  lireEmpreintes,
-  politiqueStatique,
-  sourcePolitiqueStatique,
+  politiqueHorsPages,
+  politiquePrerendue,
+  sourceHorsPages,
 } from './lib/securite/csp'
 
 /**
@@ -56,21 +57,6 @@ const securityHeaders = [
     value: enteteReportingEndpoints(),
   },
 ]
-
-/**
- * Les empreintes des scripts et des styles en ligne des pages prerendues.
- *
- * Elles ne peuvent etre connues qu'une fois le HTML produit : le build tourne
- * donc deux fois (`scripts/construire.mjs`). La premiere passe les releve, la
- * seconde les recoit ici, avec l'identifiant de build de la premiere pour que
- * le HTML, donc les empreintes, soit le meme. Hors de ce script, les deux
- * variables sont absentes et rien ne change.
- */
-const empreintesEnLigne = {
-  scripts: lireEmpreintes(process.env.CSP_EMPREINTES_SCRIPTS),
-  styles: lireEmpreintes(process.env.CSP_EMPREINTES_STYLES),
-}
-const identifiantDeBuild = process.env.CSP_IDENTIFIANT_BUILD?.trim()
 
 /**
  * URL publique du site, resolue une seule fois au build et exposee a tout le
@@ -134,9 +120,6 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   typedRoutes: true,
-
-  // `null` laisse Next tirer le sien : voir `empreintesEnLigne` plus haut.
-  generateBuildId: () => identifiantDeBuild || null,
 
   // `@napi-rs/canvas` charge un binaire natif (`.node`) que Turbopack ne sait
   // pas emballer, et `pdfjs-dist` va chercher ses polices sur disque a cote de
@@ -233,18 +216,21 @@ const nextConfig: NextConfig = {
         headers: securityHeaders,
       },
       {
-        // Les pages prerendues et ce qui n'est pas une page : tout le reste
-        // recoit sa politique, avec nonce, du proxy. Deux en-tetes CSP sur la
-        // meme reponse s'appliqueraient tous les deux. Voir
+        // Ce qui n'est pas une page, hors applicatif. Toute page rendue a la
+        // requete recoit sa politique, avec nonce, du proxy : deux en-tetes
+        // CSP sur la meme reponse s'appliqueraient tous les deux. Voir
         // `lib/securite/csp.ts`.
-        source: sourcePolitiqueStatique(),
-        headers: [
-          {
-            key: 'Content-Security-Policy',
-            value: politiqueStatique(process.env.NODE_ENV === 'production', empreintesEnLigne),
-          },
-        ],
+        source: sourceHorsPages(),
+        headers: [{ key: 'Content-Security-Policy', value: politiqueHorsPages() }],
       },
+      // Une regle par page prerendue. La valeur declaree ici admet encore les
+      // scripts en ligne : leurs empreintes ne se connaissent qu'une fois le
+      // HTML produit. `scripts/empreintes-csp.mjs` les releve a la fin du
+      // build et remplace cette valeur, page par page.
+      ...PAGES_PRERENDUES.map((page) => ({
+        source: page,
+        headers: [{ key: 'Content-Security-Policy', value: politiquePrerendue() }],
+      })),
     ]
   },
 }

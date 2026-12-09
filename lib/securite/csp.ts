@@ -13,9 +13,10 @@
  * 1. Les pages prerendues au build, le marketing et les pages juridiques,
  *    n'ont pas de nonce par requete : leur HTML est fige. Leurs scripts en
  *    ligne, ceux que Next pose pour hydrater, sont autorises un par un, par
- *    leur empreinte SHA-256, calculee au build sur le HTML reellement
- *    produit (`scripts/construire.mjs`). Un script injecte n'a pas
- *    l'empreinte d'un script connu : il ne s'execute pas.
+ *    leur empreinte SHA-256, relevee apres le build sur le HTML reellement
+ *    produit et inscrite dans l'en-tete de chaque page
+ *    (`scripts/empreintes-csp.mjs`). Un script injecte n'a pas l'empreinte
+ *    d'un script connu : il ne s'execute pas.
  *
  * 2. Tout le reste est rendu a chaque requete : l'applicatif, agence et
  *    porteurs de lien, les pages publiques dynamiques (`/demarrer`,
@@ -67,8 +68,8 @@ export const SEGMENTS_APPLICATIFS = [
  * page prerendue absente d'ici passerait par le proxy, recevrait une
  * politique a nonce que son HTML fige ne porte pas, et ses scripts seraient
  * refuses ; une page dynamique ecrite ici recevrait des empreintes qui ne
- * sont pas les siennes. `scripts/construire.mjs` compare la liste au build
- * et le fait echouer dans les deux cas.
+ * sont pas les siennes. `scripts/empreintes-csp.mjs` compare la liste au
+ * build et le fait echouer dans les deux cas.
  */
 export const PAGES_PRERENDUES = [
   '/',
@@ -116,14 +117,15 @@ export function motifProxyReste(): string {
 }
 
 /**
- * Source Next des en-tetes de la politique statique : le complement exact du
- * proxy. Les pages prerendues, et ce qui n'est pas une page, hors applicatif.
- * Deux en-tetes CSP sur la meme reponse s'appliqueraient tous les deux : un
- * test verifie qu'un chemin ne recoit jamais les deux politiques.
+ * Source Next des en-tetes de ce qui n'est pas une page, hors applicatif :
+ * routes d'API, fichiers, images de partage. Avec les pages prerendues, qui
+ * ont chacune leur regle, c'est le complement exact du proxy. Deux en-tetes
+ * CSP sur la meme reponse s'appliqueraient tous les deux : un test verifie
+ * qu'un chemin ne recoit jamais deux politiques.
  */
-export function sourcePolitiqueStatique(): string {
+export function sourceHorsPages(): string {
   const applicatif = `(?!(?:${SEGMENTS_APPLICATIFS.join('|')})(?:/|$))`
-  return `/(${applicatif}(?:api(?:/.*)?|_next(?:/.*)?|opengraph-image|twitter-image|.*\\.\\w+|(?:${alternativePrerendues()})?))`
+  return `/(${applicatif}(?:api(?:/.*)?|_next(?:/.*)?|opengraph-image|twitter-image|.*\\.\\w+))`
 }
 
 /** Le chemin est-il sous l'applicatif, agence ou porteur de lien ? */
@@ -180,56 +182,52 @@ function commun(production: boolean, stylesAdmis: readonly string[]): string[] {
   ]
 }
 
-/** Les empreintes des blocs en ligne des pages prerendues, relevees au build. */
+/** Les empreintes des blocs en ligne d'une page prerendue, relevees au build. */
 export type EmpreintesEnLigne = { scripts: readonly string[]; styles: readonly string[] }
 
 const EMPREINTE = /^sha256-[A-Za-z0-9+/]{43}=$/
 
 /**
- * Lit une liste d'empreintes separees par des espaces, telle que le script de
- * build la passe en variable d'environnement. Une valeur mal formee leve : elle
- * finirait sinon telle quelle dans un en-tete.
- */
-export function lireEmpreintes(valeur: string | undefined): string[] {
-  const empreintes = (valeur ?? '').split(/\s+/).filter(Boolean)
-  for (const empreinte of empreintes) {
-    if (!EMPREINTE.test(empreinte)) throw new Error('Empreinte CSP invalide.')
-  }
-  return empreintes
-}
-
-/**
- * La politique des pages prerendues.
+ * La politique d'une page prerendue.
  *
- * Avec des empreintes, seuls nos fichiers et les scripts en ligne releves au
- * build s'executent. Sans empreintes, en developpement et pendant la premiere
- * passe du build qui sert justement a les relever, `'unsafe-inline'` reste :
- * `scripts/construire.mjs` refuse de finir sur cette forme.
+ * Avec ses empreintes, seuls nos fichiers et les scripts en ligne releves
+ * dans son HTML s'executent. Sans empreintes, `'unsafe-inline'` reste : c'est
+ * la valeur que `next.config.ts` declare, faute de connaitre un HTML qui
+ * n'existe pas encore, et que `scripts/empreintes-csp.mjs` remplace a la fin
+ * du build. Si ce remplacement n'avait pas lieu, la page marcherait comme
+ * avant, et le controle de production le signalerait.
  *
  * `form-action 'self'` : les formulaires du site public ne soumettent qu'a
  * nous. Le paiement, qui redirige vers Stripe, vit dans l'applicatif.
  */
-export function politiqueStatique(
+export function politiquePrerendue(
   production = process.env.NODE_ENV === 'production',
-  empreintes: EmpreintesEnLigne = { scripts: [], styles: [] },
+  empreintes?: EmpreintesEnLigne,
 ): string {
-  for (const empreinte of [...empreintes.scripts, ...empreintes.styles]) {
+  for (const empreinte of [...(empreintes?.scripts ?? []), ...(empreintes?.styles ?? [])]) {
     if (!EMPREINTE.test(empreinte)) throw new Error('Empreinte CSP invalide.')
   }
-  const scripts =
-    production && empreintes.scripts.length > 0
-      ? ["'self'", ...empreintes.scripts.map((e) => `'${e}'`)]
-      : ["'self'", "'unsafe-inline'"]
+  const scripts = empreintes
+    ? ["'self'", ...empreintes.scripts.map((e) => `'${e}'`)]
+    : ["'self'", "'unsafe-inline'"]
   return [
     ...commun(
       production,
-      empreintes.styles.map((e) => `'${e}'`),
+      (empreintes?.styles ?? []).map((e) => `'${e}'`),
     ),
     production
       ? `script-src ${scripts.join(' ')}`
       : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://va.vercel-scripts.com",
     "form-action 'self'",
   ].join('; ')
+}
+
+/**
+ * La politique de ce qui n'est pas une page : aucun script en ligne n'y a sa
+ * place, donc aucune empreinte et pas d'`'unsafe-inline'`.
+ */
+export function politiqueHorsPages(production = process.env.NODE_ENV === 'production'): string {
+  return politiquePrerendue(production, { scripts: [], styles: [] })
 }
 
 /**

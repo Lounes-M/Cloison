@@ -18,7 +18,7 @@ function fixture(adresse: string) {
     'cache-control': 'private, no-store',
     'content-type': 'text/html; charset=utf-8',
     'reporting-endpoints': 'csp="/api/securite/csp"',
-    'content-security-policy': `${socle}; style-src-elem 'self'; script-src ${prive ? `'nonce-${nonce}' 'strict-dynamic' 'self'` : `'self' '${empreinte}'`}`,
+    'content-security-policy': `${socle}; style-src-elem 'self'; script-src ${prive ? `'nonce-${nonce}' 'strict-dynamic' 'self'` : chemin.startsWith('/api/') ? "'self'" : `'self' '${empreinte}'`}`,
   })
   if (chemin.startsWith('/api/')) return new Response(null, { status: 401, headers })
   if (['/espace', '/garant', '/locataire'].includes(chemin)) {

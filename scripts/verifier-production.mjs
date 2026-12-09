@@ -37,7 +37,7 @@ function exiger(condition) {
   if (!condition) throw new Error('Controle de production non confirme')
 }
 
-function politique(headers, prive, nonces) {
+function politique(headers, { prive, api }, nonces) {
   const directives = new Map()
   for (const morceau of (headers.get('content-security-policy') ?? '').split(';')) {
     const [nom, ...valeurs] = morceau.trim().split(/\s+/)
@@ -62,6 +62,11 @@ function politique(headers, prive, nonces) {
   exiger(headers.get('reporting-endpoints') === 'csp="/api/securite/csp"')
   const styles = directives.get('style-src-elem') ?? []
   exiger(styles.includes("'self'") && !styles.includes("'unsafe-inline'"))
+  if (api) {
+    // Pas une page : nos fichiers, et aucun script en ligne.
+    exiger(scripts.length === 1 && scripts[0] === "'self'")
+    return
+  }
   if (!prive) {
     // Une page prerendue : nos fichiers, et les empreintes relevees au build.
     exiger(
@@ -140,7 +145,7 @@ export async function verifierProduction(transport = fetch, signalAppelant) {
           reponse.headers.get('strict-transport-security') ?? '',
         )?.[1] >= 31536000,
       )
-      politique(reponse.headers, controle.prive, nonces)
+      politique(reponse.headers, controle, nonces)
       if (controle.api || controle.prive)
         exiger(
           reponse.headers

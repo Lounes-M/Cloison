@@ -7,12 +7,12 @@ import {
   SEGMENTS_APPLICATIFS,
   enteteReportingEndpoints,
   estCheminApplicatif,
-  lireEmpreintes,
   motifProxyReste,
   nouveauNonce,
   politiqueAvecNonce,
-  politiqueStatique,
-  sourcePolitiqueStatique,
+  politiqueHorsPages,
+  politiquePrerendue,
+  sourceHorsPages,
 } from '@/lib/securite/csp'
 
 /**
@@ -91,7 +91,7 @@ describe('la politique de l applicatif', () => {
 describe('la politique des pages prerendues', () => {
   const script = 'sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
   const style = 'sha256-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB='
-  const d = directives(politiqueStatique(true, { scripts: [script], styles: [style] }))
+  const d = directives(politiquePrerendue(true, { scripts: [script], styles: [style] }))
 
   test('seuls nos fichiers et les scripts releves au build s executent', () => {
     expect(d.get('script-src')).toBe(`'self' '${script}'`)
@@ -105,17 +105,21 @@ describe('la politique des pages prerendues', () => {
     expect(d.get('style-src-attr')).toBe(`'unsafe-inline'`)
   })
 
-  test('sans empreintes, la premiere passe du build garde les scripts en ligne', () => {
-    expect(directives(politiqueStatique(true)).get('script-src')).toBe(`'self' 'unsafe-inline'`)
+  test('sans empreintes, la valeur provisoire du build garde les scripts en ligne', () => {
+    expect(directives(politiquePrerendue(true)).get('script-src')).toBe(`'self' 'unsafe-inline'`)
+  })
+
+  test('ce qui n est pas une page n admet aucun script en ligne', () => {
+    const hors = directives(politiqueHorsPages(true))
+    expect(hors.get('script-src')).toBe(`'self'`)
+    expect(hors.get('style-src-elem')).toBe(`'self'`)
   })
 
   test('une empreinte mal formee n atteint jamais l en-tete', () => {
     for (const mauvaise of ["sha256-abc'; script-src *", 'sha1-abc', `${script};`]) {
-      expect(() => politiqueStatique(true, { scripts: [mauvaise], styles: [] })).toThrow()
-      expect(() => lireEmpreintes(mauvaise)).toThrow('Empreinte CSP invalide')
+      expect(() => politiquePrerendue(true, { scripts: [mauvaise], styles: [] })).toThrow()
+      expect(() => politiquePrerendue(true, { scripts: [], styles: [mauvaise] })).toThrow()
     }
-    expect(lireEmpreintes(undefined)).toEqual([])
-    expect(lireEmpreintes(` ${script}  ${style} `)).toEqual([script, style])
   })
 
   test('elle interdit la meme chose que l applicatif pour le reste', () => {
@@ -128,7 +132,7 @@ describe('la politique des pages prerendues', () => {
   })
 
   test('en developpement seulement, le rechargement a chaud passe', () => {
-    const dev = directives(politiqueStatique(false, { scripts: [script], styles: [] }))
+    const dev = directives(politiquePrerendue(false, { scripts: [script], styles: [] }))
     expect(dev.get('script-src')).toContain(`'unsafe-eval'`)
     expect(dev.get('script-src')).toContain(`'unsafe-inline'`)
     expect(dev.get('connect-src')).toContain('ws:')
@@ -168,7 +172,12 @@ describe('chaque chemin recoit une politique et une seule', () => {
     )
   }
 
-  const statique = new RegExp(`^${sourcePolitiqueStatique()}$`)
+  /** La configuration pose-t-elle une politique statique sur ce chemin ? */
+  const horsPages = new RegExp(`^${sourceHorsPages()}$`)
+  const statique = {
+    test: (chemin: string) =>
+      (PAGES_PRERENDUES as readonly string[]).includes(chemin) || horsPages.test(chemin),
+  }
 
   test('la liste, le proxy et les dossiers disent la meme chose', () => {
     const attendus = [...SEGMENTS_APPLICATIFS].sort()
@@ -182,9 +191,16 @@ describe('chaque chemin recoit une politique et une seule', () => {
     expect(motifs.filter((motif) => !motif.endsWith('/:path*'))).toEqual([motifProxyReste()])
   })
 
-  test('la configuration applique la politique statique a sa source', () => {
+  test('la configuration declare une regle par page prerendue, et une pour le reste', () => {
     const config = readFileSync(join(racine, 'next.config.ts'), 'utf8')
-    expect(config).toContain('source: sourcePolitiqueStatique()')
+    expect(config).toContain('source: sourceHorsPages()')
+    expect(config).toContain('...PAGES_PRERENDUES.map((page) => ({')
+    for (const page of PAGES_PRERENDUES) expect(horsPages.test(page), page).toBe(false)
+  })
+
+  test('le build remplace la valeur provisoire par les empreintes', () => {
+    const paquet = JSON.parse(readFileSync(join(racine, 'package.json'), 'utf8'))
+    expect(paquet.scripts.build).toContain('next build && node scripts/empreintes-csp.mjs')
   })
 
   test('une page prerendue recoit les empreintes, jamais le nonce', () => {

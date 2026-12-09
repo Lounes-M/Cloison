@@ -40,13 +40,13 @@ L'application est accessible sur `http://localhost:3000`. Les parcours connecté
 
 ## Vérifications
 
-| Commande         | Fonction                                                                       |
-| ---------------- | ------------------------------------------------------------------------------ |
-| `npm run check`  | Types, lint, format, typographie, variables publiques et tests                 |
-| `npm run test`   | Tests applicatifs et politiques SQL avec PGlite                                |
-| `npm run build`  | Build de production en deux passes (empreintes CSP) et vérification des traces |
-| `npm run start`  | Exécution du build local                                                       |
-| `npm run format` | Formatage du dépôt                                                             |
+| Commande         | Fonction                                                                            |
+| ---------------- | ----------------------------------------------------------------------------------- |
+| `npm run check`  | Types, lint, format, typographie, variables publiques et tests                      |
+| `npm run test`   | Tests applicatifs et politiques SQL avec PGlite                                     |
+| `npm run build`  | Build de production, empreintes CSP des pages prérendues et vérification des traces |
+| `npm run start`  | Exécution du build local                                                            |
+| `npm run format` | Formatage du dépôt                                                                  |
 
 Exécuter `check` puis `build` successivement. La CI complète ces contrôles avec PostgreSQL et PostgREST natifs, une restauration de sauvegarde, des parcours Chromium, Firefox et WebKit et un scan de l'historique Git. Les parcours locaux utilisent des fixtures dédiées.
 
