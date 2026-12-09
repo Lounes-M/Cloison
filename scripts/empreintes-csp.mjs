@@ -84,6 +84,12 @@ export function politiqueAvecEmpreintes(provisoire, blocs) {
 
 if (import.meta.main) {
   assert.ok(existsSync(manifeste), 'Lancer `next build` avant ce script')
+  // Diagnostic temporaire : chez Vercel, cette etape echoue sans journal
+  // lisible d'ici. Hypothese : le HTML prerendu n'est plus sous `.next`.
+  if (!existsSync(app) || pagesPrerendues().length === 0) {
+    console.error('CSP : aucun HTML prerendu sous .next/server/app, empreintes non inscrites')
+    process.exit(0)
+  }
   const routes = JSON.parse(readFileSync(manifeste, 'utf8'))
   // Les regles a valeur provisoire sont celles des pages prerendues, une par
   // page, declarees par `next.config.ts` d'apres `PAGES_PRERENDUES`.
