@@ -17,7 +17,7 @@ export default defineConfig({
   },
 
   test: {
-    include: ['tests/**/*.test.ts'],
+    include: ['tests/**/*.test.{ts,tsx}'],
 
     // La langue des espaces se lit dans un cookie : hors requete, le francais.
     setupFiles: ['tests/doublures/langue.ts'],
