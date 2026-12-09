@@ -13,7 +13,9 @@ import { langueEspace } from '@/lib/langue-espace'
  * 0002 : elle lit le domaine de l'adresse confirmee et cree l'agence si elle
  * n'existe pas. Depuis la 0064, rejoindre une agence existante demande l'accord
  * d'un administrateur : la base depose la demande et rend `null` tant qu'elle
- * attend. Ce module ne fait que l'appeler et traduire ses reponses.
+ * attend. Depuis la 0101, une adresse grand public cree une agence
+ * independante, liee a cette adresse et a elle seule. Ce module ne fait
+ * qu'appeler la fonction et traduire ses reponses.
  *
  * Le detail qui donne sa forme a l'ecran : on appelle d'abord SANS nom. La base
  * repond « il me faut un nom » seulement s'il faut creer l'agence. On ne
@@ -28,12 +30,19 @@ import { langueEspace } from '@/lib/langue-espace'
 /** Le code SQLSTATE que la base emet quand le nom de l'agence manque. */
 const NOM_REQUIS = '22023'
 
-/** Celui qu'elle emet pour tout refus d'acces : adresse grand public, non confirmee. */
+/**
+ * Le message qui accompagne ce code quand l'agence a creer est independante.
+ * Meme code, autre message : l'ecran explique alors un espace a soi seul, pas
+ * un domaine partage avec des collegues.
+ */
+const NOM_REQUIS_INDEPENDANTE = "Le nom de l'agence independante est requis."
+
+/** Celui qu'elle emet pour tout refus d'acces : adresse non confirmee, acces retire. */
 const REFUS = '42501'
 
 export type Rattachement =
   | { etat: 'rattache'; agenceId: string }
-  | { etat: 'nom-requis' }
+  | { etat: 'nom-requis'; independante: boolean }
   | { etat: 'en-attente' }
   | { etat: 'refus'; message: string }
   | { etat: 'panne' }
@@ -61,7 +70,9 @@ export function interpreterRattachement(
   // Seule la 0064 rend cette valeur ; tout autre silence reste une panne.
   if (!error && data === null) return { etat: 'en-attente' }
 
-  if (error?.code === NOM_REQUIS) return { etat: 'nom-requis' }
+  if (error?.code === NOM_REQUIS) {
+    return { etat: 'nom-requis', independante: error.message === NOM_REQUIS_INDEPENDANTE }
+  }
 
   if (error?.code === REFUS) {
     // Les messages de la base sont courts et sans accents, figes dans des

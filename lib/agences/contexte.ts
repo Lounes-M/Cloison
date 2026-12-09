@@ -16,6 +16,8 @@ export type Agence = {
   id: string
   nom: string
   domaine: string
+  /** L'adresse grand public d'une agence independante ; `null` pour une agence a domaine. */
+  adresseIndependante: string | null
   statut: 'decouverte' | 'verifiee' | 'suspendue'
   seuilRatio: number
   siren: string | null
@@ -56,7 +58,9 @@ export async function contexteAgence(): Promise<ContexteAgence> {
   const [{ data: agence }, { data: membre }] = await Promise.all([
     supabase
       .from('agences')
-      .select('id, nom, domaine, statut, seuil_ratio, siren, carte_pro, activation_demandee_le')
+      .select(
+        'id, nom, domaine, adresse_independante, statut, seuil_ratio, siren, carte_pro, activation_demandee_le',
+      )
       .eq('id', rattachement.agenceId)
       .maybeSingle(),
     supabase
@@ -77,6 +81,8 @@ export async function contexteAgence(): Promise<ContexteAgence> {
       id: String(agence.id),
       nom: String(agence.nom),
       domaine: String(agence.domaine),
+      adresseIndependante:
+        agence.adresse_independante == null ? null : String(agence.adresse_independante),
       statut: agence.statut as Agence['statut'],
       seuilRatio: Number(agence.seuil_ratio),
       siren: agence.siren == null ? null : String(agence.siren),
