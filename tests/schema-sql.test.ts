@@ -2,6 +2,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { baseDEssai } from './base'
 import { schemaConforme, type EmpreinteSchema } from '@/lib/exploitation/schema'
+import production from '@/lib/exploitation/schema-production.json'
 import reference from './fixtures/schema-locale.json'
 let db: PGlite
 beforeAll(async () => {
@@ -27,6 +28,9 @@ for (const role of ['anon', 'authenticated', 'porteur_lien', 'depot_piece']) {
     await expect(lire()).rejects.toThrow(/permission denied/)
   })
 }
+test('la reference de production n est pas l empreinte du harnais local', () => {
+  expect(production).not.toEqual(reference)
+})
 test('le schema reconstruit correspond a la reference locale approuvee', async () => {
   await db.exec('set local role serveur')
   expect(schemaConforme(await lire(), reference)).toBe(true)
