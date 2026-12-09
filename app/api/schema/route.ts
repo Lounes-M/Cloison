@@ -1,9 +1,25 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { clientServeur } from '@/lib/acces/serveur'
-import { categoriesEnEcart } from '@/lib/exploitation/schema'
+import { categoriesEnEcart, type CategorieSchema } from '@/lib/exploitation/schema'
 import reference from '@/lib/exploitation/schema-production.json'
 export const runtime = 'nodejs'
+// Un libelle constant par categorie : le journal ne recoit jamais de valeur
+// dynamique (tests/journaux-confidentialite.test.ts), ni empreinte ni catalogue.
+const JOURNAL_DERIVE: Record<CategorieSchema, () => void> = {
+  roles: () => console.error('[schema] derive detectee : roles'),
+  bucket: () => console.error('[schema] derive detectee : bucket'),
+  schema: () => console.error('[schema] derive detectee : schema'),
+  tables: () => console.error('[schema] derive detectee : tables'),
+  indexes: () => console.error('[schema] derive detectee : indexes'),
+  colonnes: () => console.error('[schema] derive detectee : colonnes'),
+  stockage: () => console.error('[schema] derive detectee : stockage'),
+  adhesions: () => console.error('[schema] derive detectee : adhesions'),
+  fonctions: () => console.error('[schema] derive detectee : fonctions'),
+  politiques: () => console.error('[schema] derive detectee : politiques'),
+  contraintes: () => console.error('[schema] derive detectee : contraintes'),
+  declencheurs: () => console.error('[schema] derive detectee : declencheurs'),
+}
 export async function GET(requete: Request) {
   const secret = process.env.CRON_SECRET
   const recu = Buffer.from(requete.headers.get('authorization') ?? '')
@@ -15,8 +31,7 @@ export async function GET(requete: Request) {
     const { data, error } = await db.rpc('empreinte_schema')
     const ecarts = error ? null : categoriesEnEcart(data, reference)
     if (ecarts?.length) {
-      // Noms fixes des categories seulement : aucune empreinte ni detail du catalogue.
-      console.error(`[schema] derive detectee : ${ecarts.join(', ')}`)
+      for (const categorie of ecarts) JOURNAL_DERIVE[categorie]()
       return NextResponse.json(
         { conforme: false },
         { status: 503, headers: { 'Cache-Control': 'no-store' } },

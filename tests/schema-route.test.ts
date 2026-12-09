@@ -113,10 +113,10 @@ for (const cas of ['derive', 'erreur', 'exception', 'champ-prive']) {
     expect(r.status).toBe(503)
     expect(await r.json()).toEqual({ conforme: false })
     expect(r.headers.get('cache-control')).toBe('no-store')
-    expect(log).toHaveBeenCalledExactlyOnceWith(
+    expect(log.mock.calls).toEqual(
       cas === 'derive'
-        ? '[schema] derive detectee : tables, fonctions'
-        : '[schema] controle indisponible',
+        ? [['[schema] derive detectee : tables'], ['[schema] derive detectee : fonctions']]
+        : [['[schema] controle indisponible']],
     )
   })
 }
