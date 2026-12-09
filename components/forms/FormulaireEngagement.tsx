@@ -2,6 +2,7 @@
 
 import { BrouillonEngagement } from './BrouillonEngagement'
 import { LectureRevenus } from './LectureRevenus'
+import { useSaisieRendue } from './saisie-rendue'
 import { useActionState, useEffect, useId, useRef, useState } from 'react'
 
 import {
@@ -61,6 +62,7 @@ export function FormulaireEngagement({
   const profilsRessources = choisir(langue, profilsRessourcesFr, profilsRessourcesEn)
 
   const [etat, envoyer, enCours] = useActionState(declarerMonEngagement, ETAT_INITIAL)
+  const noterSaisie = useSaisieRendue(etat)
   const id = useId()
   const formulaire = useRef<HTMLFormElement>(null)
   const champRevenu = useRef<HTMLInputElement>(null)
@@ -72,7 +74,13 @@ export function FormulaireEngagement({
   }, [etat])
 
   return (
-    <form ref={formulaire} action={envoyer} noValidate className="flex flex-col gap-5">
+    <form
+      ref={formulaire}
+      action={envoyer}
+      onSubmit={noterSaisie}
+      noValidate
+      className="flex flex-col gap-5"
+    >
       <input type="hidden" name="dossier" value={dossierId ?? ''} />
       <input type="hidden" name="versionConditions" value={version} />
       <p className="text-muted text-[13px] font-medium">{conditionsEngagement.modification}</p>

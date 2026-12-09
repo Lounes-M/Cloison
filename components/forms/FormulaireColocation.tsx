@@ -3,6 +3,8 @@
 import Link from 'next/link'
 import { useActionState, useId, useState } from 'react'
 
+import { useSaisieRendue } from './saisie-rendue'
+
 import { ChoixLangueDestinataire } from '@/components/langue/ChoixLangueDestinataire'
 import { useLangue } from '@/components/langue/LangueContexte'
 import { ouvrirUneColocation, type EtatColocation } from '@/lib/agences/action-colocation'
@@ -40,6 +42,7 @@ export function FormulaireColocation({
   const ajout = Boolean(colocationId)
 
   const [etat, envoyer, enCours] = useActionState(ouvrirUneColocation, ETAT_INITIAL)
+  const noterSaisie = useSaisieRendue(etat, etat.statut === 'erreur')
   const idCourriels = useId()
   const idLoyer = useId()
   const idAide = useId()
@@ -48,7 +51,7 @@ export function FormulaireColocation({
   const [etendue, setEtendue] = useState<'part' | 'loyer_entier'>('part')
 
   return (
-    <form action={envoyer} noValidate className="flex flex-col gap-4">
+    <form action={envoyer} onSubmit={noterSaisie} noValidate className="flex flex-col gap-4">
       {logementId ? <input type="hidden" name="logement" value={logementId} /> : null}
       {colocationId ? <input type="hidden" name="colocation" value={colocationId} /> : null}
       {etat.statut === 'ouverte' ? (

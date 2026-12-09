@@ -1,6 +1,8 @@
 'use client'
 import Link from 'next/link'
 import { useActionState, useRef, useState } from 'react'
+
+import { useSaisieRendue } from './saisie-rendue'
 import { telechargerModeleActe } from '@/lib/acte/actions'
 import { preparerActe } from '@/lib/signature/actions'
 import { acte as tFr } from '@/lib/content/acte'
@@ -67,6 +69,7 @@ export function ModeleActe({
   const [attente, setAttente] = useState(false)
   const [etat, soumettre, envoi] = useActionState(preparerActe, { message: '' })
 
+  const noterSaisie = useSaisieRendue(etat)
   async function telecharger() {
     const form = formulaire.current
     if (!form) return
@@ -101,7 +104,7 @@ export function ModeleActe({
 
   const occupe = attente || envoi
   return (
-    <form ref={formulaire} action={soumettre} className="grid gap-6">
+    <form ref={formulaire} action={soumettre} onSubmit={noterSaisie} className="grid gap-6">
       <input type="hidden" name="dossier" value={dossier} />
       <input type="hidden" name="source" value="modele" />
 

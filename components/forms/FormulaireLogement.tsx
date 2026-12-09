@@ -2,6 +2,8 @@
 
 import { useActionState, useId } from 'react'
 
+import { useSaisieRendue } from './saisie-rendue'
+
 import { creerUnLogement, type EtatLogement } from '@/lib/agences/action-logements'
 import { logements as texteFr } from '@/lib/content/logements'
 import { logements as texteEn } from '@/lib/content/en/logements'
@@ -16,6 +18,7 @@ export function FormulaireLogement() {
   const texte = choisir(langue, texteFr, texteEn)
 
   const [etat, envoyer, enCours] = useActionState(creerUnLogement, ETAT_INITIAL)
+  const noterSaisie = useSaisieRendue(etat, etat.statut === 'erreur')
   const idLibelle = useId()
   const idLoyer = useId()
   const champ =
@@ -24,6 +27,7 @@ export function FormulaireLogement() {
   return (
     <form
       action={envoyer}
+      onSubmit={noterSaisie}
       noValidate
       className="flex flex-col gap-4"
       key={etat.statut === 'enregistre' ? 'vide' : 'saisie'}
