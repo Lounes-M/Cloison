@@ -3,6 +3,7 @@ import 'server-only'
 import { createClient } from '@supabase/supabase-js'
 import { SignJWT } from 'jose'
 
+import { instantEmission } from '@/lib/acces/emission-jwt'
 import { env } from '@/lib/env'
 import { fetchBorne } from '@/lib/http/fetch-borne'
 
@@ -29,7 +30,7 @@ import { fetchBorne } from '@/lib/http/fetch-borne'
 export async function clientServeur(signal?: AbortSignal) {
   const jeton = await new SignJWT({ role: 'serveur' })
     .setProtectedHeader({ alg: 'HS256' })
-    .setIssuedAt()
+    .setIssuedAt(instantEmission())
     .setExpirationTime('5m')
     .sign(new TextEncoder().encode(env.supabaseJwtSecret))
 

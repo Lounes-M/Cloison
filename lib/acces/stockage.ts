@@ -1,6 +1,7 @@
 import 'server-only'
 import { SignJWT } from 'jose'
 import { createClient } from '@supabase/supabase-js'
+import { instantEmission } from '@/lib/acces/emission-jwt'
 import { env } from '@/lib/env'
 import { fetchBorne } from '@/lib/http/fetch-borne'
 import { estUuidCanonique } from '@/lib/validation/uuid'
@@ -36,7 +37,7 @@ export async function clientStockage(capacite: Capacite, copie?: ProvenanceCopie
   })
     .setProtectedHeader({ alg: 'HS256' })
     .setJti(capacite.jti)
-    .setIssuedAt()
+    .setIssuedAt(instantEmission())
     .setExpirationTime('5m')
     .sign(new TextEncoder().encode(env.supabaseJwtSecret))
   return createClient(env.supabaseUrl, env.supabasePublishableKey, {
