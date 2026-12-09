@@ -255,6 +255,9 @@ export async function verifierParcoursLocaux(db, adresseRest, secret) {
     assert.equal(supervision.headers.get('cache-control'), 'no-store')
     const attendu = (await db.query('select public.rapport_exploitation() as rapport')).rows[0]
       .rapport
+    attendu.alertes.erreurs_serveur = (
+      await db.query('select public.erreurs_applicatives_recentes() as n')
+    ).rows[0].n
     assert.deepEqual(await supervision.json(), attendu)
     noter(
       'supervision HTTP : refus anonymes, rapport agrege exact sans cache via Next et PostgREST',

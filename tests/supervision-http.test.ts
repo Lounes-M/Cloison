@@ -17,6 +17,7 @@ function fixture() {
       dossiers_acces_intensifs: 0,
       purges_en_retard: 0,
       courriels_a_reconcilier: 0,
+      erreurs_serveur: 0,
     },
     pilote: {
       jours: 28 as const,
