@@ -44,7 +44,7 @@ jobs:
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: node scripts/verifier-cadence-actes.mjs
-      - name: Planificateurs GitHub de la maintenance et des actes
+      - name: Planificateurs GitHub et cadence de la supervision
         if: ${{ !cancelled() }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
