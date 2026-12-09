@@ -1,15 +1,20 @@
 /**
- * Tout le texte de la page d'accueil.
+ * Tout le texte de la page d’accueil.
  * Le contenu vit ici, la mise en forme vit dans `components/sections/`.
- * Pour changer une accroche, on n'ouvre pas un composant.
+ * Pour changer une accroche, on n’ouvre pas un composant.
  */
 
 import { commentCaMarche } from './agences'
 import { prixLocataire, prixActe } from './tarifs'
-import { pilote } from './pilote'
 
 export const hero = {
-  eyebrow: pilote.statut,
+  eyebrow: 'Trois espaces',
+  /** Le titre en trois morceaux, celui du milieu en couleur. */
+  titre: [
+    'Ton garant t\u2019aide. Il ne te doit',
+    'ni sa fiche de paie',
+    ', ni une signature à l\u2019aveugle.',
+  ],
   badges: [
     { label: 'accès par lien', tone: 'sun', position: 'top-[70px] left-[6%]', tilt: -8, delay: 0 },
     {
@@ -34,7 +39,7 @@ export const hero = {
     delay: 1.2,
   },
   subtitle:
-    "Tu crées ton dossier, ton garant dépose ses pièces de son côté, l'agence reçoit un dossier complet. Personne ne voit ce qu'il ne doit pas voir.",
+    'Tu crées ton dossier, ton garant dépose ses pièces de son côté, l’agence reçoit un dossier complet. Personne ne voit ce qu’il ne doit pas voir.',
   primaryCta: 'Créer mon dossier',
   secondaryCta: 'Je suis une agence',
 } as const
@@ -46,28 +51,26 @@ export const marqueeItems = [
   'Plus jamais ça',
 ] as const
 
+/**
+ * La section rose sous le hero : un titre, sa suite, le constat, puis un
+ * second temps plus court.
+ */
 export const problem = {
-  eyebrow: 'Le problème',
-  conversation: {
-    from: 'WhatsApp · Tonton Marc',
-    messages: [
-      { fichier: 'bulletin_paie_mars.pdf' },
-      { fichier: 'avis_imposition_2025.pdf' },
-      { texte: "c'est bon là ??" },
-    ],
-    stamp: 'Rescanné. Refait.',
+  titre: 'Un proche se porte caution.',
+  sousTitre: 'Ses papiers font le tour.',
+  body: 'Ses bulletins de paie sur ton WhatsApp. Son avis d’imposition dans ton Drive. Un acte imprimé, mal rempli, rescanné. Aider un proche à louer ne devrait pas ressembler à ça.',
+  suite: {
+    titre: 'Trois personnes gênées.',
+    texte:
+      'Zéro processus, et des documents sensibles qui traînent partout. Cloison donne à chacun son espace, et à personne les pièces des autres.',
   },
-  title: 'Un proche se porte caution. Ses papiers font le tour.',
-  body: "Ses bulletins de paie sur ton WhatsApp. Son avis d'imposition dans ton Drive. Un acte imprimé, mal rempli, rescanné. Aider un proche à louer ne devrait pas ressembler à ça.",
-  punchline:
-    'Trois personnes gênées. Zéro processus. Et des documents sensibles qui traînent partout.',
 } as const
 
 /**
  * Les trois espaces cloisonnés : le cœur du produit.
  *
- * L'ordre suit le parcours réel : le locataire ouvre le dossier, le garant
- * dépose, l'agence décide. Changer cet ordre, c'est changer le produit.
+ * L’ordre suit le parcours réel : le locataire ouvre le dossier, le garant
+ * dépose, l’agence décide. Changer cet ordre, c’est changer le produit.
  */
 export const spaces = [
   {
@@ -76,7 +79,7 @@ export const spaces = [
     title: 'Le locataire',
     tone: 'mint',
     icone: 'acte',
-    body: "Il crée le dossier et invite son garant. Il suit l'avancement du dossier, sans voir les pièces ni les montants.",
+    body: 'Il crée le dossier et invite son garant. Il suit l’avancement du dossier, sans voir les pièces ni les montants.',
     footnote: { left: 'Avancement du dossier', live: true },
   },
   {
@@ -91,7 +94,7 @@ export const spaces = [
   {
     id: 'agence',
     step: 3,
-    title: "L'agence",
+    title: 'L’agence',
     tone: 'sky',
     icone: 'fichier',
     body: 'Elle se connecte à son espace : pièces filigranées et ratio calculé à partir du revenu déclaré. Elle examine le dossier avant de décider.',
@@ -100,22 +103,22 @@ export const spaces = [
 ] as const
 
 /**
- * Les deux portes d'entrée du produit.
+ * Les deux portes d’entrée du produit.
  *
- * Le locataire d'abord, et l'ordre n'est pas cosmétique : c'est lui qui a le
- * problème, c'est lui qui relancera son garant, et c'est le seul dont la
+ * Le locataire d’abord, et l’ordre n’est pas cosmétique : c’est lui qui a le
+ * problème, c’est lui qui relancera son garant, et c’est le seul dont la
  * motivation ne retombe pas. La porte agence existe en parallèle : elle sert
- * l'agence qui préfère lancer le dossier elle-même.
+ * l’agence qui préfère lancer le dossier elle-même.
  *
  * Les étapes agence sont reprises de `agences.ts` plutôt que recopiées : deux
- * descriptions du même parcours finiraient par diverger, et c'est la page
+ * descriptions du même parcours finiraient par diverger, et c’est la page
  * agences qui fait foi.
  */
 export const parcours = {
   eyebrow: 'Comment ça marche',
   headline: ['Trois étapes,', 'chacun son espace.'],
-  /** Lu par les lecteurs d'écran à la place du groupe d'onglets. */
-  legende: 'Par où commences-tu ?',
+  /** Lu par les lecteurs d’écran à la place du groupe d’onglets. */
+  legende: 'Par où commences-tu\u00a0?',
   pistes: [
     {
       id: 'locataire',
@@ -133,34 +136,33 @@ export const parcours = {
           puce: 'dépôt privé',
           titre: 'Ton garant reçoit un lien',
           texte:
-            "Il dépose ses pièces de son côté, chez lui. Tu vois où il en est, jamais ce qu'il envoie.",
+            'Il dépose ses pièces de son côté, chez lui. Tu vois où il en est, jamais ce qu’il envoie.',
         },
         {
           numero: 3,
           puce: 'à examiner',
-          titre: "Tu transmets à l'agence",
+          titre: 'Tu transmets à l’agence',
           texte:
-            "L'agence consulte les pièces filigranées et le ratio déclaré. Elle reste responsable de l'examen du dossier.",
+            'L’agence consulte les pièces filigranées et le ratio déclaré. Elle reste responsable de l’examen du dossier.',
         },
       ],
       cta: { label: 'Créer mon dossier', href: '/demarrer' },
-      note: pilote.signature,
     },
     {
       id: 'agence',
       onglet: 'Je suis une agence',
       etapes: commentCaMarche.etapes,
-      cta: { label: 'Ce que ça change pour vous', href: '/agences' },
+      cta: { label: 'Ce que ça change pour une agence', href: '/agences' },
     },
   ],
 } as const
 
 export const product = {
-  headline: ['Chacun sa vue.', "Rien d'autre."],
+  headline: ['Chacun sa vue.', 'Rien d’autre.'],
   intro:
     'Trois espaces séparés pour préparer le dossier de caution, transmettre les pièces et examiner la demande.',
-  outro: pilote.signature,
-  outroHighlight: 'Un pilote accompagné.',
+  outro: 'Un même dossier, trois accès. Chaque consultation de pièce laisse une trace.',
+  outroHighlight: 'Rien ne sort de son espace.',
 } as const
 export const pricing = {
   headline: ['Qui paie', 'quoi ?'],
@@ -168,35 +170,34 @@ export const pricing = {
     {
       audience: 'Le locataire',
       price: prixLocataire,
-      detail: 'une fois, pour un dossier valable trois mois',
+      detail: 'une fois, pour un dossier valable trois mois. Gratuit quand ton agence t’invite.',
     },
     {
-      audience: "L'agence",
-      price: 'Gratuit pour lire',
-      detail: `${prixActe} par acte signé et archivé, lorsque la signature sera disponible`,
+      audience: 'L’agence',
+      price: prixActe,
+      detail: 'par acte signé et archivé. Consulter les dossiers reste gratuit.',
     },
   ],
   goldenRule: {
-    tag: "Règle d'or",
+    tag: 'Règle d’or',
     audience: 'Le garant',
-    price: 'Jamais.',
-    detail: 'Sinon ça ne part pas.',
+    price: 'Rien.',
+    detail: 'Le garant ne paie jamais, à aucune étape.',
   },
 } as const
 
 export const whyNow = {
-  eyebrow: 'Pourquoi maintenant',
+  eyebrow: 'Pourquoi maintenant\u00a0?',
   body: 'Les pièces du garant circulent encore entre plusieurs personnes et plusieurs outils.',
   emphasis: 'Le garant a besoin de son propre espace.',
 } as const
 
 export const goToMarket = {
-  eyebrow: 'Objectifs du pilote',
-  body: 'Nous préparons un pilote avec des agences pour confronter le coffre aux besoins réels de la location.',
+  eyebrow: 'Cloison en chiffres',
   metrics: [
-    { value: '3', label: 'villes tendues' },
-    { value: '20', label: 'agences pilotes' },
-    { value: '6', label: 'mois' },
+    { value: '3', label: 'espaces séparés' },
+    { value: '7', label: 'jours de validité par lien' },
+    { value: '3', label: 'mois de conservation' },
   ],
 } as const
 
@@ -206,12 +207,24 @@ export const vision = {
     'Le produit, c\u2019est',
     'le coffre à trois clés.',
   ],
-  body: "Quelqu'un s'engage pour toi sans te montrer ses papiers. Même gêne, même besoin, même coffre.",
+  body: 'Quelqu’un s’engage pour toi sans te montrer ses papiers. Même gêne, même besoin, même coffre.',
   useCases: [
-    { label: 'Caution bancaire', tone: 'paper', tilt: -2 },
-    { label: 'Hébergeant pour un visa', tone: 'sun', tilt: 1.5 },
-    { label: 'Parents pour le Crous', tone: 'mint', tilt: -1 },
-    { label: 'Grands-parents pour la crèche', tone: 'sky', tilt: 2 },
+    {
+      label: 'Caution bancaire',
+      texte: 'Garantir un prêt sans montrer ses comptes à tout le monde.',
+    },
+    {
+      label: 'Hébergeant pour un visa',
+      texte: 'Attester d’un hébergement en déposant ses pièces une seule fois.',
+    },
+    {
+      label: 'Parents pour le Crous',
+      texte: 'Appuyer le dossier d’un étudiant sans lui confier ses papiers.',
+    },
+    {
+      label: 'Grands-parents pour la crèche',
+      texte: 'Aider pour une place en gardant ses documents pour soi.',
+    },
   ],
   cta: 'Créer mon dossier',
 } as const
@@ -260,4 +273,15 @@ export const productViews = {
       frontiere: 'Un accès autorisé et une trace de chaque consultation documentaire.',
     },
   },
+} as const
+
+/** Les libelles de la section des trois espaces empiles. */
+export const espacesAccueil = {
+  aria: 'Les trois espaces',
+  etape: 'Étape',
+  liens: [
+    { href: '/demarrer', libelle: 'Créer mon dossier' },
+    { href: '/questions', libelle: 'Les questions du garant' },
+    { href: '/agences', libelle: 'Je suis une agence' },
+  ],
 } as const

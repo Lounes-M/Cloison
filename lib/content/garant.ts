@@ -2,17 +2,17 @@
  * Ce que le garant lit.
  *
  * Deux promesses gouvernent chaque phrase. La premiere, a lui : le locataire ne
- * verra jamais ce qu'il depose, seulement que le dossier avance. La seconde,
- * a lui aussi : il sait exactement ce qu'on attend, piece par piece, pour ne
+ * verra jamais ce qu’il depose, seulement que le dossier avance. La seconde,
+ * a lui aussi : il sait exactement ce qu’on attend, piece par piece, pour ne
  * pas avoir a deviner ni a redeposer.
  */
 
 /**
- * Les natures de pieces, dans l'ordre ou on les demande.
+ * Les natures de pieces, dans l’ordre ou on les demande.
  *
  * Miroir de la contrainte `type` de la table `pieces`, etendue en migration 0043.
  * Un test le verifie : une nature ajoutee ici et absente la-bas ne se verrait
- * qu'a l'execution, sous la forme d'un depot refuse sans explication.
+ * qu’a l’execution, sous la forme d’un depot refuse sans explication.
  */
 export const natures = [
   {
@@ -78,14 +78,16 @@ export const profilsRessources = [
   { valeur: 'independant', libelle: 'Indépendant' },
 ] as const
 export type ProfilRessources = (typeof profilsRessources)[number]['valeur']
-export function naturesDuProfil(profil: ProfilRessources) {
+type Nature = { valeur: NatureValeur; libelle: string; aide: string; attendu: number }
+/** `liste` : les memes natures dans une autre langue ; le francais par defaut. */
+export function naturesDuProfil(profil: ProfilRessources, liste: readonly Nature[] = natures) {
   const communes: NatureValeur[] = ['avis_imposition', 'piece_identite', 'justificatif_domicile']
   const propres: Record<ProfilRessources, NatureValeur[]> = {
     salarie: ['bulletin_paie', 'contrat_travail'],
     retraite: ['pension_retraite'],
     independant: ['bilan_comptable', 'attestation_ressources', 'activite_independante'],
   }
-  return natures.filter((nature) => [...communes, ...propres[profil]].includes(nature.valeur))
+  return liste.filter((nature) => [...communes, ...propres[profil]].includes(nature.valeur))
 }
 export const documentsDeclares = {
   profil: (libelle: string) => `Liste adaptée à votre situation : ${libelle.toLowerCase()}.`,
@@ -108,6 +110,19 @@ export const depot = {
   preparation: 'Préparation de la photo…',
   selection: 'Fichier sélectionné :',
   annulerSelection: 'Annuler la sélection',
+  ajouterPage: 'Ajouter une page',
+  retirerDernierePage: 'Retirer la dernière page',
+  reunion: 'Réunion des pages…',
+  reunies: (pages: number, taille: string) => `${pages} pages réunies en un seul PDF (${taille})`,
+  melange:
+    'Pour réunir plusieurs fichiers, choisissez uniquement des photos. Un PDF se dépose seul.',
+  tropDePages: 'Une pièce réunit au plus 12 pages. Au-delà, déposez un PDF.',
+  reunionTropLourde:
+    'Ces pages réunies dépassent 4 Mo. Retirez-en une, ou déposez le document en PDF.',
+  photoIllisible:
+    'Une de ces photos ne peut pas être lue. Reprenez-la ou choisissez un autre fichier.',
+  reunionImpossible:
+    'Ce navigateur ne peut pas réunir vos photos. Déposez le document en un seul PDF.',
   debit: 'Trop de documents ont été proposés récemment. Réessayez dans un quart d’heure.',
   original: 'Télécharger mon original',
   titre: 'Votre dépôt',
@@ -116,18 +131,32 @@ export const depot = {
   discretion:
     'Vos pièces sont chiffrées par notre serveur avant leur stockage, et le locataire n’y a pas accès. Il voit seulement que le dossier avance.',
   piecesTitre: 'Vos pièces',
-  formats: 'PDF, JPEG ou PNG, 4 Mo par fichier. Une photo bien cadrée suffit.',
-  ajouter: 'Ajouter',
+  formats:
+    'PDF, JPEG ou PNG, 4 Mo par fichier. Une photo bien cadrée suffit. Plusieurs pages ? Photographiez-les une à une : elles sont réunies en un seul PDF.',
+  ajouter: 'Ajouter un fichier',
   deposer: 'Déposer le fichier sélectionné',
+  depose: 'Pièce déposée.',
+  rappelSelection:
+    'Ce fichier n’est pas encore déposé. Terminez avec « Déposer le fichier sélectionné ».',
   envoi: 'Envoi…',
   retirer: 'Retirer',
   retraitEnCours: 'Retrait…',
   deposeLe: (date: string) => `déposé le ${date}`,
   fermeTitre: 'Le dépôt est clos',
   fermeTexte: 'Le dossier est parti à l’agence. Vos pièces ne bougent plus : elle décide dessus.',
+  expire: (date: string) => `Ce dossier expire le ${date}.`,
 } as const
 
 export const engagement = {
+  resume: {
+    loyer: 'Le loyer seul',
+    loyerCharges: 'Le loyer et les charges',
+    plafond: ', jusqu’à',
+    auTotal: '€ au total',
+    jusquAu: ', jusqu’au',
+    solidaire: ', caution solidaire',
+    aucun: 'Aucun engagement déclaré.',
+  },
   titre: 'Ce que vous couvrez',
   aide: 'Ce que vous déclarez ici figurera dans l’acte de cautionnement. Vous pouvez le corriger tant que le dossier n’est pas parti.',
   revenu: 'Votre revenu net mensuel',
@@ -152,20 +181,30 @@ export const engagement = {
     'L’agence peut vous demander de payer dès le premier impayé, sans poursuivre le locataire d’abord. C’est ce que demandent presque toutes les agences.',
   bouton: 'Enregistrer',
   envoi: 'Enregistrement…',
-  succes: 'Enregistré.',
+  succes: 'Votre engagement est enregistré.',
+  avertissementLoyer: (loyer: string) =>
+    `Ce montant est inférieur au loyer mensuel du dossier (${loyer} par mois, charges comprises). Vous pouvez l’enregistrer quand même.`,
+  erreurs: {
+    couvre: 'Indiquez ce que vous couvrez.',
+    montant: 'Le montant ne se lit pas. Exemple : 1 200 ou 1200,50.',
+    date: 'La date de fin doit être à venir, au format AAAA-MM-JJ.',
+    revenu: 'Le revenu ne se lit pas. Exemple : 3 200 ou 3200,50.',
+  },
 } as const
 
 /**
  * La mention : guidee, jamais fournie.
  *
  * Aucune phrase modele ici, ni dans le formulaire, ni dans une aide, ni dans
- * un `placeholder`. La loi exige que la caution l'appose elle-meme, et
- * l'ADR 0005 tient qu'un texte pre-suggere d'un peu trop pres suffirait a
- * faire tomber l'engagement. On decrit ce qu'elle doit contenir ; on ne
- * l'ecrit pas.
+ * un `placeholder`. La loi exige que la caution l’appose elle-meme, et
+ * l’ADR 0005 tient qu’un texte pre-suggere d’un peu trop pres suffirait a
+ * faire tomber l’engagement. On decrit ce qu’elle doit contenir ; on ne
+ * l’ecrit pas.
  */
 export const mention = {
   titre: 'Votre mention',
+  figee:
+    'Le dossier a été transmis : votre mention est figée. La voici, telle que vous l’avez écrite.',
   intro:
     'Vous pouvez préparer votre mention avant la transmission du dossier. Cette étape n’est pas une signature et le contrôle automatique ne certifie pas la validité juridique du texte.',
   prenom: 'Votre prénom',
@@ -197,12 +236,14 @@ export const mention = {
   },
 } as const
 
-/** L'encart du haut : ce qu'il reste, sans verdict et sans chiffre de solvabilite. */
+/** L’encart du haut : ce qu’il reste, sans verdict et sans chiffre de solvabilite. */
 export const resteAFaire = {
   titre: 'Ce qu’il vous reste à faire',
   aide: 'Chaque ligne mène à l’endroit de la page où la compléter.',
   termine:
     'Tout ce qu’on attend de vous est là. L’agence examinera vos pièces ; vous pouvez encore les corriger tant que le dossier n’est pas parti.',
+  attenteAgence:
+    'Tout ce qu’on attend de vous est là. Le locataire doit encore rattacher ce dossier à une agence pour qu’elle puisse l’examiner. Vous pouvez encore corriger vos pièces tant que le dossier n’est pas parti.',
   engagement: 'Indiquez ce que vous couvrez, votre revenu net mensuel et un montant maximum.',
   complement: (nombre: number) =>
     nombre > 1
@@ -214,3 +255,31 @@ export const resteAFaire = {
       : `${libelle} : à déposer.`,
   mention: 'Apposez votre mention, écrite par vous.',
 } as const
+
+/** Proposition du revenu par lecture IA : une aide, jamais une saisie a sa place. */
+export const lectureRevenus = {
+  titre: 'Proposer mon revenu à partir de mes justificatifs',
+  explication:
+    'Une IA lit les bulletins de paie et l’attestation de pension que vous avez déjà déposés, puis propose un revenu net mensuel. Rien n’est enregistré tant que vous ne cliquez pas sur Enregistrer.',
+  accord:
+    'J’accepte que ces fichiers soient envoyés à OpenRouter et à son fournisseur d’IA, sans conservation, pour y lire seulement le mois et le montant net payé.',
+  lancer: 'Lire mes justificatifs',
+  attente: 'Lecture en cours, cela peut prendre une demi-minute…',
+  erreur: 'La lecture n’a pas abouti. Vous pouvez toujours saisir votre revenu vous-même.',
+  quota: 'Trop de lectures en peu de temps. Réessayez dans une dizaine de minutes.',
+  aucun: 'Aucun montant net payé n’a pu être lu. Saisissez votre revenu vous-même.',
+  proposition: (montant: string) => `Revenu proposé : ${montant} € par mois.`,
+  salaire: (montant: string, mois: string) =>
+    `Moyenne des salaires nets payés (${mois}) : ${montant} €.`,
+  pension: (montant: string, mois: string) => `Pension nette versée (${mois}) : ${montant} €.`,
+  variable:
+    'Vos salaires varient de plus de 20 % d’un mois à l’autre : vérifiez que cette moyenne vous correspond.',
+  contradictoires: (mois: string) =>
+    `Deux montants différents ont été lus pour ${mois} : ce mois n’est pas compté.`,
+  illisibles: (n: number) =>
+    n > 1 ? `${n} fichiers n’ont pas pu être lus.` : 'Un fichier n’a pas pu être lu.',
+  utiliser: 'Reporter ce montant dans le champ',
+  reporte: 'Montant reporté. Vérifiez-le, puis enregistrez.',
+  verifier:
+    'Comparez ce montant à vos justificatifs : l’IA peut se tromper, et l’agence comparera votre déclaration à vos pièces.',
+}

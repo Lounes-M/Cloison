@@ -1,7 +1,10 @@
 'use client'
 import { useActionState, useId } from 'react'
 import { affecterDossier, type EtatResponsable } from '@/lib/agences/action-responsable'
-import { responsables as t, type ResponsableDossier } from '@/lib/content/responsables'
+import { responsables as tFr, type ResponsableDossier } from '@/lib/content/responsables'
+import { responsables as tEn } from '@/lib/content/en/responsables'
+import { choisir } from '@/lib/i18n'
+import { useLangue } from '@/components/langue/LangueContexte'
 export function FormulaireResponsable({
   dossierId,
   courant,
@@ -15,6 +18,9 @@ export function FormulaireResponsable({
   utilisateurId: string
   choix: { id: string; email: string }[]
 }) {
+  const langue = useLangue()
+  const t = choisir(langue, tFr, tEn)
+
   const [etat, envoyer, attente] = useActionState(affecterDossier, {
     statut: 'inactif',
   } as EtatResponsable)
@@ -27,7 +33,9 @@ export function FormulaireResponsable({
       <input type="hidden" name="revision" value={courant.revision ?? ''} />
       {admin ? (
         <>
-          <label htmlFor={id}>{t.choix}</label>
+          <label htmlFor={id} className="text-[14px] font-bold">
+            {t.choix}
+          </label>
           <select
             key={courant.revision ?? 'nouveau'}
             id={id}
@@ -51,10 +59,7 @@ export function FormulaireResponsable({
         <input type="checkbox" name="confirmation" required disabled={attente} />
         {t.confirmation}
       </label>
-      <button
-        disabled={attente}
-        className="press outlined bg-cobalt text-paper shadow-brut-xs cursor-pointer rounded-lg px-4 py-2 font-bold disabled:opacity-50"
-      >
+      <button disabled={attente} className="btn btn-secondaire justify-self-start">
         {attente ? t.attente : admin ? t.enregistrer : moi ? t.liberer : t.prendre}
       </button>
       {!attente && etat.statut === 'erreur' ? (

@@ -1,14 +1,16 @@
+import { maColocation } from '@/lib/acces/ma-colocation'
+import { colocation as texteColocationFr } from '@/lib/content/colocation'
+import { colocation as texteColocationEn } from '@/lib/content/en/colocation'
 import { SommaireDossier } from '@/components/layout/SommaireDossier'
 import { ResteAFaireLocataire } from '@/components/dossiers/ResteAFaireLocataire'
-import { resteAFaireLocataire } from '@/lib/locataire/reste-a-faire'
+import { suiviLocataire, type CleExplication } from '@/lib/locataire/reste-a-faire'
 import { FriseAvancement } from '@/components/dossiers/FriseAvancement'
-import { frise } from '@/lib/content/frise'
-import { etapesLocataire } from '@/lib/dossiers/frise'
-import { interfaceEspace } from '@/lib/content/interface'
+import { frise as friseFr } from '@/lib/content/frise'
+import { friseDepuisEtape } from '@/lib/dossiers/frise'
+import { interfaceEspace as interfaceEspaceFr } from '@/lib/content/interface'
 import { FormulaireCandidature } from '@/components/forms/FormulaireCandidature'
 import { FormulaireContinuite } from '@/components/forms/FormulaireContinuite'
 import { SupportDossier } from '@/components/dossiers/SupportDossier'
-import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 
 import { FormulaireGarant } from '@/components/forms/FormulaireGarant'
@@ -16,17 +18,81 @@ import { FormulaireLoyer } from '@/components/forms/FormulaireLoyer'
 import { FormulaireSecondGarant } from '@/components/forms/FormulaireSecondGarant'
 import { agenceDuDossier } from '@/lib/acces/agence-du-dossier'
 import { capaciteDepuisCookies, clientPorteurDeLien } from '@/lib/acces/session'
-import { agenceDuDossier as texteAgence } from '@/lib/content/agence-du-dossier'
-import { espace, secondGarant as texteSecond, statuts } from '@/lib/content/locataire'
-import { mentionTva, versionConditions } from '@/lib/content/juridique'
+import { agenceDuDossier as texteAgenceFr } from '@/lib/content/agence-du-dossier'
+import {
+  bandeauOuvert as bandeauOuvertFr,
+  espace as espaceFr,
+  secondGarant as texteSecondFr,
+  statutsSansAgence as statutsSansAgenceFr,
+  statuts as statutsFr,
+} from '@/lib/content/locataire'
+import { mentionTva as mentionTvaFr, versionConditions } from '@/lib/content/juridique'
 import { editeur } from '@/lib/juridique/editeur'
-import { paiementLocataire, tarifs, euros } from '@/lib/content/tarifs'
+import {
+  paiementLocataire as paiementLocataireFr,
+  tarifs,
+  euros as eurosFr,
+} from '@/lib/content/tarifs'
 import { payerMonDossier } from '@/lib/locataire/action-paiement'
 import { cn } from '@/lib/utils'
+import { frise as friseEn } from '@/lib/content/en/frise'
+import { interfaceEspace as interfaceEspaceEn } from '@/lib/content/en/interface'
+import { agenceDuDossier as texteAgenceEn } from '@/lib/content/en/agence-du-dossier'
+import {
+  bandeauOuvert as bandeauOuvertEn,
+  espace as espaceEn,
+  secondGarant as texteSecondEn,
+  statutsSansAgence as statutsSansAgenceEn,
+  statuts as statutsEn,
+} from '@/lib/content/en/locataire'
+import { mentionTva as mentionTvaEn } from '@/lib/content/en/juridique'
+import { paiementLocataire as paiementLocataireEn, euros as eurosEn } from '@/lib/content/en/tarifs'
+import { choisir, lien, locale } from '@/lib/i18n'
+import { resteARegler } from '@/lib/locataire/paiement-requis'
+import { langueEspace, titreEspace } from '@/lib/langue-espace'
+import { titres as titresEn } from '@/lib/content/en/titres'
+import { titres as titresFr } from '@/lib/content/titres'
 
-export const metadata: Metadata = {
-  title: 'Ton dossier',
-  robots: { index: false, follow: false },
+export const generateMetadata = () => titreEspace(titresFr.locataire, titresEn.locataire)
+
+function phraseEtape(
+  cle: CleExplication,
+  textes: {
+    bandeau: { loyer: string; paiement: string; garant: string; attente: string }
+    sansAgence: Record<string, string>
+    statuts: Record<string, { explication: string }>
+  },
+): string {
+  switch (cle) {
+    case 'loyer':
+      return textes.bandeau.loyer
+    case 'paiement':
+      return textes.bandeau.paiement
+    case 'garant':
+      return textes.bandeau.garant
+    case 'attente':
+      return textes.bandeau.attente
+    case 'depot':
+      return textes.statuts.depot_en_cours!.explication
+    case 'rattachement':
+      return textes.sansAgence.complet!
+    case 'decision':
+      return textes.statuts.complet!.explication
+    case 'insuffisant':
+      return textes.statuts.garant_insuffisant!.explication
+    case 'insuffisantSansAgence':
+      return textes.sansAgence.garant_insuffisant!
+    case 'signature':
+      return textes.statuts.transmis!.explication
+    case 'signe':
+      return textes.statuts.signe!.explication
+    case 'refuse':
+      return textes.statuts.refuse!.explication
+    case 'expire':
+      return textes.statuts.expire!.explication
+    default:
+      return textes.statuts.ouvert!.explication
+  }
 }
 
 const tons = {
@@ -51,6 +117,18 @@ export default async function PageLocataire({
 }: {
   searchParams: Promise<{ paiement?: string }>
 }) {
+  const langue = await langueEspace()
+  const statuts = choisir(langue, statutsFr, statutsEn)
+  const espace = choisir(langue, espaceFr, espaceEn)
+  const texteAgence = choisir(langue, texteAgenceFr, texteAgenceEn)
+  const texteColocation = choisir(langue, texteColocationFr, texteColocationEn)
+  const frise = choisir(langue, friseFr, friseEn)
+  const interfaceEspace = choisir(langue, interfaceEspaceFr, interfaceEspaceEn)
+  const texteSecond = choisir(langue, texteSecondFr, texteSecondEn)
+  const paiementLocataire = choisir(langue, paiementLocataireFr, paiementLocataireEn)
+  const euros = choisir(langue, eurosFr, eurosEn)
+  const mentionTva = choisir(langue, mentionTvaFr, mentionTvaEn)
+
   const { paiement } = await searchParams
   const porteur = await capaciteDepuisCookies()
   if (!porteur) redirect('/lien-invalide')
@@ -60,7 +138,7 @@ export default async function PageLocataire({
   const { data: dossier, error: erreurDossier } = await supabase
     .from('dossiers')
     .select(
-      'reference, statut, email_garant, expire_le, loyer_cents, paye_le, agence_id, demonstration, loyer_verrouille, garant_verrouille',
+      'reference, statut, email_garant, expire_le, loyer_cents, paye_le, agence_id, demonstration, rattache_par_locataire, loyer_verrouille, garant_verrouille',
     )
     .eq('id', porteur.capacite.dossierId)
     .maybeSingle()
@@ -72,6 +150,20 @@ export default async function PageLocataire({
   if (!dossier) redirect('/lien-invalide')
 
   const statut = statuts[String(dossier.statut)] ?? statuts.ouvert!
+  const faits = {
+    statut: String(dossier.statut),
+    loyerDeclare: dossier.loyer_cents != null,
+    aRegler: resteARegler(dossier),
+    garantDesigne: Boolean(dossier.email_garant),
+    agence: Boolean(dossier.agence_id),
+    demonstration: Boolean(dossier.demonstration),
+  }
+  const lecture = suiviLocataire(faits)
+  const explication = phraseEtape(lecture.cle, {
+    bandeau: choisir(langue, bandeauOuvertFr, bandeauOuvertEn),
+    sansAgence: choisir(langue, statutsSansAgenceFr, statutsSansAgenceEn),
+    statuts,
+  })
   const ouvert = ['ouvert', 'depot_en_cours', 'complet', 'garant_insuffisant'].includes(
     String(dossier.statut),
   )
@@ -79,15 +171,21 @@ export default async function PageLocataire({
   // Le second garant n'existe que dans un dossier d'agence (0067).
   const secondPossible = Boolean(dossier.agence_id) && !dossier.demonstration && Boolean(garant)
   let second: string | null = null
+  let secondLibre = false
   if (secondPossible) {
     const { data, error } = await supabase.rpc('mon_second_garant')
     if (error) throw new Error('Chargement du dossier indisponible.')
     second = typeof data === 'string' && data.length > 0 ? data : null
+    if (second) {
+      const { data: libre, error: erreurLibre } = await supabase.rpc('second_garant_libre')
+      if (erreurLibre) throw new Error('Chargement du dossier indisponible.')
+      secondLibre = libre === true
+    }
   }
 
   // Ce que le locataire achete, c'est le lien de son garant. Un dossier ouvert
-  // par une agence, ou une demonstration, n'attend rien de lui.
-  const aRegler = !dossier.paye_le && !dossier.agence_id && !dossier.demonstration
+  // a l'invitation d'une agence, ou une demonstration, n'attend rien de lui.
+  const aRegler = faits.aRegler
   let prixDossier: number = tarifs.locataireCents
   let versionTarif: string = tarifs.versionLocataire
   if (aRegler) {
@@ -110,32 +208,136 @@ export default async function PageLocataire({
     }
   }
   const suivi = dossier.agence_id ? await agenceDuDossier(supabase) : null
+  const coloc = dossier.agence_id ? await maColocation(supabase) : null
   const loyer =
     dossier.loyer_cents == null ? '' : (Number(dossier.loyer_cents) / 100).toLocaleString('fr-FR')
-  const expire = new Date(String(dossier.expire_le)).toLocaleDateString('fr-FR', {
+  const expire = new Date(String(dossier.expire_le)).toLocaleDateString(locale(langue), {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
+    timeZone: 'Europe/Paris',
   })
 
-  const restant = ouvert
-    ? resteAFaireLocataire({
-        loyerDeclare: dossier.loyer_cents != null,
-        aRegler,
-        garantDesigne: garant !== null,
-      })
-    : null
+  const restant = ouvert ? lecture.gestes : null
+  const saisieLoyer = ouvert && !dossier.loyer_verrouille && !coloc
+  const proposerCandidature = ouvert && !dossier.agence_id && !dossier.demonstration
+  const proposerContinuite = ouvert && !dossier.agence_id
+  // Une fois le dossier regle, candidater ou transmettre n'est plus le geste
+  // du moment, y compris pendant la decision : le repli ne depend plus du
+  // seul statut `depot_en_cours`.
+  const rattachementSecondaire =
+    Boolean(dossier.paye_le) && (proposerCandidature || proposerContinuite)
+  const rattachement = (
+    <>
+      {proposerCandidature ? (
+        <FormulaireCandidature dossierId={porteur.capacite.dossierId} />
+      ) : null}
+      {proposerContinuite ? (
+        <FormulaireContinuite
+          mode="agence"
+          dossierId={porteur.capacite.dossierId}
+          regle={Boolean(dossier.paye_le)}
+        />
+      ) : null}
+    </>
+  )
+
+  function blocPaiement() {
+    if (!dossier || !porteur) return null
+    if (!aRegler && !dossier.paye_le) return null
+    return (
+      <section id="paiement" tabIndex={-1} className="panneau-espace mt-6">
+        <h2 className="text-xl font-bold">{paiementLocataire.titre}</h2>
+        {paiement === 'ok' && !dossier.paye_le ? (
+          <p className="bg-sun outlined mt-4 rounded-xl px-4 py-3 text-[14px] font-semibold">
+            {paiementLocataire.enAttente}
+          </p>
+        ) : null}
+        {paiement === 'ok' && dossier.paye_le ? (
+          <p className="message-succes mt-4">{paiementLocataire.confirme}</p>
+        ) : null}
+        {paiement === 'annule' ? (
+          <p className="bg-paper outlined mt-4 rounded-xl px-4 py-3 text-[14px] font-semibold">
+            {paiementLocataire.annule}
+          </p>
+        ) : null}
+        {paiement === 'accords' ? (
+          <p role="alert" className="message-erreur mt-4">
+            {paiementLocataire.accordsManquants}
+          </p>
+        ) : null}
+        {paiement === 'indisponible' ? (
+          <p className="message-erreur mt-4">{paiementLocataire.indisponible}</p>
+        ) : null}
+
+        {dossier.paye_le ? (
+          <p className="text-muted mt-3 text-[14px] font-medium">
+            {paiementLocataire.regle_le(
+              new Date(String(dossier.paye_le)).toLocaleDateString(locale(langue), {
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric',
+                timeZone: 'Europe/Paris',
+              }),
+            )}
+          </p>
+        ) : (
+          <div className="bg-sky outlined shadow-brut mt-4 rounded-[18px] p-6">
+            <p className="font-display text-3xl">{euros(prixDossier)}</p>
+            <p className="mt-1 text-[13px] font-semibold">
+              {editeur().tva ? mentionTva.ttc : mentionTva.franchise}
+            </p>
+            <p className="mt-2 text-[15px] leading-relaxed font-medium">
+              {paiementLocataire.texte}
+            </p>
+            {/* La retractation au prorata s'affiche AVANT de payer, avec la
+                demande d'execution immediate qu'elle suppose (L221-25). */}
+            <p className="text-muted mt-3 text-[13px] leading-relaxed font-medium">
+              {paiementLocataire.regle}
+            </p>
+            <form action={payerMonDossier} className="mt-5">
+              <input type="hidden" name="tarif_version" value={versionTarif} />
+              <input type="hidden" name="montant_cents" value={prixDossier} />
+              <input type="hidden" name="dossier" value={porteur.capacite.dossierId} />
+              <input type="hidden" name="conditions_version" value={versionConditions} />
+              <label className="mb-3 flex items-start gap-3 text-[14px] leading-relaxed font-medium">
+                <input type="checkbox" name="accord_conditions" required className="mt-1 size-4" />
+                <span>
+                  {paiementLocataire.accordConditions}{' '}
+                  <a href={lien(langue, '/conditions')} className="underline underline-offset-4">
+                    {paiementLocataire.lienConditions}
+                  </a>
+                </span>
+              </label>
+              <label className="mb-5 flex items-start gap-3 text-[14px] leading-relaxed font-medium">
+                <input
+                  type="checkbox"
+                  name="execution_immediate"
+                  required
+                  className="mt-1 size-4"
+                />
+                <span>{paiementLocataire.executionImmediate}</span>
+              </label>
+              <button type="submit" className="btn btn-principal btn-grand">
+                {paiementLocataire.boutonPour(prixDossier)}
+              </button>
+            </form>
+          </div>
+        )}
+      </section>
+    )
+  }
 
   return (
-    <div className="page-espace w-full max-w-[560px]">
+    <div className="page-espace w-full max-w-[640px]">
       <p className="text-muted text-[13px] font-bold tracking-wide uppercase">
         {espace.reference} {String(dossier.reference)}
       </p>
-      <h1 className="font-display mt-2 text-3xl uppercase md:text-4xl">{espace.titre}</h1>
+      <h1 className="font-display mt-2 text-3xl md:text-4xl">{espace.titre}</h1>
 
       <div className={cn('outlined shadow-brut mt-8 rounded-[18px] p-6', tons[statut.ton])}>
         <p className="text-xl font-bold">{statut.libelle}</p>
-        <p className="mt-2 text-[15px] leading-relaxed font-medium">{statut.explication}</p>
+        <p className="mt-2 text-[15px] leading-relaxed font-medium">{explication}</p>
       </div>
       {suivi ? (
         <p className="mt-4 text-[14px] leading-relaxed font-semibold">
@@ -143,12 +345,14 @@ export default async function PageLocataire({
         </p>
       ) : null}
 
+      {dossier.paye_le ? blocPaiement() : null}
+
       <FriseAvancement
         titre={frise.locataire.titre}
-        etapes={etapesLocataire(String(dossier.statut), garant !== null)}
+        etapes={friseDepuisEtape(lecture.etape, langue, faits.garantDesigne)}
       />
 
-      {restant ? <ResteAFaireLocataire etapes={restant} /> : null}
+      {restant ? <ResteAFaireLocataire etapes={restant} attente={lecture.attente} /> : null}
 
       <SommaireDossier
         liens={[
@@ -162,130 +366,61 @@ export default async function PageLocataire({
             : []),
         ]}
       />
-      <section id="logement" className="panneau-espace mt-6">
+      <section id="logement" tabIndex={-1} className="panneau-espace mt-6">
         <h2 className="text-xl font-bold">{espace.loyerTitre}</h2>
-        <p className="text-muted mt-2 mb-6 text-[14px] leading-relaxed font-medium">
-          {espace.loyerAide}
-        </p>
-        {ouvert && !dossier.loyer_verrouille ? (
+        {saisieLoyer ? (
+          <p className="text-muted mt-2 mb-6 text-[14px] leading-relaxed font-medium">
+            {espace.loyerAide}
+          </p>
+        ) : null}
+        {coloc ? (
+          <div className="mt-4 text-sm leading-relaxed font-medium">
+            <p>
+              {texteColocation.locataire.texte(coloc.colocataires, euros(coloc.loyerTotalCents))}
+            </p>
+            <p className="mt-2">
+              {coloc.etendue === 'loyer_entier'
+                ? texteColocation.locataire.loyerEntier
+                : texteColocation.locataire.loyerPart}
+              {dossier.loyer_cents != null
+                ? ` ${texteColocation.locataire.montant(euros(Number(dossier.loyer_cents)))}`
+                : ''}
+            </p>
+            {coloc.garantis > 1 ? (
+              <p className="mt-2">{texteColocation.locataire.garantCommun(coloc.garantis)}</p>
+            ) : null}
+            {coloc.commune ? <p className="mt-2">{texteColocation.locataire.commune}</p> : null}
+          </div>
+        ) : saisieLoyer ? (
           <FormulaireLoyer dossierId={porteur.capacite.dossierId} loyerActuel={loyer} />
         ) : (
-          <p className="text-sm">
-            Loyer : {loyer} €. Ce montant est figé pour préserver la confidentialité de la
-            déclaration du garant.
-          </p>
+          <div className="mt-4">
+            {dossier.loyer_cents != null ? (
+              <p className="text-sm font-semibold">
+                {euros(Number(dossier.loyer_cents))} {espace.loyerParMois}
+              </p>
+            ) : null}
+            <p className="text-muted mt-2 text-sm font-medium">
+              {dossier.loyer_verrouille ? espace.loyerFigeEngagement : espace.loyerFigeClos}
+            </p>
+          </div>
         )}
-        {ouvert && !dossier.agence_id && !dossier.demonstration ? (
-          <FormulaireCandidature dossierId={porteur.capacite.dossierId} />
-        ) : null}
-        {ouvert && !dossier.agence_id ? (
-          <FormulaireContinuite mode="agence" dossierId={porteur.capacite.dossierId} />
-        ) : null}
       </section>
-
-      {aRegler || dossier.paye_le ? (
-        <section id="paiement" className="panneau-espace mt-6">
-          <h2 className="text-xl font-bold">{paiementLocataire.titre}</h2>
-          {paiement === 'ok' && !dossier.paye_le ? (
-            <p className="bg-sun outlined mt-4 rounded-xl px-4 py-3 text-[14px] font-semibold">
-              {paiementLocataire.enAttente}
-            </p>
-          ) : null}
-          {paiement === 'ok' && dossier.paye_le ? (
-            <p className="bg-mint outlined mt-4 rounded-xl px-4 py-3 text-[14px] font-semibold">
-              {paiementLocataire.confirme}
-            </p>
-          ) : null}
-          {paiement === 'annule' ? (
-            <p className="bg-paper outlined mt-4 rounded-xl px-4 py-3 text-[14px] font-semibold">
-              {paiementLocataire.annule}
-            </p>
-          ) : null}
-          {paiement === 'accords' ? (
-            <p
-              role="alert"
-              className="bg-flame outlined text-ink mt-4 rounded-xl px-4 py-3 text-[14px] font-semibold"
-            >
-              {paiementLocataire.accordsManquants}
-            </p>
-          ) : null}
-          {paiement === 'indisponible' ? (
-            <p className="bg-flame outlined text-ink mt-4 rounded-xl px-4 py-3 text-[14px] font-semibold">
-              {paiementLocataire.indisponible}
-            </p>
-          ) : null}
-
-          {dossier.paye_le ? (
-            <p className="text-muted mt-3 text-[14px] font-medium">
-              {paiementLocataire.regle_le(
-                new Date(String(dossier.paye_le)).toLocaleDateString('fr-FR', {
-                  day: 'numeric',
-                  month: 'long',
-                  year: 'numeric',
-                }),
-              )}
-            </p>
-          ) : (
-            <div className="bg-sky outlined shadow-brut mt-4 rounded-[18px] p-6">
-              <p className="font-display text-3xl">{euros(prixDossier)}</p>
-              <p className="mt-1 text-[13px] font-semibold">
-                {editeur().tva ? mentionTva.ttc : mentionTva.franchise}
-              </p>
-              <p className="mt-2 text-[15px] leading-relaxed font-medium">
-                {paiementLocataire.texte}
-              </p>
-              {/* La retractation au prorata s'affiche AVANT de payer, avec la
-                  demande d'execution immediate qu'elle suppose (L221-25). */}
-              <p className="mt-3 text-[13px] leading-relaxed font-semibold">
-                {paiementLocataire.regle}
-              </p>
-              <form action={payerMonDossier} className="mt-5">
-                <input type="hidden" name="tarif_version" value={versionTarif} />
-                <input type="hidden" name="montant_cents" value={prixDossier} />
-                <input type="hidden" name="dossier" value={porteur.capacite.dossierId} />
-                <input type="hidden" name="conditions_version" value={versionConditions} />
-                <label className="mb-3 flex items-start gap-3 text-[14px] leading-relaxed font-medium">
-                  <input
-                    type="checkbox"
-                    name="accord_conditions"
-                    required
-                    className="mt-1 size-4"
-                  />
-                  <span>
-                    {paiementLocataire.accordConditions}{' '}
-                    <a href="/conditions" className="underline underline-offset-4">
-                      {paiementLocataire.lienConditions}
-                    </a>
-                  </span>
-                </label>
-                <label className="mb-5 flex items-start gap-3 text-[14px] leading-relaxed font-medium">
-                  <input
-                    type="checkbox"
-                    name="execution_immediate"
-                    required
-                    className="mt-1 size-4"
-                  />
-                  <span>{paiementLocataire.executionImmediate}</span>
-                </label>
-                <button
-                  type="submit"
-                  className="press outlined bg-flame shadow-brut rounded-brut text-ink cursor-pointer px-8 py-4 text-[17px] font-bold"
-                >
-                  {paiementLocataire.boutonPour(prixDossier)}
-                </button>
-              </form>
-            </div>
-          )}
-        </section>
+      {!rattachementSecondaire && (proposerCandidature || proposerContinuite) ? (
+        <div id="rattachement" tabIndex={-1}>
+          {rattachement}
+        </div>
       ) : null}
 
-      <section id="garant" className="panneau-espace mt-6">
+      {dossier.paye_le ? null : blocPaiement()}
+
+      <section id="garant" tabIndex={-1} className="panneau-espace mt-6">
         <h2 className="text-xl font-bold">{espace.garantTitre}</h2>
         <p className="text-muted mt-2 mb-6 text-[14px] leading-relaxed font-medium">
           {garant ? espace.garantDesigne(garant) : espace.garantAucun}
         </p>
         {aRegler ? (
-          <p className="bg-paper outlined rounded-xl px-4 py-3 text-[14px] font-semibold">
+          <p className="border-sun bg-sun/15 rounded-r-xl border-l-4 px-4 py-3 text-[14px] leading-relaxed font-medium">
             {paiementLocataire.attente}
           </p>
         ) : ouvert ||
@@ -298,27 +433,37 @@ export default async function PageLocataire({
             />
             {!ouvert ? <p className="mt-3 text-sm">{espace.garantRenouvellement}</p> : null}
             {dossier.garant_verrouille ? (
-              <p className="mt-3 text-sm">
-                Le garant invité reste associé à ce dossier. Pour désigner une autre personne, ouvre
-                un nouveau dossier.
-              </p>
+              <p className="mt-3 text-sm">{espace.garantAssocie}</p>
+            ) : ouvert && garant ? (
+              <p className="mt-3 text-sm">{espace.garantCorrigeable}</p>
             ) : null}
           </>
         ) : (
-          <p>Ce dossier ne peut plus être modifié.</p>
+          <p>{espace.plusModifiable}</p>
         )}
       </section>
 
       {secondPossible && (ouvert || second) ? (
-        <section id="second-garant" className="panneau-espace mt-6">
+        <section id="second-garant" tabIndex={-1} className="panneau-espace mt-6">
           <h2 className="text-xl font-bold">{texteSecond.titre}</h2>
           <p className="text-muted mt-2 mb-6 text-[14px] leading-relaxed font-medium">
             {second ? texteSecond.designe(second) : texteSecond.aide}
           </p>
           {ouvert ? (
-            <FormulaireSecondGarant dossierId={porteur.capacite.dossierId} secondActuel={second} />
+            <FormulaireSecondGarant
+              dossierId={porteur.capacite.dossierId}
+              secondActuel={second}
+              libre={secondLibre}
+            />
           ) : null}
         </section>
+      ) : null}
+
+      {rattachementSecondaire && (proposerCandidature || proposerContinuite) ? (
+        <details id="rattachement" tabIndex={-1} className="aide-espace mt-10">
+          <summary>{espace.rattachementPlusTard}</summary>
+          {rattachement}
+        </details>
       ) : null}
 
       <p className="text-muted mt-10 text-[13px] font-medium">{espace.expire(expire)}</p>

@@ -1,12 +1,14 @@
 /**
- * Ce que l'agence lit.
+ * Ce que l’agence lit.
  *
  * Ici, et ici seulement, les chiffres apparaissent : le ratio, le seuil, le
- * montant. L'agence est celle qui decide, et elle decide sur des nombres. Le
- * vocabulaire vouvoie : c'est un espace de travail, pas un parcours.
+ * montant. L’agence est celle qui decide, et elle decide sur des nombres. Le
+ * vocabulaire vouvoie : c’est un espace de travail, pas un parcours.
  */
 
 export const tableau = {
+  connecte: 'Connecté en tant que',
+  administrateur: ', administrateur',
   tri: 'Trier les dossiers',
   tris: {
     recent: 'Ouverts récemment',
@@ -21,10 +23,12 @@ export const tableau = {
   },
   aideEcheance:
     'Les périodes partent de maintenant. Cette échéance concerne le coffre documentaire ; elle ne décrit pas la durée de l’acte signé. Les dates sont affichées à l’heure de Paris.',
+  ratioAVenir: 'à venir',
   finCoffre: (date: string) => `Fin du coffre : ${date}`,
   dateIndisponible: 'date indisponible',
   rechercheReference: 'Référence du dossier',
   rechercheEmail: 'E-mail du locataire',
+  rechercheNom: 'Nom du locataire',
   rechercher: 'Rechercher',
   filtresAvances: 'Statut, responsable, échéance et suivi',
   remplacement: 'Seulement les dossiers avec un remplacement de pièce à examiner',
@@ -35,6 +39,8 @@ export const tableau = {
   },
   sansNouvelles:
     'Seulement les dossiers en attente du locataire ou du garant, sans activité depuis 7 jours',
+  sansGarant:
+    'Seulement les dossiers en attente dont le locataire n’a pas encore désigné de garant',
   relancesEpuisees:
     'Seulement les dossiers dont le garant a reçu ses 3 relances automatiques sans rien faire depuis',
   effacer: 'Effacer les filtres',
@@ -61,6 +67,8 @@ export const tableau = {
   nouveauLoyerAide:
     'Si vous le connaissez, le locataire n’aura pas à le saisir. Il reste modifiable jusqu’à la déclaration du garant.',
   nouveauLoyerInvalide: 'Le loyer ne se lit pas. Exemple : 850 ou 850,50.',
+  nouveauComplementEchec:
+    'Le loyer ou le logement n’a pas pu être enregistré : complétez-les depuis la fiche du dossier.',
   nouveauBouton: 'Envoyer le lien',
   nouveauEnvoi: 'Envoi…',
   nouveauSucces: (email: string) => `Dossier ouvert. L’envoi du lien à ${email} est programmé.`,
@@ -88,7 +96,7 @@ export const tableau = {
 /**
  * Le canal de support, tel que docs/exploitation/embarquement-agence.md le
  * promet : une adresse, un delai tenu, une personne. Affiche seulement quand
- * l'adresse est posee.
+ * l’adresse est posee.
  */
 export const support = {
   titre: 'Un dossier bloqué ?',
@@ -114,9 +122,17 @@ export const activation = {
 } as const
 
 export const dossier = {
+  couvreLibelle: 'Couvre',
+  nature: 'Nature',
+  profilDeclare: 'Profil déclaré :',
+  ouvertLe: 'Ouvert le',
+  expireLe: ', expire le',
   derniereActivite: (date: string) => `Dernière activité sur le dossier : ${date}.`,
   relancesGarant: (nombre: number, date: string) =>
     `Relances automatiques au garant : ${nombre} sur 3, la dernière le ${date}.`,
+  prochaineRelance: (date: string) =>
+    `Prochaine relance automatique au garant à partir du ${date}.`,
+  relancesDesactivees: 'Les relances automatiques du garant sont désactivées pour votre agence.',
   retour: 'Tous les dossiers',
   reference: 'Référence',
   locataire: 'Locataire',
@@ -140,7 +156,10 @@ export const dossier = {
   ratio: (ratio: string, seuil: string) => `${ratio} fois le loyer, pour un seuil à ${seuil}.`,
   piecesTitre: 'Pièces',
   piecesAucune: 'Aucune pièce déposée pour l’instant.',
+  piecesEnAttente:
+    'Le garant dépose ses pièces de son côté. Elles vous parviennent quand le dossier est complet.',
   ouvrir: 'Ouvrir',
+  nouvelOnglet: 'nouvel onglet',
   ouvrirAide:
     'Chaque ouverture est inscrite au journal, et la pièce vous parvient filigranée à votre nom. Le garant peut voir que vous l’avez consultée.',
   journalTitre: 'Journal des accès',
@@ -150,14 +169,25 @@ export const dossier = {
   prendreAide:
     'Fige les pièces : le garant ne peut plus rien retirer. À faire quand vous avez ce qu’il vous faut pour décider.',
   refuser: 'Refuser le dossier',
-  refuserAide: 'Le locataire est informé du refus, sans le motif.',
+  refuserAide:
+    'Le locataire est informé du refus, sans le motif. Le refus est définitif et inscrit au journal.',
+  refuserConfirmer: 'Je confirme le refus de ce dossier.',
+  refuserConfirmationRequise: 'Cochez la case de confirmation pour refuser ce dossier.',
+  acteIncomplet:
+    'Le garant n’a pas encore écrit sa mention de cautionnement ni déclaré son plafond. Une fois le dossier pris, il ne pourra plus le faire, et l’acte de cautionnement ne pourra pas être préparé ici.',
+  prendreSansActe: 'Prendre le dossier sans mention de cautionnement',
+  prendreSansActeRequis:
+    'Le garant n’a pas écrit sa mention de cautionnement. Cochez la case pour prendre le dossier sans elle, ou attendez qu’il l’ait écrite.',
+  mentionLibelle: 'Mention de cautionnement',
+  mentionEcrite: (date: string) => `Écrite par le garant le ${date}`,
+  mentionAbsente: 'Pas encore écrite par le garant',
   prisTexte:
-    'Dossier pris. Les pièces sont figées ; l’acte de cautionnement arrive au prochain chantier.',
+    'Dossier pris. Les pièces sont figées ; vous pouvez maintenant préparer l’acte de cautionnement.',
   refuseTexte: 'Dossier refusé.',
 } as const
 
 /** Clore un dossier avant son echeance : le geste est definitif. */
-/** Le loyer saisi par l'agence sur un dossier. */
+/** Le loyer saisi par l’agence sur un dossier. */
 /** Relancer le garant a la main une fois les relances automatiques epuisees (0079). */
 export const relanceGarant = {
   aide: 'Le garant n’a pas réagi à ses trois relances automatiques. Après un échange avec lui, vous pouvez relancer un nouveau cycle de trois relances : la première part dans les prochaines heures.',
@@ -175,9 +205,10 @@ export const loyerAgence = {
   envoi: 'Enregistrement…',
   succes: 'Loyer enregistré. Le locataire le voit dans son dossier.',
   invalide: 'Le loyer ne se lit pas. Exemple : 850 ou 850,50.',
-  erreur:
-    'Le loyer n’a pas pu être enregistré. Il est peut-être déjà figé par la déclaration du garant.',
-  fige: 'Le loyer est figé : le garant a déclaré ses revenus sur cette base.',
+  erreur: 'Le loyer n’a pas pu être enregistré. Réessayez dans un instant.',
+  fige: 'Le loyer est figé : le dossier n’est plus en cours.',
+  correction:
+    'Le garant a déjà déclaré ses revenus sur ce loyer. Vous pouvez encore le corriger : la solvabilité est recalculée et la correction est inscrite au journal.',
   second: 'Le loyer se saisit sur le dossier du premier garant et se recopie ici.',
 } as const
 
@@ -208,7 +239,7 @@ export const cloture = {
     `Dossier ${reference} clos. Ses accès sont fermés et ses pièces seront purgées.`,
 } as const
 
-/** Les statuts vus par l'agence : ici, dire pourquoi est permis. */
+/** Les statuts vus par l’agence : ici, dire pourquoi est permis. */
 export const statuts: Record<
   string,
   { libelle: string; ton: 'sky' | 'sun' | 'mint' | 'flame' | 'paper' }
@@ -241,12 +272,18 @@ export const actions: Record<string, string> = {
   piece_retiree: 'a retiré une pièce',
   piece_ouverte: 'a ouvert une pièce',
   ocr_demande: 'a demandé une transcription par IA',
+  lecture_ia_garant: 'a demandé une lecture IA de ses revenus',
+  comparaison_revenus: 'a comparé le revenu déclaré à un justificatif par IA',
+  code_2ddoc_verifie: 'a vérifié le code 2D-Doc d’un avis d’imposition',
+  synthese_bailleur: 'a téléchargé la synthèse pour le bailleur',
   complement_demande: 'a demandé le remplacement d’une pièce',
   complement_fourni: 'a fourni une pièce de remplacement',
   complement_valide: 'a validé une pièce de remplacement',
   complement_refuse: 'a demandé une nouvelle correction',
   dossier_transmis: 'a pris le dossier',
   relances_reprises: 'a relancé à nouveau le garant',
+  loyer_corrige: 'a corrigé le loyer après la déclaration du garant',
+  dossier_refuse: 'a refusé le dossier',
 }
 
 export const acteurs: Record<string, string> = {

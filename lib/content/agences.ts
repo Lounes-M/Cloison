@@ -1,48 +1,28 @@
 /**
  * Le texte de la page /agences.
  *
- * L'angle diffère volontairement de la page d'accueil : celle-ci parle de la
- * gêne du locataire et de son garant, celle-là parle du temps que l'agence
+ * L’angle diffère volontairement de la page d’accueil : celle-ci parle de la
+ * gêne du locataire et de son garant, celle-là parle du temps que l’agence
  * perd. Même produit, acheteur différent.
  */
 
 import { prixActe } from './tarifs'
-import { pilote } from './pilote'
 
 export const heroAgences = {
-  eyebrow: 'Pilote pour les agences',
+  eyebrow: 'Pour les agences',
   titre: ['La caution vous arrive', 'complète.', 'Ou pas du tout.'],
   sousTitre:
     'Les pièces du garant sont réunies dans un espace séparé. Vous les consultez filigranées, avec un ratio calculé à partir du revenu déclaré. Vous restez responsable de leur examen.',
   ancreFormulaire: 'Demander une démonstration',
 } as const
 
-/**
- * L'aperçu de dossier montré à côté du titre.
- *
- * Il montre ce que la page promet plutôt que de le décrire, et c'est le seul
- * endroit du site où l'on voit à quoi ressemble un dossier reçu. Les valeurs
- * sont fictives et le disent : « Garant M. », un ratio arrondi, un identifiant
- * tronqué.
- */
-export const apercuDossier = {
-  badge: 'exemple fictif',
-  url: 'cloison.immo/d/8f2k',
-  titre: 'Dossier · Garant M.',
-  etat: 'à examiner',
-  filigrane: 'Filigrané',
-  pieces: ['Bulletins de paie ×3', "Avis d'imposition"],
-  ratio: { libelle: 'Ratio', valeur: '3,4×' },
-  acte: { libelle: 'Signature', valeur: 'À venir', action: 'Pilote' },
-} as const
-
 export const douleurs = {
-  eyebrow: 'Ce que ça vous coûte aujourd’hui',
+  titre: ['Ce que ça vous coûte', 'aujourd’hui'],
   items: [
     {
       titre: 'Des pièces qui arrivent de partout',
       texte:
-        "Par mail, par WhatsApp, en photo de travers, parfois par le locataire qui transfère celles de son oncle. Quelqu'un chez vous les rassemble à la main.",
+        'Par mail, par WhatsApp, en photo de travers, parfois par le locataire qui transfère celles de son oncle. Quelqu’un chez vous les rassemble à la main.',
       tampon: '5 canaux',
     },
     {
@@ -54,7 +34,7 @@ export const douleurs = {
     {
       titre: 'Un doute que personne ne lève',
       texte:
-        "Le garant est-il réellement solvable ? Le calcul se fait de tête, dans l'urgence, sur des documents qu'on n'a pas le temps de vérifier.",
+        'Le garant est-il réellement solvable ? Le calcul se fait de tête, dans l’urgence, sur des documents qu’on n’a pas le temps de vérifier.',
       tampon: 'Solvable ?',
     },
   ],
@@ -67,7 +47,7 @@ export const cequonapporte = {
       ton: 'sun',
       titre: 'Des pièces réunies',
       texte:
-        "Le garant dépose lui-même, chez lui, sur son espace. Vous ne recevez rien tant que le dossier n'est pas complet.",
+        'Le garant dépose lui-même, chez lui, sur son espace. Vous ne recevez rien tant que le dossier n’est pas complet.',
     },
     {
       ton: 'mint',
@@ -77,14 +57,15 @@ export const cequonapporte = {
     },
     {
       ton: 'sky',
-      titre: 'La signature, prochaine étape',
-      texte: pilote.signature,
+      titre: 'Un acte signé et archivé',
+      texte:
+        'L’acte de cautionnement se signe en ligne, puis s’archive avec sa preuve, à part des justificatifs.',
     },
   ],
   garantie: {
     titre: 'Et les pièces restent filigranées',
     texte:
-      "Vous voyez ce qu'il faut pour décider, dans un format qui vous engage à ne pas le diffuser. Chaque consultation laisse une trace.",
+      'Vous voyez ce qu’il faut pour décider, dans un format qui vous engage à ne pas le diffuser. Chaque consultation laisse une trace.',
   },
 } as const
 
@@ -93,8 +74,8 @@ export const cequonapporte = {
  *
  * `etapes` est aussi lu par `home.ts` pour la piste agence de la section
  * « Comment ça marche » : deux descriptions du même parcours finiraient par
- * diverger, et c'est cette page qui fait foi. Sa forme (numéro, puce, titre,
- * texte) ne change donc pas sans regarder l'autre usage.
+ * diverger, et c’est cette page qui fait foi. Sa forme (numéro, puce, titre,
+ * texte) ne change donc pas sans regarder l’autre usage.
  */
 export const commentCaMarche = {
   titre: ['Trois étapes,', 'chacun son espace'],
@@ -103,14 +84,15 @@ export const commentCaMarche = {
       numero: 1,
       puce: 'aucun compte',
       titre: 'Vous envoyez un lien au locataire',
-      texte: 'Depuis votre outil habituel. Aucun compte à créer, ni pour lui, ni pour son garant.',
+      texte:
+        'Depuis votre espace, ou en collant un lien dans votre annonce. Aucun compte à créer, ni pour lui, ni pour son garant.',
     },
     {
       numero: 2,
       puce: 'cloisonné',
       titre: 'Le garant dépose ses pièces',
       texte:
-        "Seul, chez lui. Le locataire suit l'avancement sans jamais voir les documents ni les montants.",
+        'Seul, chez lui. Le locataire suit l’avancement sans jamais voir les documents ni les montants.',
     },
     {
       numero: 3,
@@ -125,34 +107,61 @@ export const commentCaMarche = {
 /**
  * Le tarif, présenté en ticket de caisse.
  *
- * La forme dit ce que le tableau ne disait pas : il n'y a pas de ligne cachée,
+ * La forme dit ce que le tableau ne disait pas : il n’y a pas de ligne cachée,
  * et la dernière ligne est un zéro.
  */
 export const tarifAgence = {
-  titre: ['Ce que ça', 'vous', 'coûte'],
+  titre: ['Ce que Cloison', 'vous', 'facture'],
   regleOr:
-    "Le garant ne paie jamais rien, dans aucun cas. C'est la règle qui fait que le dossier avance jusqu'au bout.",
+    'Le garant ne paie jamais rien, dans aucun cas. C’est la règle qui fait que le dossier avance jusqu’au bout.',
   tampon: 'Sans surprise',
   entete: 'tarif agences',
   lignes: [
     { libelle: 'Consulter un dossier', valeur: 'Gratuit', ton: 'vert' },
-    { libelle: 'Signature à venir, par acte signé et archivé', valeur: prixActe },
+    { libelle: 'Par acte signé et archivé', valeur: prixActe },
     { libelle: 'Engagement de durée', valeur: 'Aucun' },
   ],
   total: { libelle: 'Le garant', valeur: '0 €' },
 } as const
 
 export const formulaire = {
-  eyebrow: 'Pilote',
-  titre: 'Notre objectif : vingt agences pilotes.',
+  eyebrow: 'Démonstration',
+  titre: ['Voyez-le sur', 'un dossier complet.'],
   sousTitre:
-    "Trois villes tendues, six mois, un accompagnement direct. En échange, on veut vos retours sans filtre : c'est ce qui construit le produit.",
+    'Nous vous montrons tout le parcours sur un dossier de démonstration, puis nous vous accompagnons sur vos premiers dossiers.',
   metriques: [
-    { valeur: '3', libelle: 'villes' },
-    { valeur: '20', libelle: 'agences' },
-    { valeur: '6', libelle: 'mois' },
+    { valeur: '3', libelle: 'espaces séparés' },
+    { valeur: '7', libelle: 'jours de validité par lien' },
+    { valeur: '3', libelle: 'mois de conservation' },
   ],
   merci: 'C’est noté.',
   suite:
-    'Nous revenons vers vous sous 48 heures ouvrées, avec une démonstration sur un dossier réel : pas une plaquette.',
+    'Nous revenons vers vous sous 48 heures ouvrées, avec une démonstration sur un dossier complet : pas une plaquette.',
+} as const
+
+/** Les libelles du formulaire de demande de demonstration. */
+export const demande = {
+  nom: 'Nom de l’agence',
+  nomExemple: 'Agence Bellevue',
+  ville: 'Ville',
+  villeExemple: 'Lyon',
+  email: 'E-mail professionnel',
+  emailExemple: 'contact@agence-bellevue.fr',
+  volume: 'Dossiers de location par an',
+  volumes: {
+    'moins-de-10': 'Moins de 10',
+    '10-50': 'Entre 10 et 50',
+    '50-200': 'Entre 50 et 200',
+    'plus-de-200': 'Plus de 200',
+  } as Record<string, string>,
+  message: 'Un mot sur votre fonctionnement',
+  facultatif: '(facultatif)',
+  messageExemple: 'Quel outil de signature utilisez-vous ? Où bloque la caution aujourd’hui ?',
+  siteWeb: 'Site web',
+  envoi: 'Envoi…',
+  bouton: 'Demander une démonstration →',
+  collecte:
+    'Ces informations servent uniquement à vous recontacter au sujet de Cloison. Elles ne sont ni revendues, ni utilisées pour de la prospection tierce, et sont conservées douze mois au plus après leur envoi. Pour y accéder, les corriger ou les faire supprimer, il suffit de répondre à l’e-mail que vous recevrez.',
+  merci: formulaire.merci,
+  suite: formulaire.suite,
 } as const

@@ -1,21 +1,32 @@
+import { headers } from 'next/headers'
 import { SommaireDossier } from '@/components/layout/SommaireDossier'
-import { interfaceEspace } from '@/lib/content/interface'
+import { interfaceEspace as interfaceEspaceFr } from '@/lib/content/interface'
 import { SuiviSignature } from '@/components/dossiers/SuiviSignature'
-import { acte as texteActe } from '@/lib/content/acte'
+import { acte as texteActeFr } from '@/lib/content/acte'
+import { synthese as texteSyntheseFr } from '@/lib/content/synthese'
+import { synthese as texteSyntheseEn } from '@/lib/content/en/synthese'
 import { FormulaireComplement } from '@/components/forms/FormulaireComplement'
 import { CalendrierEcheance } from '@/components/dossiers/CalendrierEcheance'
 import { estUuidCanonique } from '@/lib/validation/uuid'
 import { SupportDossier } from '@/components/dossiers/SupportDossier'
 import { LectureOcr } from '@/components/dossiers/LectureOcr'
+import { VerificationAvis } from '@/components/dossiers/VerificationAvis'
+import { ComparaisonRevenus } from '@/components/dossiers/ComparaisonRevenus'
 import { ExamenPiece } from '@/components/dossiers/ExamenPiece'
 import { ResponsableDossier } from '@/components/dossiers/ResponsableDossier'
 import { HistoriqueResponsables } from '@/components/dossiers/HistoriqueResponsables'
-import { examen as texteExamen, type ExamenDocumentaire } from '@/lib/content/examen'
+import { NotesDossier } from '@/components/dossiers/NotesDossier'
+import { notesDossier as texteNotesFr } from '@/lib/content/notes'
+import { examen as texteExamenFr, type ExamenDocumentaire } from '@/lib/content/examen'
 import { configurationOcr } from '@/lib/ocr/openrouter'
+import { configurationComparaisonAgence } from '@/lib/ocr/extraction-revenus'
+import { estNatureLisible } from '@/lib/ocr/revenus'
+import { verification2dDocActive } from '@/lib/2ddoc/verification-agence'
 import { Complements } from '@/components/dossiers/Complements'
 import { type Complement } from '@/lib/content/complements'
-import type { Metadata } from 'next'
 import Link from 'next/link'
+import { colocation as texteColocationFr } from '@/lib/content/colocation'
+import { colocation as texteColocationEn } from '@/lib/content/en/colocation'
 import { notFound, redirect } from 'next/navigation'
 
 import { BoutonsDecision } from '@/components/forms/BoutonsDecision'
@@ -23,21 +34,23 @@ import { FormulaireCloture } from '@/components/forms/FormulaireCloture'
 import { FormulaireLoyerAgence } from '@/components/forms/FormulaireLoyerAgence'
 import { FormulaireRelanceGarant } from '@/components/forms/FormulaireRelanceGarant'
 import { FormulaireRattachementLogement } from '@/components/forms/FormulaireRattachementLogement'
-import { logements as texteLogements } from '@/lib/content/logements'
+import { logements as texteLogementsFr } from '@/lib/content/logements'
 import { Icone } from '@/components/ui/Icone'
 import { contexteAgence } from '@/lib/agences/contexte'
+import { LienApimoDuDossier } from '@/components/dossiers/RepereApimo'
 import {
-  acteurs,
-  actions,
-  cloture as texteCloture,
-  dossier as texte,
-  groupe as texteGroupe,
-  loyerAgence as texteLoyer,
-  natures,
-  statuts,
-  tableau,
+  acteurs as acteursFr,
+  actions as actionsFr,
+  cloture as texteClotureFr,
+  dossier as texteFr,
+  groupe as texteGroupeFr,
+  loyerAgence as texteLoyerFr,
+  natures as naturesFr,
+  statuts as statutsFr,
+  tableau as tableauFr,
 } from '@/lib/content/espace'
 import { tailleLisible } from '@/lib/garant/validation'
+import { Repere } from '@/components/ui/Repere'
 import { cn } from '@/lib/utils'
 import { PastillesSuivi } from '@/components/dossiers/PastillesSuivi'
 import {
@@ -47,34 +60,62 @@ import {
 } from '@/lib/agences/inactivite'
 import { lireCurseurJournal, pageJournal } from '@/lib/journal/pagination'
 import { NavigationJournal } from '@/components/ui/NavigationJournal'
-import { journal as texteJournal } from '@/lib/content/journal'
-import { documentsDeclares, profilsRessources } from '@/lib/content/garant'
+import { journal as texteJournalFr } from '@/lib/content/journal'
+import {
+  documentsDeclares as documentsDeclaresFr,
+  profilsRessources as profilsRessourcesFr,
+} from '@/lib/content/garant'
+import { interfaceEspace as interfaceEspaceEn } from '@/lib/content/en/interface'
+import { acte as texteActeEn } from '@/lib/content/en/acte'
+import { notesDossier as texteNotesEn } from '@/lib/content/en/notes'
+import { examen as texteExamenEn } from '@/lib/content/en/examen'
+import { logements as texteLogementsEn } from '@/lib/content/en/logements'
+import {
+  acteurs as acteursEn,
+  actions as actionsEn,
+  cloture as texteClotureEn,
+  dossier as texteEn,
+  groupe as texteGroupeEn,
+  loyerAgence as texteLoyerEn,
+  natures as naturesEn,
+  statuts as statutsEn,
+  tableau as tableauEn,
+} from '@/lib/content/en/espace'
+import { journal as texteJournalEn } from '@/lib/content/en/journal'
+import {
+  documentsDeclares as documentsDeclaresEn,
+  profilsRessources as profilsRessourcesEn,
+} from '@/lib/content/en/garant'
+import { signature as texteSignatureEn } from '@/lib/content/en/signature'
+import { signature as texteSignatureFr } from '@/lib/content/signature'
+import { choisir, locale, type Langue } from '@/lib/i18n'
+import { langueEspace, titreEspace } from '@/lib/langue-espace'
+import { titres as titresEn } from '@/lib/content/en/titres'
+import { titres as titresFr } from '@/lib/content/titres'
 
-export const metadata: Metadata = {
-  title: 'Dossier',
-  robots: { index: false, follow: false },
+export const generateMetadata = () => titreEspace(titresFr.dossier, titresEn.dossier)
+
+function eurosDe(cents: unknown, langue: Langue): string {
+  const montant = (Number(cents) / 100).toLocaleString(locale(langue))
+  return langue === 'en' ? `€${montant}` : `${montant} €`
 }
 
-const tons = {
-  sky: 'bg-sky',
-  sun: 'bg-sun',
-  mint: 'bg-mint',
-  flame: 'bg-flame text-ink',
-  paper: 'bg-paper',
-} as const
-
-function euros(cents: unknown): string {
-  return `${(Number(cents) / 100).toLocaleString('fr-FR')} €`
-}
-
-function date(valeur: unknown, heure = false): string {
-  return new Date(String(valeur)).toLocaleString('fr-FR', {
+function dateDe(valeur: unknown, heure: boolean, langue: Langue): string {
+  return new Date(String(valeur)).toLocaleString(locale(langue), {
     timeZone: 'Europe/Paris',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
     ...(heure ? { hour: '2-digit', minute: '2-digit' } : {}),
   })
+}
+
+async function renduApresAction(): Promise<boolean> {
+  try {
+    return (await headers()).has('next-action')
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -95,6 +136,30 @@ export default async function PageDossier({
   params: Promise<{ id: string }>
   searchParams?: Promise<Record<string, string | string[] | undefined>>
 }) {
+  const langue = await langueEspace()
+  const euros = (cents: unknown) => eurosDe(cents, langue)
+  const date = (valeur: unknown, heure = false) => dateDe(valeur, heure, langue)
+  const statuts = choisir(langue, statutsFr, statutsEn)
+  const texteSignature = choisir(langue, texteSignatureFr, texteSignatureEn)
+  const texte = choisir(langue, texteFr, texteEn)
+  const tableau = choisir(langue, tableauFr, tableauEn)
+  const interfaceEspace = choisir(langue, interfaceEspaceFr, interfaceEspaceEn)
+  const texteNotes = choisir(langue, texteNotesFr, texteNotesEn)
+  const texteLoyer = choisir(langue, texteLoyerFr, texteLoyerEn)
+  const texteLogements = choisir(langue, texteLogementsFr, texteLogementsEn)
+  const texteGroupe = choisir(langue, texteGroupeFr, texteGroupeEn)
+  const texteColocation = choisir(langue, texteColocationFr, texteColocationEn)
+  const documentsDeclares = choisir(langue, documentsDeclaresFr, documentsDeclaresEn)
+  const texteExamen = choisir(langue, texteExamenFr, texteExamenEn)
+  const profilsRessources = choisir(langue, profilsRessourcesFr, profilsRessourcesEn)
+  const natures = choisir(langue, naturesFr, naturesEn)
+  const texteCloture = choisir(langue, texteClotureFr, texteClotureEn)
+  const acteurs = choisir(langue, acteursFr, acteursEn)
+  const texteJournal = choisir(langue, texteJournalFr, texteJournalEn)
+  const actions = choisir(langue, actionsFr, actionsEn)
+  const texteActe = choisir(langue, texteActeFr, texteActeEn)
+  const texteSynthese = choisir(langue, texteSyntheseFr, texteSyntheseEn).ecran
+
   const { id } = await params
   if (!estUuidCanonique(id)) notFound()
 
@@ -113,18 +178,19 @@ export default async function PageDossier({
     { data: groupes, error: erreurGroupe },
     { data: biens, error: erreurBiens },
     { data: relances, error: erreurRelances },
+    { data: planification, error: erreurPlanification },
   ] = await Promise.all([
     supabase
       .from('dossiers')
       .select(
-        'id, reference, statut, email_locataire, email_garant, loyer_cents, cree_le, expire_le, demonstration, loyer_verrouille, dossier_principal, logement_id, activite_rappel_le',
+        'id, reference, statut, email_locataire, locataire_nom, email_garant, loyer_cents, cree_le, expire_le, demonstration, loyer_verrouille, dossier_principal, logement_id, colocation_id, colocataires_garantis, activite_rappel_le',
       )
       .eq('id', id)
       .maybeSingle(),
     supabase
       .from('engagements')
       .select(
-        'couvre, montant_max_cents, jusqu_au, solidaire, revenu_net_mensuel_cents, ratio, calcule_le, profil_ressources',
+        'couvre, montant_max_cents, jusqu_au, solidaire, revenu_net_mensuel_cents, ratio, calcule_le, profil_ressources, mention_saisie_le',
       )
       .eq('dossier_id', id)
       .maybeSingle(),
@@ -151,6 +217,11 @@ export default async function PageDossier({
       .order('cree_le', { ascending: false })
       .limit(200),
     supabase.rpc('relances_du_dossier', { le_dossier: id }),
+    // Information d'appoint : une panne ne bloque pas la fiche.
+    Promise.resolve(supabase.rpc('prochaine_relance_garant', { le_dossier: id })).catch(() => ({
+      data: null,
+      error: true,
+    })),
   ])
 
   if (
@@ -171,30 +242,78 @@ export default async function PageDossier({
   if (!d) notFound()
   const historique = pageJournal(journal, id)
   const relance = (relances as { nombre: number; derniere: string | null }[] | null)?.[0]
+  const prevue = erreurPlanification
+    ? undefined
+    : (planification as { actives: boolean; prochaine: string | null }[] | null)?.[0]
 
-  const { error: inscription } = await supabase.rpc('journaliser', {
-    le_dossier: id,
-    l_action: 'dossier_consulte',
-    la_piece: null,
-  })
-  if (inscription) console.error('[agence] consultation non journalisee')
+  // Le rendu qui suit une action de la fiche n'est pas une nouvelle
+  // consultation : il ne s'inscrit pas une seconde fois au journal.
+  if (!(await renduApresAction())) {
+    const { error: inscription } = await supabase.rpc('journaliser', {
+      le_dossier: id,
+      l_action: 'dossier_consulte',
+      la_piece: null,
+    })
+    if (inscription) console.error('[agence] consultation non journalisee')
+  }
 
   const statut = statuts[String(d.statut)] ?? statuts.ouvert!
   const ratio = e?.ratio == null ? null : Number(e.ratio)
   const seuil = agence.seuilRatio
-  const fmt = (n: number) => n.toLocaleString('fr-FR', { minimumFractionDigits: 2 })
+  const fmt = (n: number) => n.toLocaleString(locale(langue), { minimumFractionDigits: 2 })
 
   const lie = Array.isArray(groupes) ? groupes[0] : null
+
+  // La colocation du dossier (0092) : son etendue et le nombre de dossiers
+  // ouverts, lus avec les droits de l'agence. Une panne ne bloque pas la fiche.
+  let coloc: { id: string; etendue: string; colocataires: number; commune: boolean } | null = null
+  if (d.colocation_id) {
+    const [{ data: laColoc }, { data: membres }] = await Promise.all([
+      supabase
+        .from('colocations')
+        .select('id, etendue, solvabilite')
+        .eq('id', d.colocation_id)
+        .maybeSingle(),
+      supabase
+        .from('dossiers')
+        .select('colocataires_garantis')
+        .eq('colocation_id', d.colocation_id)
+        .in('statut', [
+          'ouvert',
+          'depot_en_cours',
+          'complet',
+          'garant_insuffisant',
+          'transmis',
+          'signe',
+        ])
+        .gt('expire_le', new Date().toISOString())
+        .limit(200),
+    ])
+    if (laColoc) {
+      coloc = {
+        id: String(laColoc.id),
+        etendue: String(laColoc.etendue),
+        // Le dossier d'un garant commun compte pour autant de colocataires (0094).
+        colocataires: (membres ?? []).reduce(
+          (n, m) => n + (Number(m.colocataires_garantis) || 1),
+          0,
+        ),
+        commune: laColoc.solvabilite === 'commune',
+      }
+    }
+  }
   const ratioGroupe = lie?.ratio_groupe == null ? null : Number(lie.ratio_groupe)
 
-  // La base tranche (0011, 0020, 0067) ; l'ecran ne propose que ce qui peut aboutir.
+  // La base tranche (0011, 0067, 0084) ; l'ecran ne propose que ce qui peut aboutir.
   const loyerModifiable =
     !d.demonstration &&
-    !d.loyer_verrouille &&
     !d.dossier_principal &&
+    // Bail solidaire : le loyer est celui de la colocation, la base le repose.
+    coloc?.etendue !== 'loyer_entier' &&
     ['ouvert', 'depot_en_cours', 'complet', 'garant_insuffisant'].includes(String(d.statut))
 
   const peutPrendre = d.statut === 'complet'
+  const acteIncomplet = !d.demonstration && (!e?.mention_saisie_le || !e.montant_max_cents)
   const peutRefuser = ['complet', 'garant_insuffisant', 'transmis'].includes(String(d.statut))
   // La base tranche (0066) ; l'ecran ne propose le geste que la ou il peut aboutir.
   const peutClore =
@@ -216,11 +335,8 @@ export default async function PageDossier({
 
   return (
     <div className="page-espace w-full max-w-[880px] self-start">
-      <Link
-        href="/espace"
-        className="text-muted hover:text-cobalt text-[13px] font-bold underline-offset-2 hover:underline"
-      >
-        ← {texte.retour}
+      <Link href="/espace" className="lien-retour">
+        {texte.retour}
       </Link>
 
       <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
@@ -228,7 +344,16 @@ export default async function PageDossier({
           <h1 className="font-display text-2xl break-words md:text-3xl">
             {texte.reference} {String(d.reference)}
           </h1>
-          <p className="text-muted mt-2 text-sm break-all">{String(d.email_locataire)}</p>
+          {d.locataire_nom ? (
+            <p className="mt-2 font-bold break-words">{String(d.locataire_nom)}</p>
+          ) : null}
+          <p className={cn('text-muted text-sm break-all', d.locataire_nom ? 'mt-1' : 'mt-2')}>
+            {String(d.email_locataire)}
+          </p>
+          <p className="text-muted mt-1 text-sm">
+            {texte.ouvertLe} {date(d.cree_le)}
+            {texte.expireLe} {date(d.expire_le)}.
+          </p>
           {d.activite_rappel_le ? (
             <p className="text-muted mt-1 text-sm">
               {texte.derniereActivite(date(d.activite_rappel_le, true))}
@@ -238,6 +363,17 @@ export default async function PageDossier({
             <p className="text-muted mt-1 text-sm">
               {texte.relancesGarant(relance.nombre, date(relance.derniere, true))}
             </p>
+          ) : null}
+          {prevue?.prochaine ? (
+            <p className="text-muted mt-1 text-sm">
+              {texte.prochaineRelance(date(prevue.prochaine, true))}
+            </p>
+          ) : prevue &&
+            !prevue.actives &&
+            !d.demonstration &&
+            d.email_garant &&
+            (STATUTS_EN_ATTENTE as readonly string[]).includes(String(d.statut)) ? (
+            <p className="text-muted mt-1 text-sm">{texte.relancesDesactivees}</p>
           ) : null}
           <PastillesSuivi
             pastilles={pastillesDuDossier(
@@ -256,14 +392,9 @@ export default async function PageDossier({
             </div>
           ) : null}
         </div>
-        <span
-          className={cn(
-            'border-ink inline-block rounded-full border-2 px-4 py-1.5 text-[13px] font-bold',
-            tons[statut.ton],
-          )}
-        >
+        <Repere ton={statut.ton} className="text-[15px]">
           {statut.libelle}
-        </span>
+        </Repere>
       </div>
 
       {d.demonstration ? (
@@ -274,10 +405,14 @@ export default async function PageDossier({
 
       <SommaireDossier
         liens={[
-          { id: 'pieces', titre: interfaceEspace.pieces },
           { id: 'engagement', titre: interfaceEspace.engagement },
+          { id: 'pieces', titre: interfaceEspace.pieces },
           { id: 'decision', titre: interfaceEspace.decision },
+          ...(process.env.SIGNATURE_PARCOURS_ENABLED === 'true'
+            ? [{ id: 'signature', titre: texteSignature.titre }]
+            : []),
           { id: 'organisation', titre: interfaceEspace.organisation },
+          { id: 'notes', titre: texteNotes.titre },
           { id: 'journal', titre: interfaceEspace.historique },
         ]}
       />
@@ -338,11 +473,14 @@ export default async function PageDossier({
               loyerActuel={
                 d.loyer_cents == null
                   ? ''
-                  : (Number(d.loyer_cents) / 100).toLocaleString('fr-FR', {
+                  : (Number(d.loyer_cents) / 100).toLocaleString(locale(langue), {
                       useGrouping: false,
                     })
               }
             />
+            {d.loyer_verrouille ? (
+              <p className="text-muted mt-3 text-[13px] font-medium">{texteLoyer.correction}</p>
+            ) : null}
           </div>
         </section>
       ) : d.dossier_principal && !d.demonstration ? (
@@ -372,6 +510,32 @@ export default async function PageDossier({
             </Link>
           ) : null}
         </section>
+      ) : null}
+      {!d.demonstration && !d.dossier_principal ? (
+        <LienApimoDuDossier contexte={contexte} dossier={id} />
+      ) : null}
+
+      {coloc ? (
+        <div className="outlined bg-paper mt-4 rounded-xl p-4 text-[14px]">
+          <p className="font-semibold">{texteColocation.fiche.lien(coloc.colocataires)}</p>
+          <p className="mt-1 font-medium">
+            {texteColocation.etendues[coloc.etendue === 'loyer_entier' ? 'loyer_entier' : 'part']}
+          </p>
+          {Number(d.colocataires_garantis) > 1 ? (
+            <p className="mt-1 font-medium">
+              {texteColocation.fiche.garantCommun(Number(d.colocataires_garantis))}
+            </p>
+          ) : null}
+          {coloc.commune ? (
+            <p className="mt-1 font-medium">{texteColocation.fiche.commune}</p>
+          ) : null}
+          <Link
+            href={`/espace/colocations/${coloc.id}`}
+            className="text-cobalt mt-2 inline-block text-[14px] font-bold underline underline-offset-2"
+          >
+            {texteColocation.fiche.ouvrir}
+          </Link>
+        </div>
       ) : null}
 
       {lie ? (
@@ -404,7 +568,7 @@ export default async function PageDossier({
         {e ? (
           <dl className="mt-4 grid gap-x-8 gap-y-2 text-[14px] md:grid-cols-2">
             <div className="border-ink/20 flex justify-between gap-4 border-b py-2">
-              <dt className="text-muted font-medium">Couvre</dt>
+              <dt className="text-muted font-medium">{texte.couvreLibelle}</dt>
               <dd className="font-semibold">
                 {texte.couvre[e.couvre as 'loyer' | 'loyer_charges']}
               </dd>
@@ -420,8 +584,16 @@ export default async function PageDossier({
               <dd className="font-semibold">{e.jusqu_au ? date(e.jusqu_au) : texte.dureeDuBail}</dd>
             </div>
             <div className="border-ink/20 flex justify-between gap-4 border-b py-2">
-              <dt className="text-muted font-medium">Nature</dt>
+              <dt className="text-muted font-medium">{texte.nature}</dt>
               <dd className="font-semibold">{e.solidaire ? texte.solidaire : texte.simple}</dd>
+            </div>
+            <div className="border-ink/20 flex justify-between gap-4 border-b py-2">
+              <dt className="text-muted font-medium">{texte.mentionLibelle}</dt>
+              <dd className="font-semibold">
+                {e.mention_saisie_le
+                  ? texte.mentionEcrite(date(e.mention_saisie_le))
+                  : texte.mentionAbsente}
+              </dd>
             </div>
             <div className="border-ink/20 flex justify-between gap-4 border-b py-2">
               <dt className="text-muted font-medium">{texte.revenu}</dt>
@@ -435,20 +607,32 @@ export default async function PageDossier({
         ) : (
           <p className="text-muted mt-4 text-[15px] font-medium">{texte.engagementAucun}</p>
         )}
+        {/* La base tranche (0095) ; le panneau n'apparait que la ou il y a de quoi comparer. */}
+        {e?.revenu_net_mensuel_cents != null &&
+        pieces?.some((p) => estNatureLisible(p.type)) &&
+        configurationComparaisonAgence() ? (
+          <ComparaisonRevenus dossierId={id} />
+        ) : null}
       </section>
 
       <section id="pieces" className="panneau-espace mt-8">
         <h2 className="text-xl font-bold">{texte.piecesTitre}</h2>
-        <p className="text-muted mt-2 text-sm">{documentsDeclares.presence}</p>
-        <p className="mt-2 text-sm">{texteExamen.aide}</p>
-        <p className="mt-2 text-sm font-bold">
+        <p className="mt-2 text-[15px] font-semibold">
+          <span className="text-muted font-medium">{texte.profilDeclare}</span>{' '}
           {profilsRessources.find((p) => p.valeur === (e?.profil_ressources ?? 'salarie'))?.libelle}
         </p>
-        <p className="text-muted mt-2 mb-6 text-[13px] leading-relaxed font-medium">
-          {texte.ouvrirAide}
-        </p>
+        <div className="border-ink/15 text-muted mt-3 mb-6 flex flex-col gap-1.5 border-l-2 pl-4 text-[13px] leading-relaxed font-medium">
+          <p>{documentsDeclares.presence}</p>
+          <p>{texteExamen.aide}</p>
+          <p>{texte.ouvrirAide}</p>
+        </div>
         {!pieces || pieces.length === 0 ? (
-          <p className="text-muted text-[15px] font-medium">{texte.piecesAucune}</p>
+          <p className="text-muted text-[15px] font-medium">
+            {/* Avant un premier dossier complet, la base ne montre aucune piece a l'agence (0087). */}
+            {['ouvert', 'depot_en_cours'].includes(String(d.statut))
+              ? texte.piecesEnAttente
+              : texte.piecesAucune}
+          </p>
         ) : (
           <ul className="flex flex-col gap-2">
             {pieces.map((p) => (
@@ -461,18 +645,29 @@ export default async function PageDossier({
                   {natures[String(p.type)] ?? String(p.type)}
                   <span className="text-muted font-medium">
                     {documentsDeclares.bilan(Number(p.nombre_documents ?? 1))},{' '}
-                    {tailleLisible(Number(p.taille_octets))}, {date(p.depose_le)}
+                    {tailleLisible(Number(p.taille_octets), langue)}, {date(p.depose_le)}
                   </span>
                 </span>
                 <a
                   href={`/espace/pieces/${String(p.id)}`}
                   target="_blank"
                   rel="noopener"
-                  className="press outlined bg-paper shadow-brut-xs inline-flex min-h-11 items-center rounded-[10px] px-4 py-2 text-[13px] font-bold"
+                  className="btn btn-secondaire"
                 >
                   {texte.ouvrir}
+                  <span className="sr-only">
+                    {' '}
+                    {natures[String(p.type)] ?? String(p.type)}, {texte.nouvelOnglet}
+                  </span>
                 </a>
-                {configurationOcr() ? <LectureOcr pieceId={String(p.id)} /> : null}
+                {/* La piece d'identite n'est jamais lue par une machine (0087). */}
+                {configurationOcr() && p.type !== 'piece_identite' ? (
+                  <LectureOcr pieceId={String(p.id)} />
+                ) : null}
+                {/* Seul l'avis d'imposition porte un 2D-Doc que nous verifions (0091). */}
+                {verification2dDocActive() && p.type === 'avis_imposition' ? (
+                  <VerificationAvis pieceId={String(p.id)} />
+                ) : null}
                 <ExamenPiece
                   dossierId={id}
                   pieceId={String(p.id)}
@@ -503,9 +698,7 @@ export default async function PageDossier({
         <h2 className="text-xl font-bold">{texte.actionsTitre}</h2>
         <div className="mt-6">
           {d.statut === 'transmis' || d.statut === 'signe' ? (
-            <p className="bg-mint outlined rounded-xl px-4 py-3 text-[14px] font-semibold">
-              {texte.prisTexte}
-            </p>
+            <p className="message-succes">{texte.prisTexte}</p>
           ) : d.statut === 'refuse' ? (
             <p className="bg-paper outlined rounded-xl px-4 py-3 text-[14px] font-semibold">
               {texte.refuseTexte}
@@ -513,7 +706,12 @@ export default async function PageDossier({
           ) : null}
           {peutPrendre || peutRefuser ? (
             <div className="mt-4">
-              <BoutonsDecision dossierId={id} peutPrendre={peutPrendre} peutRefuser={peutRefuser} />
+              <BoutonsDecision
+                dossierId={id}
+                peutPrendre={peutPrendre}
+                peutRefuser={peutRefuser}
+                acteIncomplet={acteIncomplet}
+              />
             </div>
           ) : null}
         </div>
@@ -527,6 +725,30 @@ export default async function PageDossier({
           </div>
         ) : null}
       </section>
+
+      {/* La base tranche (0090) ; l'ecran ne propose la synthese que la ou elle peut aboutir. */}
+      {['complet', 'garant_insuffisant', 'transmis', 'signe'].includes(String(d.statut)) ? (
+        <section className="panneau-espace mt-8">
+          <h2 className="text-xl font-bold">{texteSynthese.titre}</h2>
+          <p className="text-muted mt-2 text-[14px] leading-relaxed font-medium">
+            {texteSynthese.aide}
+          </p>
+          <a href={`/espace/dossiers/${id}/synthese`} className="btn btn-secondaire mt-4">
+            {texteSynthese.telecharger}
+          </a>
+        </section>
+      ) : null}
+
+      {d.statut === 'transmis' && !d.demonstration ? (
+        <section className="panneau-espace mt-8">
+          <h2 className="text-xl font-bold">{texteActe.etiquette}</h2>
+          <p className="mt-2">{texteActe.mention}</p>
+          <Link className="lien-espace mt-4 inline-block" href={`/espace/dossiers/${id}/acte`}>
+            {texteActe.titre}
+          </Link>
+        </section>
+      ) : null}
+      <SuiviSignature db={supabase} dossier={id} partie="agence" />
 
       <section id="organisation" className="border-ink/15 mt-8 border-t pt-6">
         <h2 className="text-xl font-bold">{interfaceEspace.organisation}</h2>
@@ -548,8 +770,9 @@ export default async function PageDossier({
           position={(await searchParams)?.affectations}
         />
       </section>
+      <NotesDossier dossierId={id} supabase={supabase} modifiable={!d.demonstration} />
       <section id="journal" className="panneau-espace mt-8">
-        <h2 className="font-display text-2xl uppercase">{texte.journalTitre}</h2>
+        <h2 className="text-xl font-bold">{texte.journalTitre}</h2>
         {historique.lignes.length === 0 ? (
           <p className="text-muted mt-4 text-[15px] font-medium">{texte.journalAucun}</p>
         ) : (
@@ -575,21 +798,8 @@ export default async function PageDossier({
         />
       </section>
 
-      <p className="text-muted mt-10 text-[13px] font-medium">
-        Ouvert le {date(d.cree_le)}, expire le {date(d.expire_le)}.
-      </p>
       <CalendrierEcheance dossierId={id} />
       <SupportDossier reference={String(d.reference)} espace="agence" />
-      {d.statut === 'transmis' && !d.demonstration ? (
-        <section className="panneau-espace mt-8">
-          <h2 className="font-display text-2xl uppercase">{texteActe.etiquette}</h2>
-          <p className="mt-2">{texteActe.mention}</p>
-          <Link className="lien-espace mt-4 inline-block" href={`/espace/dossiers/${id}/acte`}>
-            {texteActe.titre}
-          </Link>
-        </section>
-      ) : null}
-      <SuiviSignature db={supabase} dossier={id} partie="agence" />
     </div>
   )
 }

@@ -12,7 +12,8 @@
  * de rediger l'acte si elle manque ou ne couvre pas le plafond de l'acte.
  *
  * Un acte par caution : deux garants donnent deux actes, chacun avec sa propre
- * mention. `coCautions` nomme les autres, parce que la renonciation au
+ * mention. A l'inverse, le garant commun a plusieurs colocataires signe un
+ * seul acte, qui les nomme tous et designe celui dont le depart y met fin. `coCautions` nomme les autres, parce que la renonciation au
  * benefice de division n'a de sens que s'il y en a.
  *
  * Pur : ni base, ni environnement, ni date courante. Tout se teste.
@@ -20,7 +21,7 @@
 import { z } from 'zod'
 import { nombreEnLettres, verifierMention } from '@/lib/garant/mention'
 
-export const MODELE_CAUTIONNEMENT = 'cloison-cautionnement-2026-10'
+export const MODELE_CAUTIONNEMENT = 'cloison-cautionnement-2026-11'
 
 const texte = (min: number, max: number) => z.string().trim().min(min).max(max)
 const jour = z.iso.date()
@@ -36,7 +37,24 @@ export const donneesActe = z.strictObject({
     adresse: texte(5, 400),
   }),
   locataire: texte(2, 240),
-  coCautions: z.array(texte(2, 240)).max(3).default([]),
+  // Jusqu'a sept autres colocataires, chacun avec deux garants au plus, et le
+  // second garant du colocataire lui-meme.
+  coCautions: z.array(texte(2, 240)).max(15).default([]),
+  // Bail de colocation (ADR 0020) : l'acte nomme alors le colocataire garanti,
+  // comme l'exige l'article 8-1 de la loi du 6 juillet 1989.
+  colocation: z
+    .strictObject({
+      colocataires: z.number().int().min(2).max(8),
+      etendue: z.enum(['part', 'loyer_entier']),
+      // Garant commun (0094) : les autres colocataires que cette caution
+      // garantit par le meme acte. `locataire` reste le colocataire designe,
+      // celui dont l'extinction de la solidarite met fin a l'engagement.
+      autresGarantis: z.array(texte(2, 240)).max(7).default([]),
+    })
+    // Une caution ne garantit pas plus de colocataires que le bail n'en compte.
+    .refine((c) => c.autresGarantis.length < c.colocataires)
+    .nullable()
+    .default(null),
   bailleur: z.strictObject({ nom: texte(2, 240), adresse: texte(5, 400) }),
   mandataire: texte(2, 240).nullable().default(null),
   logement: texte(5, 400),
@@ -149,6 +167,11 @@ export function redigerActe(entree: DonneesActe): ActeRedige {
   const nature = e.solidaire ? 'solidaire' : 'simple'
   const periode = PERIODE[l.periodicite]
   const charges = e.couvre === 'loyer_charges'
+  // Garant commun : tous les colocataires garantis, le designe en premier.
+  const autres = d.colocation?.autresGarantis ?? []
+  const liste = (noms: string[]) =>
+    noms.length < 2 ? noms.join('') : `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}`
+  const garantis = liste([d.locataire, ...autres])
 
   const blocs: Bloc[] = [
     { type: 'titre', texte: 'Acte de cautionnement' },
@@ -162,7 +185,24 @@ export function redigerActe(entree: DonneesActe): ActeRedige {
       libelle: 'Caution',
       valeur: `${femme ? 'Madame' : 'Monsieur'} ${identite}, ${ne} le ${dateLongue(c.naissanceLe)} à ${c.naissanceLieu}, ${c.adresse}`,
     },
-    { type: 'champ', libelle: 'Locataire', valeur: d.locataire },
+    {
+      type: 'champ',
+      libelle: d.colocation
+        ? autres.length
+          ? 'Colocataire désigné'
+          : 'Colocataire garanti'
+        : 'Locataire',
+      valeur: d.locataire,
+    },
+    ...(autres.length
+      ? [
+          {
+            type: 'champ' as const,
+            libelle: 'Autres colocataires garantis',
+            valeur: autres.join(' ; '),
+          },
+        ]
+      : []),
     { type: 'champ', libelle: 'Bailleur', valeur: `${d.bailleur.nom}, ${d.bailleur.adresse}` },
     ...(d.mandataire
       ? [{ type: 'champ' as const, libelle: 'Mandataire du bailleur', valeur: d.mandataire }]
@@ -175,8 +215,29 @@ export function redigerActe(entree: DonneesActe): ActeRedige {
     { type: 'rubrique', texte: 'Engagement' },
     {
       type: 'paragraphe',
-      texte: `Je ${soussigne} ${identite}, ${ne} le ${dateLongue(c.naissanceLe)} à ${c.naissanceLieu}, résidant à l’adresse suivante : ${c.adresse}, déclare me porter caution ${nature} de ${d.locataire}, pour le bail consenti par ${d.bailleur.nom}, demeurant ${d.bailleur.adresse}, portant sur le logement situé ${d.logement}.`,
+      texte: `Je ${soussigne} ${identite}, ${ne} le ${dateLongue(c.naissanceLe)} à ${c.naissanceLieu}, résidant à l’adresse suivante : ${c.adresse}, déclare me porter caution ${nature} de ${garantis}, pour le bail consenti par ${d.bailleur.nom}, demeurant ${d.bailleur.adresse}, portant sur le logement situé ${d.logement}.`,
     },
+    ...(d.colocation
+      ? [
+          {
+            type: 'paragraphe' as const,
+            texte: autres.length
+              ? `Le bail est une colocation de ${nombreEnLettres(d.colocation.colocataires)} colocataires, dont je garantis ${nombreEnLettres(autres.length + 1)} par le présent acte : ${garantis}. Conformément à l’article 8-1 de la loi du 6 juillet 1989, il est précisé que le colocataire pour lequel l’extinction de la solidarité met fin à mon engagement est ${d.locataire} : cette extinction met fin à mon engagement tout entier, y compris à l’égard des autres colocataires garantis.`
+              : `Le bail est une colocation de ${nombreEnLettres(d.colocation.colocataires)} colocataires. Conformément à l’article 8-1 de la loi du 6 juillet 1989, il est précisé que le colocataire pour lequel je me porte caution est ${d.locataire} : l’extinction de la solidarité de ce colocataire met fin à mon engagement.`,
+          },
+          {
+            type: 'paragraphe' as const,
+            texte:
+              d.colocation.etendue === 'part'
+                ? autres.length
+                  ? `Mon engagement ne porte que sur les sommes dues par ${garantis} au titre de leurs parts du loyer et des charges, et non sur celles dues par les autres colocataires. Le loyer indiqué ci-dessous est celui du bail entier.`
+                  : `Mon engagement ne porte que sur les sommes dues par ${d.locataire} au titre de sa part du loyer et des charges, et non sur celles dues par les autres colocataires. Le loyer indiqué ci-dessous est celui du bail entier.`
+                : autres.length
+                  ? `Le bail comporte une clause de solidarité entre les colocataires : mon engagement porte sur l’ensemble des sommes dont ${garantis} sont tenus à ce titre, y compris la part des autres colocataires, dans la limite du montant maximum indiqué ci-dessous.`
+                  : `Le bail comporte une clause de solidarité entre les colocataires : mon engagement porte sur l’ensemble des sommes dont ${d.locataire} est tenu à ce titre, y compris la part des autres colocataires, dans la limite du montant maximum indiqué ci-dessous.`,
+          },
+        ]
+      : []),
     {
       type: 'paragraphe',
       texte: `J’ai pris connaissance du montant du loyer de ${eurosEnLettres(l.horsChargesCents)}, soit ${euros(l.horsChargesCents)}, hors charges, payable par ${periode}${
@@ -234,6 +295,25 @@ export function redigerActe(entree: DonneesActe): ActeRedige {
       texte:
         'Si la caution est privée des bénéfices de discussion ou de division, elle reconnaît dans cette mention ne pouvoir exiger du créancier qu’il poursuive d’abord le débiteur ou qu’il divise ses poursuites entre les cautions. À défaut, elle conserve le droit de se prévaloir de ces bénéfices. »',
     },
+    ...(d.colocation
+      ? [
+          {
+            type: 'paragraphe' as const,
+            texte:
+              'Je reconnais enfin avoir pris connaissance du VI de l’article 8-1 de la loi du 6 juillet 1989, selon lequel :',
+          },
+          {
+            type: 'citation' as const,
+            texte:
+              '« La solidarité d’un des colocataires et celle de la personne qui s’est portée caution pour lui prennent fin à la date d’effet du congé régulièrement délivré et lorsqu’un nouveau colocataire figure au bail. À défaut, elles s’éteignent au plus tard à l’expiration d’un délai de six mois après la date d’effet du congé.',
+          },
+          {
+            type: 'citation' as const,
+            texte:
+              'L’acte de cautionnement des obligations d’un ou de plusieurs colocataires résultant de la conclusion d’un contrat de bail d’une colocation identifie nécessairement, sous peine de nullité, le colocataire pour lequel l’extinction de la solidarité met fin à l’engagement de la caution. »',
+          },
+        ]
+      : []),
     {
       type: 'paragraphe',
       texte: 'Je reconnais avoir reçu un exemplaire du contrat de location.',

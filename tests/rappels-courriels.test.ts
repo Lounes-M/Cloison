@@ -18,7 +18,11 @@ vi.mock('resend', () => ({
     emails = { send: d.envoyer }
   },
 }))
-import { preparerRappels } from '@/lib/courriels/rappels'
+import { preparerRappels as preparer } from '@/lib/courriels/rappels'
+// Un mardi ordinaire : le resultat ne depend pas du jour ou la suite tourne.
+const OUVRE = new Date('2026-11-24T11:00:00Z')
+const preparerRappels = (base: SupabaseClient, signal?: AbortSignal, maintenant = OUVRE) =>
+  preparer(base, signal, maintenant)
 import { distribuerCourriels } from '@/lib/courriels/file'
 const id = '11111111-1111-4111-8111-111111111111'
 const dossier = '22222222-2222-4222-8222-222222222222'
@@ -50,15 +54,17 @@ beforeEach(() => {
         ? 1
         : n === 'rappels_a_preparer'
           ? [rappel]
-          : n === 'mettre_rappel_en_file'
-            ? 'prepare'
-            : n === 'prendre_courriels'
-              ? [{ id, bail: dossier, contenu: 'eA==', rappel_id: id }]
-              : n === 'confirmer_rappel_avant_envoi'
-                ? 'pret'
-                : n === 'acquitter_courriel'
-                  ? true
-                  : 0,
+          : n === 'rappels_locataire_a_preparer'
+            ? []
+            : n === 'mettre_rappel_en_file'
+              ? 'prepare'
+              : n === 'prendre_courriels'
+                ? [{ id, bail: dossier, contenu: 'eA==', rappel_id: id }]
+                : n === 'confirmer_rappel_avant_envoi'
+                  ? 'pret'
+                  : n === 'acquitter_courriel'
+                    ? true
+                    : 0,
     error: null,
   }))
 })
@@ -69,7 +75,9 @@ test('chiffre un rappel sans capacite ni piece et ne livre rien pendant la prepa
   expect(contenu.to).toEqual(['garant@example.invalid'])
   expect(contenu.text).toContain('ABCD1234')
   expect(contenu.text).not.toContain('https://')
-  expect(Object.keys(contenu)).toEqual(['from', 'replyTo', 'to', 'subject', 'text'])
+  expect(Object.keys(contenu)).toEqual(['from', 'replyTo', 'to', 'subject', 'text', 'html'])
+  // Le HTML ne porte que les liens publics du pied : ni capacite, ni dossier.
+  expect(contenu.html).not.toMatch(/\/lien\/|\/espace\//)
   expect(d.rpc).toHaveBeenCalledWith('mettre_rappel_en_file', {
     identifiant: id,
     chiffre: Buffer.from('chiffre').toString('base64'),
@@ -85,7 +93,9 @@ test.each(['echeance', 'epuise'])(
           ? 1
           : n === 'rappels_a_preparer'
             ? [{ ...rappel, nature, email: 'membre@agence.invalid' }]
-            : 'prepare',
+            : n === 'rappels_locataire_a_preparer'
+              ? []
+              : 'prepare',
       error: null,
     }))
     await preparerRappels(db)
@@ -123,7 +133,14 @@ test.each(['obsolete', 'refuse', null])(
   'la confirmation de preparation %s est interpretee strictement',
   async (etat) => {
     d.rpc.mockImplementation(async (n: string) => ({
-      data: n === 'programmer_rappels' ? 1 : n === 'rappels_a_preparer' ? [rappel] : etat,
+      data:
+        n === 'programmer_rappels'
+          ? 1
+          : n === 'rappels_a_preparer'
+            ? [rappel]
+            : n === 'rappels_locataire_a_preparer'
+              ? []
+              : etat,
       error: null,
     }))
     expect(await preparerRappels(db)).toEqual({ echecs: etat === 'obsolete' ? 0 : 1 })
@@ -172,4 +189,89 @@ test('revalide le bail avant le dechiffrement puis acquitte le seul envoi confir
   expect(d.rpc.mock.invocationCallOrder[verification]).toBeLessThan(
     d.ouvrir.mock.invocationCallOrder[0]!,
   )
+})
+
+const relance = {
+  id,
+  dossier_id: dossier,
+  reference: 'ABCD1234',
+  motif: 'paiement',
+  email: 'locataire@example.invalid',
+  expiration: '2026-09-15T10:00:00+00:00',
+}
+function avecRelances(relances: unknown, confirmation: unknown = 'prepare') {
+  d.rpc.mockImplementation(async (n: string) => ({
+    data:
+      n === 'programmer_rappels'
+        ? 1
+        : n === 'rappels_a_preparer'
+          ? []
+          : n === 'rappels_locataire_a_preparer'
+            ? relances
+            : n === 'mettre_rappel_en_file'
+              ? confirmation
+              : 0,
+    error: null,
+  }))
+}
+test.each([
+  ['paiement', 'Ton dossier Cloison attend son règlement'],
+  ['garant', 'Ton dossier Cloison attend ton garant'],
+  ['loyer', 'Ton dossier Cloison attend ton loyer'],
+])('la relance du locataire %s le tutoie et ne porte aucune capacite', async (motif, sujet) => {
+  avecRelances([{ ...relance, motif }])
+  expect(await preparerRappels(db)).toEqual({ echecs: 0 })
+  const contenu = JSON.parse(d.sceller.mock.calls[0]![0].toString())
+  expect(contenu.to).toEqual(['locataire@example.invalid'])
+  expect(contenu.subject).toBe(sujet)
+  expect(contenu.text).toContain('ABCD1234')
+  expect(contenu.text).toContain('ton lien habituel')
+  expect(contenu.text).not.toMatch(/\bvous\b|\bvotre\b/i)
+  // Le seul lien est la page publique ou redemander son lien.
+  expect(contenu.text).toContain('https://example.invalid/demarrer')
+  expect(`${contenu.text}${contenu.html}`).not.toMatch(/\/lien\/|\/espace\/|\/locataire/)
+  expect(d.rpc).toHaveBeenCalledWith('mettre_rappel_en_file', {
+    identifiant: id,
+    chiffre: Buffer.from('chiffre').toString('base64'),
+  })
+  expect(d.envoyer).not.toHaveBeenCalled()
+})
+test.each([
+  null,
+  [{ ...relance, motif: 'autre' }],
+  [{ ...relance, email: 'invalide' }],
+  Array.from({ length: 21 }, () => relance),
+])('refuse une projection invalide des relances du locataire %#', async (data) => {
+  avecRelances(data)
+  await expect(preparerRappels(db)).rejects.toThrow('Relances du locataire indisponibles')
+  expect(d.sceller).not.toHaveBeenCalled()
+})
+test.each(['obsolete', 'refuse', null])(
+  'la mise en file %s d une relance du locataire est interpretee strictement',
+  async (etat) => {
+    avecRelances([relance], etat)
+    expect(await preparerRappels(db)).toEqual({ echecs: etat === 'obsolete' ? 0 : 1 })
+  },
+)
+
+test.each([
+  ['2026-12-25T11:00:00Z', 'Noel'],
+  ['2026-05-14T09:00:00Z', 'Ascension'],
+  ['2026-07-13T22:30:00Z', '14 juillet, deja commence a Paris'],
+])('un jour ferie (%s, %s), rien n est programme', async (instant) => {
+  expect(await preparerRappels(db, undefined, new Date(instant))).toEqual({ echecs: 0 })
+  expect(d.rpc).not.toHaveBeenCalledWith('programmer_rappels')
+  // Ce qui a ete programme la veille est prepare quand meme : il expire en 24 h.
+  expect(d.rpc).toHaveBeenCalledWith('rappels_a_preparer')
+  expect(d.rpc).toHaveBeenCalledWith('rappels_locataire_a_preparer')
+  expect(d.rpc).toHaveBeenCalledWith('mettre_rappel_en_file', expect.anything())
+})
+test.each([
+  ['2026-12-26T11:00:00Z', 'samedi'],
+  ['2026-12-27T11:00:00Z', 'dimanche'],
+  ['2026-12-24T22:30:00Z', 'veille de Noel a Paris'],
+  ['2026-12-28T11:00:00Z', 'lundi suivant'],
+])('hors jour ferie (%s, %s), la programmation a lieu', async (instant) => {
+  await preparerRappels(db, undefined, new Date(instant))
+  expect(d.rpc).toHaveBeenCalledWith('programmer_rappels')
 })

@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { deplier } from './doublures/deplier'
 import { isValidElement, type ReactNode } from 'react'
+import { FormulaireCandidature } from '@/components/forms/FormulaireCandidature'
+import { FormulaireContinuite } from '@/components/forms/FormulaireContinuite'
 import { FormulaireGarant } from '@/components/forms/FormulaireGarant'
 import { FormulaireDepot } from '@/components/forms/FormulaireDepot'
 import { ResteAFaireGarant } from '@/components/dossiers/ResteAFaireGarant'
 import { FormulaireRelanceGarant } from '@/components/forms/FormulaireRelanceGarant'
 import { PastillesSuivi } from '@/components/dossiers/PastillesSuivi'
+import { FriseAvancement } from '@/components/dossiers/FriseAvancement'
 import { ResteAFaireLocataire } from '@/components/dossiers/ResteAFaireLocataire'
 import PageLocataire from '@/app/(porteur)/locataire/page'
 import PageGarant from '@/app/(porteur)/garant/page'
@@ -72,7 +76,10 @@ function client() {
           doublures.borne('lt', ...args)
           return chaine
         },
-        is: () => chaine,
+        is: (...args: unknown[]) => {
+          doublures.egal('is', ...args)
+          return chaine
+        },
         order: (...args: unknown[]) => {
           doublures.ordre(...args)
           return chaine
@@ -102,6 +109,7 @@ function client() {
       if (nom === 'agence_de_mon_dossier' && reponses.agence) return reponses.agence
       if (nom === 'relances_du_dossier' && reponses.relances) return reponses.relances
       if (nom === 'dossiers_relances_epuisees' && reponses.epuises) return reponses.epuises
+      if (nom === 'prochaine_relance_garant' && reponses.prochaine) return reponses.prochaine
       return { data: [], error: null }
     }),
   }
@@ -356,6 +364,49 @@ describe('la liste des dossiers reste bornee et navigable', () => {
     expect(doublures.ordre).toHaveBeenCalledWith('id', { ascending: false })
   })
 
+  test('le nom du locataire, quand il est connu, precede son e-mail', async () => {
+    reponses.dossiers!.data = [
+      {
+        id: 'dossier-nomme',
+        reference: 'REF-NOM',
+        email_locataire: 'nomme@example.invalid',
+        locataire_nom: 'Camille Martin',
+        statut: 'ouvert',
+        cree_le: '2026-09-01',
+        engagements: null,
+      },
+    ]
+    const arbre = elements(await PageEspace())
+    const noms = arbre.filter((e) => e.type === 'span' && e.props.children === 'Camille Martin')
+    // Une fois en cartes (mobile), une fois dans le tableau.
+    expect(noms).toHaveLength(2)
+    expect(doublures.colonnes).toHaveBeenCalledWith(
+      'dossiers',
+      expect.stringContaining('locataire_nom'),
+    )
+  })
+
+  test('le tableau des dossiers est annonce, ses en-tetes portent leur portee', async () => {
+    reponses.dossiers!.data = [
+      {
+        id: 'dossier-a11y',
+        reference: 'REF-A11Y',
+        email_locataire: 'a11y@example.invalid',
+        statut: 'ouvert',
+        cree_le: '2026-09-01',
+        engagements: null,
+      },
+    ]
+    const arbre = elements(await PageEspace())
+    const zone = arbre.find((e) => e.type === 'div' && e.props.role === 'region')
+    expect(zone?.props).toMatchObject({ tabIndex: 0, 'aria-label': 'Vos dossiers' })
+    expect(arbre.find((e) => e.type === 'caption')?.props.children).toBe('Vos dossiers')
+    const entetes = arbre.filter((e) => e.type === 'th')
+    expect(entetes.filter((e) => e.props.scope === 'col')).toHaveLength(6)
+    expect(entetes.filter((e) => e.props.scope === 'row')).toHaveLength(1)
+    expect(entetes.every((e) => e.props.scope === 'col' || e.props.scope === 'row')).toBe(true)
+  })
+
   test('la page suivante conserve les filtres litteraux et permet de revenir', async () => {
     reponses.dossiers!.data = []
     const arbre = elements(
@@ -364,14 +415,16 @@ describe('la liste des dossiers reste bornee et navigable', () => {
           page: '3',
           reference: ' AB_10% ',
           email: 'test+un@example.invalid',
+          nom: ' Dupont ',
         }),
       }),
     )
     expect(doublures.plage).toHaveBeenCalledWith(100, 150)
     expect(doublures.filtre).toHaveBeenCalledWith('reference', '%AB\\_10\\%%')
     expect(doublures.filtre).toHaveBeenCalledWith('email_locataire', '%test+un@example.invalid%')
+    expect(doublures.filtre).toHaveBeenCalledWith('locataire_nom', '%Dupont%')
     expect(arbre.map((e) => e.props.href)).toContain(
-      '/espace?page=2&reference=AB_10%25&email=test%2Bun%40example.invalid',
+      '/espace?page=2&reference=AB_10%25&email=test%2Bun%40example.invalid&nom=Dupont',
     )
     expect(arbre.filter((e) => e.type === 'form').some((e) => e.props.method === 'get')).toBe(true)
   })
@@ -528,6 +581,18 @@ describe('la liste des dossiers reste bornee et navigable', () => {
     expect(arbre.map((e) => e.props.href)).toContain('/espace?page=1&sans_nouvelles=1')
   })
 
+  test('sans garant : dossiers en attente sans adresse de garant', async () => {
+    reponses.dossiers!.data = []
+    const arbre = elements(
+      await PageEspace({ searchParams: Promise.resolve({ page: '2', sans_garant: '1' }) }),
+    )
+    expect(doublures.egal).toHaveBeenCalledWith('in', 'statut', ['ouvert', 'depot_en_cours'])
+    expect(doublures.egal).toHaveBeenCalledWith('is', 'email_garant', null)
+    expect(arbre.map((e) => e.props.href)).toContain('/espace?page=1&sans_garant=1')
+    const coche = arbre.find((e) => e.props.name === 'sans_garant')
+    expect(coche?.props.defaultChecked).toBe(true)
+  })
+
   test.each(['0', '-7', '365', ['7', '30'], '7);drop'])(
     'horizon invalide %s ignore',
     async (horizon) => {
@@ -606,26 +671,96 @@ test.each(['garant', 'agence'])(
   },
 )
 
+test('un dossier complet sans agence attend une agence, avec elle il attend la decision', async () => {
+  reponses.dossiers = {
+    data: {
+      ...(reponses.dossiers!.data as object),
+      statut: 'complet',
+      agence_id: null,
+      demonstration: false,
+    },
+    error: null,
+  }
+  const sans = texteVisible(await deplier(await PageGarant(), [FriseAvancement, ResteAFaireGarant]))
+  expect(sans).toMatch(/En attente d’une agence\s+\(\s*en cours\s*\)/)
+  expect(sans).not.toMatch(/Décision de l’agence\s+\(\s*en cours\s*\)/)
+
+  reponses.dossiers = {
+    data: {
+      ...(reponses.dossiers!.data as object),
+      statut: 'complet',
+      agence_id: ID,
+      demonstration: false,
+    },
+    error: null,
+  }
+  const avec = texteVisible(await deplier(await PageGarant(), [FriseAvancement]))
+  expect(avec).toMatch(/Décision de l’agence\s+\(\s*en cours\s*\)/)
+  expect(avec).not.toContain('En attente d’une agence')
+})
+
+test('l historique du garant dit l heure de Paris et qui a agi', async () => {
+  reponses.journal_acces = {
+    data: [
+      {
+        id: '00000000-0000-4000-8000-0000000000aa',
+        quand: '2026-11-25T07:55:00.000Z',
+        acteur: 'garant',
+        action: 'piece_ouverte',
+        identite: 'cache@example.invalid',
+      },
+      {
+        id: '00000000-0000-4000-8000-0000000000ab',
+        quand: '2026-11-25T08:10:00.000Z',
+        acteur: 'agence',
+        action: 'dossier_consulte',
+        identite: 'cabinet@logis-lyon.fr',
+      },
+    ],
+    error: null,
+  }
+  reponses.agence = {
+    data: [{ agence: 'Logis Lyon', logement: null, ville: null }],
+    error: null,
+  }
+  const texte = texteVisible(await PageGarant())
+  expect(texte).toContain('25/11/2026 08:55 (heure de Paris) : Pièce ouverte par vous.')
+  expect(texte).toContain(
+    '25/11/2026 09:10 (heure de Paris) : Dossier consulté par l’agence Logis Lyon (cabinet@logis-lyon.fr).',
+  )
+  expect(texte).not.toContain('cache@example.invalid')
+})
+
+test('le message de depot reste apres la redirection', async () => {
+  const avec = texteVisible(
+    await PageGarant({ searchParams: Promise.resolve({ deposee: 'piece_identite' }) }),
+  )
+  expect(avec).toContain('Pièce déposée.')
+  const sans = texteVisible(
+    await PageGarant({ searchParams: Promise.resolve({ deposee: 'inconnue' }) }),
+  )
+  expect(sans).not.toContain('Pièce déposée.')
+})
+
 test('le garant voit ce qu il lui reste a faire tant que le depot est ouvert', async () => {
   function textes(noeud: ReactNode, sortie: string[] = []): string[] {
     if (typeof noeud === 'string') sortie.push(noeud)
     if (Array.isArray(noeud)) noeud.forEach((n) => textes(n, sortie))
     if (isValidElement<{ children?: ReactNode }>(noeud)) {
-      if (noeud.type === ResteAFaireGarant) {
-        textes(ResteAFaireGarant(noeud.props as Parameters<typeof ResteAFaireGarant>[0]), sortie)
-      }
       textes(noeud.props.children, sortie)
     }
     return sortie
   }
-  const ouvert = textes(await PageGarant()).join(' ')
+  const ouvert = textes(await deplier(await PageGarant(), [ResteAFaireGarant])).join(' ')
   expect(ouvert).toContain('Ce qu’il vous reste à faire')
   expect(ouvert).toContain('Bulletins de paie : 3 documents manquants sur 3.')
   reponses.dossiers = {
     data: { ...(reponses.dossiers!.data as object), statut: 'transmis' },
     error: null,
   }
-  expect(textes(await PageGarant()).join(' ')).not.toContain('Ce qu’il vous reste à faire')
+  expect(textes(await deplier(await PageGarant(), [ResteAFaireGarant])).join(' ')).not.toContain(
+    'Ce qu’il vous reste à faire',
+  )
 })
 
 test('le locataire voit ses propres gestes, jamais les pieces de son garant', async () => {
@@ -637,12 +772,6 @@ test('le locataire voit ses propres gestes, jamais les pieces de son garant', as
     if (typeof noeud === 'string') sortie.push(noeud)
     if (Array.isArray(noeud)) noeud.forEach((n) => textes(n, sortie))
     if (isValidElement<{ children?: ReactNode }>(noeud)) {
-      if (noeud.type === ResteAFaireLocataire) {
-        textes(
-          ResteAFaireLocataire(noeud.props as Parameters<typeof ResteAFaireLocataire>[0]),
-          sortie,
-        )
-      }
       textes(noeud.props.children, sortie)
     }
     return sortie
@@ -656,7 +785,7 @@ test('le locataire voit ses propres gestes, jamais les pieces de son garant', as
     },
     error: null,
   }
-  const avant = textes(await locataire()).join(' ')
+  const avant = textes(await deplier(await locataire(), [ResteAFaireLocataire])).join(' ')
   expect(avant).toContain('Ce qu’il te reste à faire')
   expect(avant).toContain('Indique le loyer mensuel, charges comprises.')
   expect(avant).toContain('Désigne ton garant')
@@ -670,7 +799,7 @@ test('le locataire voit ses propres gestes, jamais les pieces de son garant', as
     },
     error: null,
   }
-  const apres = textes(await locataire()).join(' ')
+  const apres = textes(await deplier(await locataire(), [ResteAFaireLocataire])).join(' ')
   expect(apres).toContain('Rien à faire de ton côté pour l’instant.')
   expect(apres).not.toContain('Bulletins')
 })
@@ -739,4 +868,155 @@ test('la fiche d un dossier dit combien de relances le garant a recues', async (
   expect(texteVisible(page)).toContain(
     'Relances automatiques au garant : 2 sur 3, la dernière le 5 janvier 2020',
   )
+})
+
+test('la fiche annonce la prochaine relance automatique ou leur desactivation', async () => {
+  reponses.dossiers = {
+    data: {
+      ...(reponses.dossiers!.data as object),
+      statut: 'depot_en_cours',
+      email_garant: 'garant@example.invalid',
+      demonstration: false,
+    },
+    error: null,
+  }
+  reponses.prochaine = {
+    data: [{ actives: true, prochaine: '2020-01-08T09:00:00Z' }],
+    error: null,
+  }
+  const page = await PageDossier({ params: Promise.resolve({ id: ID }) })
+  expect(doublures.rpc).toHaveBeenCalledWith('prochaine_relance_garant', { le_dossier: ID })
+  expect(texteVisible(page)).toContain(
+    'Prochaine relance automatique au garant à partir du 8 janvier 2020',
+  )
+
+  reponses.prochaine = { data: [{ actives: false, prochaine: null }], error: null }
+  const desactivees = await PageDossier({ params: Promise.resolve({ id: ID }) })
+  expect(texteVisible(desactivees)).toContain(
+    'Les relances automatiques du garant sont désactivées pour votre agence.',
+  )
+
+  reponses.prochaine = { data: null, error: { message: 'boom' } }
+  const panne = await PageDossier({ params: Promise.resolve({ id: ID }) })
+  expect(texteVisible(panne)).not.toContain('Prochaine relance')
+  expect(texteVisible(panne)).not.toContain('désactivées')
+})
+
+test('la fiche d un dossier affiche le nom du locataire quand il est connu', async () => {
+  const sansNom = await PageDossier({ params: Promise.resolve({ id: ID }) })
+  expect(texteVisible(sansNom)).toContain('locataire@example.test')
+  reponses.dossiers = {
+    data: { ...(reponses.dossiers!.data as object), locataire_nom: 'Camille Martin' },
+    error: null,
+  }
+  const page = await PageDossier({ params: Promise.resolve({ id: ID }) })
+  expect(doublures.colonnes).toHaveBeenCalledWith(
+    'dossiers',
+    expect.stringContaining('locataire_nom'),
+  )
+  expect(texteVisible(page)).toContain('Camille Martin')
+  expect(texteVisible(page)).toContain('locataire@example.test')
+})
+
+test('le garant voit la date d expiration du dossier, a l heure de Paris', async () => {
+  reponses.dossiers = {
+    data: { ...(reponses.dossiers!.data as object), expire_le: '2026-11-30T23:30:00Z' },
+    error: null,
+  }
+  expect(texteVisible(await PageGarant())).toContain('Ce dossier expire le 1 décembre 2026.')
+  expect(doublures.colonnes).toHaveBeenCalledWith('dossiers', expect.stringContaining('expire_le'))
+  doublures.capacite.mockResolvedValue({
+    jeton: 'fictif',
+    capacite: { partie: 'locataire', dossierId: ID },
+  })
+  expect(texteVisible(await locataire())).toContain('Ce dossier expire le 1 décembre 2026.')
+})
+
+function dansDetails(noeud: ReactNode, type: unknown, ouvert = false): boolean | null {
+  if (Array.isArray(noeud)) {
+    for (const enfant of noeud) {
+      const trouve = dansDetails(enfant, type, ouvert)
+      if (trouve !== null) return trouve
+    }
+    return null
+  }
+  if (!isValidElement<{ children?: ReactNode }>(noeud)) return null
+  const ici = ouvert || noeud.type === 'details'
+  if (noeud.type === type) return ici
+  return dansDetails(noeud.props.children, type, ici)
+}
+
+test('un dossier regle en depot replie le rattachement et fige le loyer', async () => {
+  doublures.capacite.mockResolvedValue({
+    jeton: 'fictif',
+    capacite: { partie: 'locataire', dossierId: ID },
+  })
+  const ouvert = await locataire()
+  expect(dansDetails(ouvert, FormulaireCandidature)).toBe(false)
+  expect(texteVisible(ouvert)).toContain('Charges comprises, par mois.')
+
+  reponses.dossiers = {
+    data: {
+      ...(reponses.dossiers!.data as object),
+      statut: 'depot_en_cours',
+      paye_le: '2026-11-24T10:00:00Z',
+      loyer_cents: 85000,
+      loyer_verrouille: true,
+    },
+    error: null,
+  }
+  const enDepot = await locataire()
+  expect(dansDetails(enDepot, FormulaireCandidature)).toBe(true)
+  expect(dansDetails(enDepot, FormulaireContinuite)).toBe(true)
+  expect(texteVisible(enDepot)).toContain('Rattacher ce dossier à une agence')
+  expect(texteVisible(enDepot)).toMatch(/850\s+€/)
+  expect(texteVisible(enDepot)).toContain(
+    'Ce montant est figé parce que ton garant a déclaré son engagement : le loyer ne peut plus changer.',
+  )
+  expect(texteVisible(enDepot)).toContain('par mois, charges comprises.')
+  expect(texteVisible(enDepot)).not.toContain('Charges comprises, par mois.')
+
+  reponses.dossiers = {
+    data: {
+      ...(reponses.dossiers!.data as object),
+      statut: 'complet',
+      paye_le: '2026-11-24T10:00:00Z',
+      loyer_cents: 125000,
+      loyer_verrouille: true,
+      email_garant: 'garant@example.test',
+      agence_id: null,
+    },
+    error: null,
+  }
+  const completLibre = await locataire()
+  expect(dansDetails(completLibre, FormulaireCandidature)).toBe(true)
+  const texteLibre = texteVisible(completLibre)
+  expect(texteLibre.indexOf('Dossier réglé le')).toBeLessThan(
+    texteLibre.indexOf('Rattacher ce dossier à une agence'),
+  )
+
+  reponses.dossiers = {
+    data: {
+      ...(reponses.dossiers!.data as object),
+      statut: 'complet',
+      paye_le: '2026-11-24T10:00:00Z',
+      loyer_cents: 125000,
+      loyer_verrouille: true,
+      email_garant: 'garant@example.test',
+      agence_id: ID,
+    },
+    error: null,
+  }
+  const complet = await deplier(await locataire(), [FriseAvancement, ResteAFaireLocataire])
+  const texte = texteVisible(complet)
+  expect(texte).toMatch(/Décision de l’agence\s+\(\s*en cours\s*\)/)
+  expect(texte).toContain(
+    'Toutes les pièces sont là. Ton garant est éligible : l’agence peut décider.',
+  )
+  expect(texte).toContain(
+    'Rien à faire de ton côté. Toutes les pièces sont là : l’agence peut décider.',
+  )
+  expect(texte).not.toContain('Rattache ton dossier à ton agence')
+  expect(texte).not.toContain('Ton garant dépose ses pièces')
+  expect(dansDetails(complet, FormulaireCandidature)).toBe(null)
 })

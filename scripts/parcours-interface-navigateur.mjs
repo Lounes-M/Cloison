@@ -8,10 +8,16 @@ import { SignJWT } from 'jose'
 import { createHmac } from 'node:crypto'
 import { parcourirSupport } from './parcours-support-navigateur.mjs'
 import { auditerAccessibilite, verifierDetectionAccessibilite } from './audit-accessibilite.mjs'
+import {
+  parcourirPauseMouvement,
+  verifierDetectionComplements,
+} from './parcours-accessibilite-navigateur.mjs'
 
 async function verifierCommandes(page, nom) {
   const commandes = await page
-    .locator('button, a.press, .lien-espace, .carte-priorite, .navigation-reprise a, summary')
+    .locator(
+      'button, a.press, .btn, .nav-agence-lien, .lien-espace, .carte-priorite, .navigation-reprise a, summary',
+    )
     .evaluateAll((elements) =>
       elements
         .filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden')
@@ -106,7 +112,7 @@ export async function parcourirInterface(
     routesVues.add(
       chemin
         .replace(/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/g, '[id]')
-        .replace(/^\/candidater\/[a-f0-9]{32}$/, '/candidater/[code]'),
+        .replace(/^(\/en)?\/candidater\/[a-f0-9]{32}$/, '$1/candidater/[code]'),
     )
     await page.goto(site + chemin)
     await page.locator('h1').first().waitFor()
@@ -241,14 +247,30 @@ export async function parcourirInterface(
     await verifierSurface(page)
     console.log('OK : retour du defilement anime detecte par contre-preuve navigateur')
   }
+  await visiter('/espace/pilotage', 'pilotage')
+  await page.getByText('Délai moyen jusqu’au dossier complet', { exact: true }).waitFor()
+  await page.getByText('4,5 j', { exact: true }).first().waitFor()
+  await page.locator('#pilotage-blocages').waitFor()
+  await page.getByRole('link', { name: 'OCRFICTIF', exact: true }).waitFor()
+  // La page doit rester en vie apres son rendu complet, dans les trois moteurs.
+  assert.equal(await page.evaluate(() => document.querySelectorAll('h2').length), 5)
   await visiter('/espace/activite', 'activite')
   await page.getByText('Taux d’acceptation', { exact: true }).waitFor()
   await visiter('/espace/logements', 'logements')
   await page.getByRole('link', { name: 'T2 fictif, 3e étage', exact: true }).waitFor()
+  // Une page refusee dans l'espace garde son cadre et sa langue : c'est le
+  // `not-found.tsx` du groupe, pas la page 404 globale du site.
+  await visiter('/espace/logements/pas-un-identifiant', 'introuvable-espace')
+  await page.getByRole('heading', { name: 'Cette page est introuvable.', exact: true }).waitFor()
   await visiter(`/espace/logements/${id}`, 'logement')
   await page.getByRole('link', { name: 'OCRFICTIF', exact: true }).waitFor()
+  await visiter(`/espace/colocations/${id}`, 'colocation')
+  await page.getByRole('link', { name: 'OCRFICTIF', exact: true }).waitFor()
+  await page.getByText('Les parts font', { exact: false }).waitFor()
   await visiter('/espace/collaborateurs', 'collaborateurs')
   await visiter('/espace/connecteurs', 'connecteurs')
+  await page.getByRole('heading', { name: 'Apimo', exact: true }).waitFor()
+  await visiter('/espace/apimo', 'apimo')
   await visiter('/espace/notifications', 'notifications')
   if (largeur < 768) {
     const navigation = page.getByRole('navigation', { name: 'Réglages', exact: true })
@@ -320,6 +342,53 @@ export async function parcourirInterface(
     assert.equal(new URL(page.url()).pathname, '/' + partie, 'Le parcours porteur doit etre rendu')
   }
   await parcourirActes(page, site, id, moteur, largeur, actes, visiter)
+  // La bascule de langue des espaces : un formulaire, donc sans JavaScript
+  // requis. Elle change l'affichage tout de suite, et les memes controles de
+  // surface, de debordement et d'accessibilite valent pour l'anglais.
+  await page.goto(site + '/espace/notifications')
+  const bascule = (code) => page.locator(`.bascule-langue button[value="${code}"]`).first()
+  assert.equal(await bascule('fr').getAttribute('aria-pressed'), 'true', 'Francais par defaut')
+  await bascule('en').click()
+  await page.locator('.bascule-langue button[value="en"][aria-pressed="true"]').first().waitFor()
+  assert.equal(
+    (await page.locator('h1').first().innerText()).trim(),
+    'My notifications',
+    'La page doit passer en anglais',
+  )
+  assert(
+    (await contexte.cookies(site)).some((c) => c.name === 'cloison_langue' && c.value === 'en'),
+    'La langue choisie doit etre retenue',
+  )
+  for (const [chemin, nom] of [
+    ['/espace', 'en-tableau'],
+    [`/espace/dossiers/${id}`, 'en-dossier'],
+    ['/espace/logements', 'en-logements'],
+    ['/espace/collaborateurs', 'en-collaborateurs'],
+    ['/espace/notifications', 'en-notifications'],
+    ['/espace/activite', 'en-activite'],
+    ['/espace/pilotage', 'en-pilotage'],
+    ['/garant', 'en-garant'],
+    ['/lien-invalide', 'en-lien-invalide'],
+  ]) {
+    await visiter(chemin, nom)
+    assert.equal(
+      await page.locator('.espace-shell').first().getAttribute('lang'),
+      'en',
+      `Langue annoncee ${nom}`,
+    )
+  }
+  const francaisRestant = await page
+    .locator('body')
+    .evaluate((corps) =>
+      [...corps.innerText.matchAll(/[^.\n]*\b(Retrouver|Connexion|Votre|dossier)\b[^.\n]*/g)].map(
+        (m) => m[0].trim(),
+      ),
+    )
+  assert.deepEqual(francaisRestant, [], 'Du francais reste dans une page anglaise')
+  await page.goto(site + '/espace/notifications')
+  await bascule('fr').click()
+  await page.locator('.bascule-langue button[value="fr"][aria-pressed="true"]').first().waitFor()
+  console.log('OK : bascule de langue des espaces, pages anglaises controlees')
   const encoder = (v) => Buffer.from(JSON.stringify(v)).toString('base64url')
   const segments = session.access_token.split('.')
   const contenu = JSON.parse(Buffer.from(segments[1], 'base64url').toString())
@@ -337,7 +406,11 @@ export async function parcourirInterface(
   await visiter('/connexion/securite', 'securite')
   assert.equal(new URL(page.url()).pathname, '/connexion/securite')
   await visiter('/', 'home-reference', false)
-  const creation = page.getByRole('link', { name: 'Créer mon dossier →', exact: true }).first()
+  // L'action principale du hero, et non le bouton de l'en-tete qui porte le meme nom.
+  const creation = page
+    .locator('main')
+    .getByRole('link', { name: 'Créer mon dossier', exact: true })
+    .first()
   await page.emulateMedia({ reducedMotion: 'reduce' })
   assert(
     await creation.evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight),
@@ -376,9 +449,36 @@ export async function parcourirInterface(
   await page.keyboard.press('Enter')
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'contenu')
   await visiter('/questions', 'questions', false)
+  await visiter('/intelligence-artificielle', 'intelligence-artificielle', false)
   for (const juridique of ['mentions-legales', 'confidentialite', 'conditions'])
     await visiter('/' + juridique, juridique, false)
+  // La version anglaise passe la meme revue que la francaise, page par page.
+  for (const chemin of [
+    '',
+    '/agences',
+    '/questions',
+    '/intelligence-artificielle',
+    '/demarrer',
+    '/connexion',
+    '/mentions-legales',
+    '/confidentialite',
+    '/conditions',
+  ])
+    await visiter(
+      '/en' + chemin,
+      'en' + chemin.replaceAll('/', '-'),
+      chemin === '/demarrer' || chemin === '/connexion',
+    )
+  await visiter('/en/candidater/' + 'c'.repeat(32), 'en-candidater')
+  // La page 404 globale annonce la langue de l'adresse demandee.
+  await visiter('/en/page-inexistante', 'en-introuvable', false)
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en', 'Langue de la 404 anglaise')
+  await page.getByRole('heading', { name: 'This page cannot be found.', exact: true }).waitFor()
+  await parcourirPauseMouvement(page, site, moteur, largeur)
+  if (moteur.name() === 'chromium' && largeur === 390)
+    await verifierDetectionComplements(page, site)
   await visiter('/page-inexistante-mobile', 'introuvable', false)
+  assert.equal(await page.locator('html').getAttribute('lang'), 'fr', 'Langue de la 404')
   const reprise = page.getByRole('navigation', { name: 'Reprendre la navigation', exact: true })
   const retourDossier = reprise.getByRole('link', { name: 'Retrouver mon dossier', exact: true })
   await retourDossier.focus()

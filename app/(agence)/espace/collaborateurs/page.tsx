@@ -1,16 +1,18 @@
 import { EnteteEspace } from '@/components/ui/EnteteEspace'
 import { NavigationReglages } from '@/components/layout/NavigationReglages'
-import { interfaceEspace } from '@/lib/content/interface'
-import type { Metadata } from 'next'
+import { interfaceEspace as interfaceEspaceFr } from '@/lib/content/interface'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { contexteAgence } from '@/lib/agences/contexte'
-import { collaborateurs as textes } from '@/lib/content/collaborateurs'
+import { collaborateurs as textesFr } from '@/lib/content/collaborateurs'
 import { FormulaireCollaborateur } from '@/components/forms/FormulaireCollaborateur'
-export const metadata: Metadata = {
-  title: 'Collaborateurs',
-  robots: { index: false, follow: false },
-}
+import { interfaceEspace as interfaceEspaceEn } from '@/lib/content/en/interface'
+import { collaborateurs as textesEn } from '@/lib/content/en/collaborateurs'
+import { choisir, locale, deuxPoints } from '@/lib/i18n'
+import { langueEspace, titreEspace } from '@/lib/langue-espace'
+import { titres as titresEn } from '@/lib/content/en/titres'
+import { titres as titresFr } from '@/lib/content/titres'
+export const generateMetadata = () => titreEspace(titresFr.collaborateurs, titresEn.collaborateurs)
 type Membre = {
   utilisateur_id: string
   email: string | null
@@ -29,6 +31,10 @@ export default async function PageCollaborateurs({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
+  const langue = await langueEspace()
+  const textes = choisir(langue, textesFr, textesEn)
+  const interfaceEspace = choisir(langue, interfaceEspaceFr, interfaceEspaceEn)
+
   const contexte = await contexteAgence()
   if (contexte.etat !== 'rattache') redirect('/connexion')
   if (contexte.role !== 'admin') notFound()
@@ -43,10 +49,7 @@ export default async function PageCollaborateurs({
   const membres = (data ?? []) as Membre[]
   const traces = (journal ?? []) as Trace[]
   return (
-    <div className="page-espace w-full max-w-[960px] self-start">
-      <Link href="/espace" className="lien-espace mb-6">
-        {textes.retour}
-      </Link>
+    <div className="page-espace w-full max-w-[880px] self-start">
       <EnteteEspace titre={textes.titre} etiquette={interfaceEspace.equipe}>
         <p>{textes.aide}</p>
         <p className="mt-2 text-sm">{textes.readmission}</p>
@@ -84,15 +87,17 @@ export default async function PageCollaborateurs({
           </Link>
         ) : null}
       </nav>
-      <h2 className="font-display mt-10 text-xl uppercase">{textes.journal}</h2>
+      <h2 className="font-display mt-10 text-xl">{textes.journal}</h2>
       {!traces.length ? (
         <p className="mt-3 text-sm">{textes.journalVide}</p>
       ) : (
         <ul className="mt-4 space-y-3 text-sm">
           {traces.map((e) => (
             <li key={e.id} className="border-ink/20 border-b pb-3 break-words">
-              <time>{new Date(e.quand).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })}</time>
-              {' : '}
+              <time>
+                {new Date(e.quand).toLocaleString(locale(langue), { timeZone: 'Europe/Paris' })}
+              </time>
+              {deuxPoints(langue)}
               {textes.actions[e.action as keyof typeof textes.actions] ?? e.action}
               {' / '}
               {e.cible ?? textes.cible}

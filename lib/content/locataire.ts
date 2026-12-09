@@ -3,8 +3,8 @@
  *
  * La regle qui gouverne chaque phrase ici : il apprend ou en est son dossier,
  * jamais pourquoi. « Ce garant ne convient pas » ne dit ni le montant ni le
- * ratio, et c'est voulu depuis la migration 0003 : le detail vit dans une table
- * qu'il ne lit pas, et le texte ne doit pas le trahir par la bande.
+ * ratio, et c’est voulu depuis la migration 0003 : le detail vit dans une table
+ * qu’il ne lit pas, et le texte ne doit pas le trahir par la bande.
  */
 
 export const porte = {
@@ -12,6 +12,7 @@ export const porte = {
   sousTitre:
     'Une adresse e-mail, et tu reçois un lien. Pas de compte, pas de mot de passe : le lien est ta clé.',
   champ: 'Ton adresse e-mail',
+  exemple: 'toi@exemple.fr',
   aide: 'Tu recevras ton lien par e-mail. Vérifie aussi tes indésirables.',
   bouton: 'Ouvrir mon dossier',
   envoi: 'Ouverture…',
@@ -23,7 +24,12 @@ export const porte = {
 /** Le second garant (0067), proposé seulement dans un dossier ouvert par une agence. */
 export const secondGarant = {
   titre: 'Un second garant',
-  aide: 'Si un seul garant ne suffit pas, tu peux en ajouter un deuxième. Ses revenus s’ajoutent à ceux du premier, et chacun dépose ses pièces de son côté, sans voir celles de l’autre.',
+  aide: 'Si un seul garant ne suffit pas, tu peux en ajouter un deuxième. Ses revenus s’ajoutent à ceux du premier, et chacun dépose ses pièces de son côté, sans voir celles de l’autre. Ton dossier attend alors que les deux aient tout déposé, même s’il était déjà complet.',
+  libre:
+    'Tant qu’il n’a rien commencé, tu peux corriger son adresse ou le retirer. Ton dossier est alors de nouveau jugé sur ton premier garant seul.',
+  retirer: 'Retirer le second garant',
+  retrait: 'Retrait…',
+  retire: 'Le second garant est retiré. Ton dossier est de nouveau jugé sur ton premier garant.',
   designe: (email: string) => `Second garant désigné : ${email}. Il dépose ses pièces de son côté.`,
   champ: 'Son adresse e-mail',
   bouton: 'Envoyer le lien au second garant',
@@ -34,12 +40,33 @@ export const secondGarant = {
     adresse: 'Cette adresse ne ressemble pas à une adresse e-mail.',
     doublon: 'Le second garant doit être une autre personne que toi et ton premier garant.',
     refus: 'Ce dossier ne peut pas recevoir de second garant pour l’instant.',
+    fige: 'Ce second garant a déjà commencé son dépôt : son adresse ne peut plus changer. Tu peux lui renvoyer son lien.',
+    retrait:
+      'Le second garant ne peut plus être retiré : il a commencé son dépôt, ou le dossier est déjà parti.',
     debit: 'Trop de liens envoyés. Réessaie dans un quart d’heure.',
     expire: 'Ton lien a expiré. Demande-en un nouveau.',
   },
 } as const
 
+/** Sans agence rattachée, personne ne décide encore : le locataire a un geste à faire. */
+export const statutsSansAgence: Record<string, string> = {
+  complet:
+    'Toutes les pièces sont là et ton garant est éligible. Rattache ton dossier à ton agence, plus bas, pour qu’elle puisse le consulter et décider.',
+  garant_insuffisant:
+    'Les revenus déclarés par ce garant ne suffisent pas pour ce loyer. Pour solliciter une autre personne, ouvre un nouveau dossier. Les données de ce garant restent dans son dossier.',
+}
+
 export const espace = {
+  loyerParMois: 'par mois, charges comprises.',
+  loyerFigeEngagement:
+    'Ce montant est figé parce que ton garant a déclaré son engagement : le loyer ne peut plus changer.',
+  loyerFigeClos: 'Ce montant est figé parce que le dossier n’est plus en cours.',
+  rattachementPlusTard: 'Rattacher ce dossier à une agence',
+  garantAssocie:
+    'Ton garant a commencé son dossier : il y reste associé. Pour désigner une autre personne, ouvre un nouveau dossier.',
+  garantCorrigeable:
+    'Une faute dans son adresse ? Corrige-la ici tant que ton garant n’a rien commencé : l’ancien lien cesse de fonctionner.',
+  plusModifiable: 'Ce dossier ne peut plus être modifié.',
   garantRenouvellement:
     'Tu peux renvoyer son accès au même garant. Le dossier reste figé et le nouveau lien remplace le précédent.',
   titre: 'Ton dossier',
@@ -65,7 +92,19 @@ export const espace = {
   loyerSucces: 'Loyer enregistré.',
 } as const
 
-/** L'encart du haut : tes gestes a toi, jamais ce que depose ton garant. */
+/**
+ * Le bandeau du dossier encore `ouvert`, derive des memes faits que
+ * `resteAFaireLocataire` : loyer, reglement, puis designation.
+ * Tes gestes a toi, jamais ce que depose ton garant.
+ */
+export const bandeauOuvert = {
+  loyer: 'Indique le loyer mensuel, plus bas. Sans lui, le dossier reste en attente.',
+  paiement:
+    'Règle d’abord ton dossier. Tu pourras ensuite désigner ton garant pour qu’il reçoive son lien.',
+  garant: 'En attente de ton garant. Désigne-le ci-dessous pour qu’il reçoive son lien.',
+  attente: 'Ton garant est désigné. Rien à faire de ton côté pour l’instant.',
+} as const
+
 export const resteAFaire = {
   titre: 'Ce qu’il te reste à faire',
   aide: 'Chaque ligne mène à l’endroit de la page où le faire.',
@@ -73,9 +112,13 @@ export const resteAFaire = {
     loyer: 'Indique le loyer mensuel, charges comprises.',
     paiement: 'Règle le dossier pour que ton garant reçoive son lien.',
     garant: 'Désigne ton garant : il reçoit un lien pour déposer ses pièces.',
+    rattachement: 'Rattache ton dossier à ton agence pour qu’elle puisse décider.',
   },
   attente:
     'Rien à faire de ton côté pour l’instant. Ton garant dépose ses pièces ; tu verras le dossier avancer ici.',
+  attenteDecision: 'Rien à faire de ton côté. Toutes les pièces sont là : l’agence peut décider.',
+  attenteInsuffisant:
+    'Rien à faire de ton côté sur ce dossier. La suite se décide avec l’agence, ou en ouvrant un nouveau dossier.',
 } as const
 
 /**

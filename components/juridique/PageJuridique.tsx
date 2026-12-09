@@ -1,39 +1,40 @@
-import { Section } from '@/components/ui/Section'
-import { juridique } from '@/lib/content/juridique'
+import { EnTetePage } from '@/components/ui/EnTetePage'
+import { juridique as juridiqueEn } from '@/lib/content/en/juridique'
+import { juridique as juridiqueFr } from '@/lib/content/juridique'
+import { choisir, type Langue } from '@/lib/i18n'
 
 /**
  * Le gabarit commun des pages juridiques : un titre, une date, des sections.
  *
- * `incomplet` pose l'attribut que le controle de production refuse, et affiche
- * l'avertissement au lecteur. Les deux vont ensemble : une page qui dirait
- * « a completer » sans que la supervision le voie resterait ainsi des mois.
+ * `incomplet` pose l'attribut que le controle de production refuse : seule
+ * la page de confidentialite le porte encore, tant que la duree des
+ * sauvegardes ou l'hebergeur du moteur documentaire distant n'est pas declare.
  */
 export function PageJuridique({
   titre,
   incomplet,
   children,
+  langue = 'fr',
 }: {
   titre: string
   incomplet: boolean
   children: React.ReactNode
+  langue?: Langue
 }) {
+  const juridique = choisir(langue, juridiqueFr, juridiqueEn)
   return (
     <main {...(incomplet ? { 'data-editeur-incomplet': '' } : {})}>
-      <Section className="bg-cream py-12 md:py-16" innerClassName="max-w-[760px]">
-        <h1 className="font-display text-3xl break-words uppercase sm:text-4xl md:text-5xl">
-          {titre}
-        </h1>
-        <p className="text-muted mt-3 text-sm font-medium">{juridique.miseAJour}</p>
-        {incomplet ? (
-          <p
-            role="note"
-            className="bg-sun outlined mt-6 rounded-xl px-4 py-3 text-sm font-semibold"
-          >
-            {juridique.avertissementIncomplet}
-          </p>
-        ) : null}
-        <div className="mt-8 space-y-10 text-[15px] leading-relaxed">{children}</div>
-      </Section>
+      <EnTetePage titre={titre} sousTitre={<p>{juridique.miseAJour}</p>} />
+      <section className="bg-cream gouttiere pt-[6.8rem] pb-[11.25rem] max-[767px]:py-[3.75rem]">
+        <div className="bg-paper mx-auto max-w-[56rem] rounded-[1.5rem] p-[2.5rem] max-[479px]:p-5">
+          {langue === 'en' ? (
+            <p role="note" className="texte-16 text-muted mb-[2.5rem]">
+              {juridiqueEn.traduction}
+            </p>
+          ) : null}
+          <div className="space-y-[2.5rem]">{children}</div>
+        </div>
+      </section>
     </main>
   )
 }
@@ -49,8 +50,8 @@ export function SectionJuridique({
 }) {
   return (
     <section>
-      <h2 className="font-display text-2xl uppercase">{titre}</h2>
-      <div className="mt-3 space-y-3">
+      <h2 className="texte-28 text-cobalt">{titre}</h2>
+      <div className="mt-[0.75rem] space-y-[0.75rem]">
         {paragraphes?.map((p) => (
           <p key={p}>{p}</p>
         ))}
@@ -60,7 +61,8 @@ export function SectionJuridique({
   )
 }
 
-/** Une valeur de l'editeur, ou la mention visible qu'elle manque. */
-export function Valeur({ valeur }: { valeur: string | null }) {
-  return valeur ? <>{valeur}</> : <em className="text-muted">{juridique.aCompleter}</em>
+/** Une valeur de l'editeur ; sans elle, un numero attend l'immatriculation. */
+export function Valeur({ valeur, langue = 'fr' }: { valeur: string | null; langue?: Langue }) {
+  const juridique = choisir(langue, juridiqueFr, juridiqueEn)
+  return valeur ? <>{valeur}</> : <em className="text-muted">{juridique.immatriculation}</em>
 }

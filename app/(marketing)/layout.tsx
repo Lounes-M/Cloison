@@ -1,6 +1,9 @@
-import { SiteFooter } from '@/components/layout/SiteFooter'
-import { SiteHeader } from '@/components/layout/SiteHeader'
-import { interfaceEspace } from '@/lib/content/interface'
+import { ChromePublic } from '@/components/layout/ChromePublic'
+import { DocumentRacine } from '@/components/layout/DocumentRacine'
+import { metadonneesRacine, vueRacine } from '@/lib/seo/racine'
+
+export const metadata = metadonneesRacine
+export const viewport = vueRacine
 
 /**
  * Le site public : accueil et page agences.
@@ -21,18 +24,8 @@ import { interfaceEspace } from '@/lib/content/interface'
  */
 export default function LayoutMarketing({ children }: { children: React.ReactNode }) {
   return (
-    <>
-      <a
-        href="#contenu"
-        className="bg-sun outlined fixed top-3 left-3 z-[60] -translate-y-32 rounded-lg px-4 py-3 font-bold focus:translate-y-0"
-      >
-        {interfaceEspace.principal}
-      </a>
-      <SiteHeader />
-      <div id="contenu" tabIndex={-1}>
-        {children}
-      </div>
-      <SiteFooter />
-    </>
+    <DocumentRacine langue="fr">
+      <ChromePublic langue="fr">{children}</ChromePublic>
+    </DocumentRacine>
   )
 }

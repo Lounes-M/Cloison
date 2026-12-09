@@ -1,79 +1,102 @@
-import { Button } from '@/components/ui/Button'
+import Link from 'next/link'
+import { BandeauDefilant } from '@/components/ui/BandeauDefilant'
 import { Icone } from '@/components/ui/Icone'
-import { Section } from '@/components/ui/Section'
-import { hero } from '@/lib/content/home'
-import { cn } from '@/lib/utils'
+import { VideoFond } from '@/components/ui/VideoFond'
+import * as en from '@/lib/content/en/home'
+import * as fr from '@/lib/content/home'
+import { choisir, lien, type Langue } from '@/lib/i18n'
+import { site } from '@/lib/site'
 
-const badgeTones = {
-  sun: 'bg-sun',
-  mint: 'bg-mint',
-  sky: 'bg-sky',
-} as const
-
-export function Hero() {
+/**
+ * Premiere section de l'accueil.
+ *
+ * Un fond sombre plein cadre, un pan creme qui descend en biais depuis le
+ * haut a droite et porte le sous-titre, puis une bande orange inclinee avec le
+ * nom de la marque en filigrane geant. Le bandeau defilant vert ferme la
+ * section. Elle passe sous l'en-tete fixe, d'ou `passe-sous-entete`.
+ */
+export function Hero({ langue = 'fr' }: { langue?: Langue }) {
+  const { hero, marqueeItems } = choisir(langue, fr, en)
   return (
-    <Section
-      contained={false}
-      className="relative overflow-hidden pt-7 pb-12 text-center md:pt-8 md:pb-16"
+    <section
+      data-premiere-section="sombre"
+      className="passe-sous-entete bg-night relative overflow-hidden text-white"
     >
-      {/* Les etiquettes restent dans le flux pour ne jamais recouvrir le titre. */}
-      <div
-        aria-hidden
-        className="pointer-events-none mx-auto mb-6 hidden max-w-[900px] items-center justify-center gap-5 lg:flex"
-      >
-        {hero.badges.map((badge) => (
-          <div
-            key={badge.label}
-            className={cn(
-              'outlined rounded-full px-3 py-1 text-xs font-bold',
-              badgeTones[badge.tone],
-            )}
-          >
-            {badge.label}
-            <Icone nom="coche" className="ml-1.5" />
+      <VideoFond
+        sources={{ large: '/accueil/hero-1920.mp4', reduite: '/accueil/hero-960.mp4' }}
+        poster="/accueil/hero-poster.jpg"
+        className="entree-fond absolute inset-0 size-full opacity-45"
+      />
+
+      <div className="relative">
+        <div className="gouttiere relative pt-[calc(var(--entete-barre)+11.25rem)] pb-[24rem] max-[479px]:pt-[calc(var(--entete-total)+3rem)] max-[479px]:pb-[12rem]">
+          <div className="conteneur grid gap-10 lg:grid-cols-[1fr_22.2rem] lg:gap-16">
+            <div className="animate-fade-up min-w-0">
+              <h1 className="titre-84 max-w-[50rem]">
+                {hero.titre[0]} <span className="text-sun">{hero.titre[1]}</span>
+                {hero.titre[2]}
+              </h1>
+
+              <div className="mt-[3rem] flex flex-wrap items-center gap-x-6 gap-y-4 max-[479px]:mt-8">
+                <Link
+                  href={lien(langue, '/demarrer')}
+                  className="bouton group inline-flex items-stretch gap-[0.22rem] [--bouton-h:max(44px,4.5rem)] max-[479px]:[--bouton-h:max(44px,3.75rem)]"
+                >
+                  <span aria-hidden className="bouton-fleche bouton-fleche-avant bg-sun text-white">
+                    <Icone nom="fleche" />
+                  </span>
+                  <span className="bg-paper text-ink rounded-brut flex items-center gap-[1rem] py-2 pr-[1.31rem] pl-[1.31rem] max-[479px]:gap-[0.75rem] max-[479px]:px-[0.9rem]">
+                    <span aria-hidden className="flex flex-col">
+                      <span className="texte-22 leading-[1.52]">{site.name}</span>
+                      <span className="texte-12 text-ink/70 font-semibold">{hero.eyebrow}</span>
+                    </span>
+                    <span className="texte-14 whitespace-nowrap uppercase">{hero.primaryCta}</span>
+                  </span>
+                  <span aria-hidden className="bouton-fleche bouton-fleche-apres bg-sun text-white">
+                    <Icone nom="fleche" />
+                  </span>
+                </Link>
+                <Link
+                  href={lien(langue, '/agences')}
+                  className="texte-16 lien-trace inline-flex min-h-[44px] items-center"
+                >
+                  {hero.secondaryCta}
+                </Link>
+              </div>
+            </div>
+
+            {/* Le pan creme est accroche au sous-titre, pas a la section : il
+                descend du haut de l'ecran, deborde a droite, et son bord en
+                biais passe toujours a gauche du texte, quelle que soit la
+                largeur de la fenetre. */}
+            <div className="relative lg:self-start">
+              <div
+                aria-hidden
+                className="bg-cream entree-pan pointer-events-none absolute top-[calc(-1*(var(--entete-barre)+11.25rem))] right-[-100vw] bottom-[-8.5rem] left-[-10rem] hidden [clip-path:polygon(0_0,100%_0,100%_calc(100%-5rem),8rem_100%)] lg:block"
+              />
+              <p className="animate-fade-up text-ink texte-18 relative max-w-[22.2rem] leading-[1.4] text-pretty [animation-delay:0.2s] max-lg:max-w-[32rem] max-lg:text-white lg:[animation-delay:0.55s]">
+                {hero.subtitle}
+              </p>
+            </div>
           </div>
-        ))}
-      </div>
+        </div>
 
-      <div className="relative mx-auto max-w-[1200px]">
-        <p className="bg-ink text-sun animate-fade-up inline-block rounded-full px-5 py-2 text-[13px] font-bold tracking-[0.06em] uppercase">
-          {hero.eyebrow}
-        </p>
-
-        <h1
-          className="font-display animate-fade-up mx-auto mt-5 max-w-[850px] text-[clamp(1.7rem,4.8vw,56px)] leading-[1.08] text-balance uppercase [animation-delay:0.15s]"
-          style={{ animationFillMode: 'both' }}
-        >
-          Ton garant t&apos;aide.
-          <br />
-          Il ne te doit{' '}
-          <span className="text-cobalt underline decoration-3 underline-offset-4 md:decoration-6 md:underline-offset-8">
-            ni sa fiche de paie
-          </span>
-          ,<br />
-          ni une signature{' '}
-          <span className="border-ink bg-flame shadow-brut-sm text-ink inline-block -rotate-[1.5deg] rounded-[14px] border-[3px] px-3 py-1 sm:px-4">
-            à l&apos;aveugle.
-          </span>
-        </h1>
-
-        <p
-          className="animate-fade-up mx-auto mt-6 max-w-[560px] text-base leading-relaxed font-medium [animation-delay:0.3s]"
-          style={{ animationFillMode: 'both' }}
-        >
-          {hero.subtitle}
-        </p>
-
+        {/* La bande orange : un liseré rose, puis l'aplat, puis le nom en filigrane. */}
         <div
-          className="animate-fade-up mt-6 flex flex-wrap justify-center gap-4 [animation-delay:0.45s]"
-          style={{ animationFillMode: 'both' }}
+          aria-hidden
+          className="entree-hero absolute inset-x-0 bottom-0 h-[20rem] max-[479px]:h-[10rem]"
         >
-          <Button href="/demarrer">{hero.primaryCta} →</Button>
-          <Button href="/agences" tone="paper">
-            {hero.secondaryCta}
-          </Button>
+          <div className="bg-sun absolute inset-0 [clip-path:polygon(0_22%,75%_0,100%_32%,100%_100%,0_100%)]" />
+          <div className="bg-flame absolute inset-0 top-[3px] overflow-hidden [clip-path:polygon(0_22%,75%_0,100%_32%,100%_100%,0_100%)]">
+            <span
+              data-mot={site.name}
+              className="font-display entree-mot absolute inset-x-0 bottom-[-0.12em] text-center text-[20rem] leading-[1.1] font-semibold tracking-[0.01em] text-white/25 uppercase before:content-[attr(data-mot)] max-[479px]:text-[7rem]"
+            />
+          </div>
         </div>
       </div>
-    </Section>
+
+      <BandeauDefilant items={marqueeItems} langue={langue} />
+    </section>
   )
 }

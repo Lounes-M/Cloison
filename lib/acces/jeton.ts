@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { SignJWT, jwtVerify } from 'jose'
+import { instantEmission } from '@/lib/acces/emission-jwt'
 import { env } from '@/lib/env'
 
 /**
@@ -62,7 +63,7 @@ export async function signerJeton(
 ): Promise<string> {
   return new SignJWT({ role: ROLE_POSTGRES, dossier_id: dossierId, role_partie: partie })
     .setProtectedHeader({ alg: 'HS256' })
-    .setIssuedAt()
+    .setIssuedAt(instantEmission())
     .setJti(jti)
     .setExpirationTime(Math.floor(expireLe.getTime() / 1000))
     .sign(cle())

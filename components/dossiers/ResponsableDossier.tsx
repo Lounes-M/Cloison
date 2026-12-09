@@ -1,10 +1,13 @@
 import Link from 'next/link'
 import type { ContexteAgence } from '@/lib/agences/contexte'
 import {
-  responsables as t,
+  responsables as tFr,
   type ResponsableDossier as Affectation,
 } from '@/lib/content/responsables'
 import { FormulaireResponsable } from '@/components/forms/FormulaireResponsable'
+import { responsables as tEn } from '@/lib/content/en/responsables'
+import { choisir } from '@/lib/i18n'
+import { langueEspace } from '@/lib/langue-espace'
 
 export async function ResponsableDossier({
   dossierId,
@@ -17,6 +20,9 @@ export async function ResponsableDossier({
   pageEquipe: unknown
   modifiable: boolean
 }) {
+  const langue = await langueEspace()
+  const t = choisir(langue, tFr, tEn)
+
   const page =
     typeof pageEquipe === 'string' && /^[1-9]\d{0,3}$/.test(pageEquipe)
       ? Math.min(Number(pageEquipe), 9999)
@@ -48,12 +54,12 @@ export async function ResponsableDossier({
   )
     choix.unshift({ id: courant.responsable_id, email: courant.responsable_email })
   return (
-    <section id="responsable" className="panneau-espace bg-sky/20 mt-8">
-      <h2 className="font-display text-xl uppercase">{t.titre}</h2>
+    <section id="responsable" className="panneau-espace mt-8">
+      <h2 className="text-xl font-bold">{t.titre}</h2>
       <p className="mt-2 font-semibold break-all">
         {courant.responsable_id ? (courant.responsable_email ?? t.indisponible) : t.aucun}
       </p>
-      <p className="mt-2 text-sm">{t.aide}</p>
+      <p className="text-muted mt-2 text-[14px] font-medium">{t.aide}</p>
       {modifiable ? (
         <FormulaireResponsable
           dossierId={dossierId}

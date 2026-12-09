@@ -8,9 +8,14 @@ import { consommerDebit } from '@/lib/acces/debit'
 import { formulaireDuDossier } from '@/lib/acces/formulaire'
 import { clientServeur } from '@/lib/acces/serveur'
 import { capaciteDepuisCookies, clientPorteurDeLien } from '@/lib/acces/session'
-import { secondGarant as texte } from '@/lib/content/locataire'
-import { sessionPorteur } from '@/lib/content/session-porteur'
+import { secondGarant as texteFr } from '@/lib/content/locataire'
+import { sessionPorteur as sessionPorteurFr } from '@/lib/content/session-porteur'
 import { reprendreLivraisonLiens } from '@/lib/courriels/livraison-liens'
+import { secondGarant as texteEn } from '@/lib/content/en/locataire'
+import { sessionPorteur as sessionPorteurEn } from '@/lib/content/en/session-porteur'
+import { choisir, versLangue } from '@/lib/i18n'
+import { reglerLangueDossier } from '@/lib/langue-preferee'
+import { langueEspace } from '@/lib/langue-espace'
 
 /**
  * Le locataire designe un second garant, ou lui renvoie son lien.
@@ -24,6 +29,7 @@ import { reprendreLivraisonLiens } from '@/lib/courriels/livraison-liens'
 export type EtatSecondGarant =
   | { statut: 'inactif' }
   | { statut: 'envoye'; a: string }
+  | { statut: 'retire' }
   | { statut: 'erreur'; message: string; valeur?: string }
 
 const schema = z.string().trim().toLowerCase().min(5).max(180).pipe(z.email())
@@ -39,6 +45,10 @@ export async function designerSecondGarant(
   _precedent: EtatSecondGarant,
   donnees: FormData,
 ): Promise<EtatSecondGarant> {
+  const langue = await langueEspace()
+  const texte = choisir(langue, texteFr, texteEn)
+  const sessionPorteur = choisir(langue, sessionPorteurFr, sessionPorteurEn)
+
   const saisie = String(donnees.get('courriel') ?? '')
   const analyse = schema.safeParse(saisie)
   if (!analyse.success) return { statut: 'erreur', message: texte.erreurs.adresse, valeur: saisie }
@@ -73,8 +83,19 @@ export async function designerSecondGarant(
     const { data, error } = await supabase.rpc('designer_second_garant', { courriel })
     const emis = Array.isArray(data) ? data[0] : null
     if (error || !emis?.dossier || !emis.jti) {
-      return { statut: 'erreur', message: texte.erreurs.refus, valeur: saisie }
+      const fige = error?.message?.includes('ne peut pas etre remplace')
+      return {
+        statut: 'erreur',
+        message: fige ? texte.erreurs.fige : texte.erreurs.refus,
+        valeur: saisie,
+      }
     }
+    await reglerLangueDossier(String(emis.dossier), 'locataire', langue)
+    await reglerLangueDossier(
+      String(emis.dossier),
+      'garant',
+      versLangue(donnees.get('langueGarant') ?? langue),
+    )
     await reprendreLivraisonLiens(String(emis.dossier))
   } catch {
     console.error('[locataire] second garant impossible')
@@ -83,4 +104,30 @@ export async function designerSecondGarant(
 
   revalidatePath('/locataire')
   return { statut: 'envoye', a: courriel }
+}
+
+/** Retire un second garant qui n'a rien commence : la base tranche (0084). */
+export async function retirerSecondGarant(
+  _precedent: EtatSecondGarant,
+  donnees: FormData,
+): Promise<EtatSecondGarant> {
+  const langue = await langueEspace()
+  const texte = choisir(langue, texteFr, texteEn)
+  const sessionPorteur = choisir(langue, sessionPorteurFr, sessionPorteurEn)
+  const porteur = await capaciteDepuisCookies()
+  if (porteur && !formulaireDuDossier(donnees, porteur.capacite.dossierId)) {
+    return { statut: 'erreur', message: sessionPorteur.autreDossier }
+  }
+  if (!porteur || porteur.capacite.partie !== 'locataire') {
+    return { statut: 'erreur', message: texte.erreurs.expire }
+  }
+  try {
+    const { data, error } = await clientPorteurDeLien(porteur.jeton).rpc('retirer_second_garant')
+    if (error || data !== true) return { statut: 'erreur', message: texte.erreurs.retrait }
+  } catch {
+    console.error('[locataire] retrait du second garant impossible')
+    return { statut: 'erreur', message: texte.erreurs.retrait }
+  }
+  revalidatePath('/locataire')
+  return { statut: 'retire' }
 }

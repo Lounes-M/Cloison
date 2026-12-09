@@ -1,6 +1,22 @@
 export const signature = {
+  retourDossier: 'Retour au dossier',
   etiquette: 'Acte de cautionnement',
   lienArchives: 'Archives',
+  aucunAgence: 'Aucun acte n’est encore préparé pour ce dossier.',
+  aucunGarant:
+    'Aucun acte à signer pour l’instant. L’agence le prépare une fois votre dossier accepté ; vous recevrez un courriel dès qu’il sera prêt.',
+  parcours: {
+    titre: 'Où en est l’acte',
+    etapes: [
+      'Préparation du PDF',
+      'Validation par le garant',
+      'Signature électronique',
+      'Archivage',
+    ],
+    termine: 'Acte signé et archivé. L’acte et sa preuve sont disponibles ci-dessous.',
+    termineGarant: 'Vous avez signé. L’acte et sa preuve sont archivés et disponibles ci-dessous.',
+    refuse: 'Le garant a refusé ce projet. Préparez un nouvel acte pour reprendre.',
+  },
   titre: 'Signature de l’acte',
   preparation: 'Préparer l’acte',
   explication:
@@ -9,7 +25,7 @@ export const signature = {
   pdfInvalide:
     'PDF non accepté. Vérifiez qu’il est lisible, non protégé, sans formulaire ni pièce jointe, avec au plus 40 pages non pivotées. Le champ de signature doit tenir entièrement dans la page choisie.',
   placement:
-    'Le champ mesure 85 × 37 points. Mesurez sa position depuis le coin supérieur gauche de la page.',
+    'Choisissez la page, puis cliquez dans l’aperçu pour poser le champ de signature. Il mesure 85 × 37 points.',
   apercu: 'Afficher la page',
   apercuAttente: 'Préparation de l’aperçu…',
   apercuPret: 'Aperçu prêt. Vérifiez le texte et la position du champ avant de soumettre.',

@@ -1,6 +1,5 @@
-import { NavigationReglages } from '@/components/layout/NavigationReglages'
-import { interfaceEspace } from '@/lib/content/interface'
-import type { Metadata } from 'next'
+import { lireRelancesEpuisees } from '@/lib/agences/relances-epuisees'
+import { interfaceEspace as interfaceEspaceFr } from '@/lib/content/interface'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
@@ -8,7 +7,11 @@ import { FormulaireActivation } from '@/components/forms/FormulaireActivation'
 import { PrioritesAgence } from '@/components/dossiers/PrioritesAgence'
 import { AttributionsGroupees } from '@/components/dossiers/AttributionsGroupees'
 import { FormulaireNomAgence } from '@/components/forms/FormulaireNomAgence'
+import { FormulaireColocation } from '@/components/forms/FormulaireColocation'
 import { FormulaireNouveauDossier } from '@/components/forms/FormulaireNouveauDossier'
+import { RaccourciApimo } from '@/components/dossiers/RepereApimo'
+import { colocation as texteColocationFr } from '@/lib/content/colocation'
+import { colocation as texteColocationEn } from '@/lib/content/en/colocation'
 import { FormulaireSeuil } from '@/components/forms/FormulaireSeuil'
 import { ExportRegistre } from '@/components/agences/ExportRegistre'
 import { ouvrirMaDemonstration } from '@/lib/agences/action-demonstration'
@@ -20,34 +23,39 @@ import {
 } from '@/lib/agences/inactivite'
 import { PastillesSuivi } from '@/components/dossiers/PastillesSuivi'
 import { contexteAgence } from '@/lib/agences/contexte'
-import { collaborateurs } from '@/lib/content/collaborateurs'
-import { rattachement as textesRattachement } from '@/lib/content/rattachement'
-import { activation, statuts, tableau } from '@/lib/content/espace'
-import { activite as texteActivite } from '@/lib/content/activite'
-import { logements as texteLogements } from '@/lib/content/logements'
-import { cn } from '@/lib/utils'
+import { collaborateurs as collaborateursFr } from '@/lib/content/collaborateurs'
+import { rattachement as textesRattachementFr } from '@/lib/content/rattachement'
 import {
-  responsables as texteResponsables,
+  activation as activationFr,
+  statuts as statutsFr,
+  tableau as tableauFr,
+} from '@/lib/content/espace'
+import { Repere } from '@/components/ui/Repere'
+import {
+  responsables as texteResponsablesFr,
   type ResponsableDossier,
 } from '@/lib/content/responsables'
+import { interfaceEspace as interfaceEspaceEn } from '@/lib/content/en/interface'
+import { collaborateurs as collaborateursEn } from '@/lib/content/en/collaborateurs'
+import { rattachement as textesRattachementEn } from '@/lib/content/en/rattachement'
+import {
+  activation as activationEn,
+  statuts as statutsEn,
+  tableau as tableauEn,
+} from '@/lib/content/en/espace'
+import { responsables as texteResponsablesEn } from '@/lib/content/en/responsables'
+import { choisir, locale, type Langue } from '@/lib/i18n'
+import { langueEspace, titreEspace } from '@/lib/langue-espace'
+import { titres as titresEn } from '@/lib/content/en/titres'
+import { titres as titresFr } from '@/lib/content/titres'
 
-export const metadata: Metadata = {
-  title: 'Espace agence',
-  robots: { index: false, follow: false },
-}
-
-const tons = {
-  sky: 'bg-sky',
-  sun: 'bg-sun',
-  mint: 'bg-mint',
-  flame: 'bg-flame text-ink',
-  paper: 'bg-paper',
-} as const
+export const generateMetadata = () => titreEspace(titresFr.espace, titresEn.espace)
 
 type Ligne = {
   id: string
   reference: string
   email_locataire: string
+  locataire_nom?: string | null
   statut: string
   cree_le: string
   expire_le: string
@@ -68,23 +76,23 @@ const colonnesTri = {
   activite: 'activite_rappel_le',
 } as const
 
-function dateEcheance(valeur: string): string {
+function dateEcheanceDe(valeur: string, langue: Langue): string {
   const date = new Date(valeur)
   return Number.isFinite(date.getTime())
-    ? date.toLocaleDateString('fr-FR', {
+    ? date.toLocaleDateString(locale(langue), {
         day: 'numeric',
         month: 'short',
         year: 'numeric',
         timeZone: 'Europe/Paris',
       })
-    : tableau.dateIndisponible
+    : choisir(langue, tableauFr, tableauEn).dateIndisponible
 }
 
-function ratioDe(ligne: Ligne): string | null {
+function ratioDansLangue(ligne: Ligne, langue: Langue): string | null {
   const e = Array.isArray(ligne.engagements) ? ligne.engagements[0] : ligne.engagements
   return e?.ratio == null
     ? null
-    : Number(e.ratio).toLocaleString('fr-FR', { minimumFractionDigits: 2 })
+    : Number(e.ratio).toLocaleString(locale(langue), { minimumFractionDigits: 2 })
 }
 
 /**
@@ -99,6 +107,18 @@ export default async function PageEspace({
 }: {
   searchParams?: Promise<Record<string, string | string[] | undefined>>
 } = {}) {
+  const langue = await langueEspace()
+  const dateEcheance = (valeur: string) => dateEcheanceDe(valeur, langue)
+  const ratioDe = (ligne: Ligne) => ratioDansLangue(ligne, langue)
+  const textesRattachement = choisir(langue, textesRattachementFr, textesRattachementEn)
+  const collaborateurs = choisir(langue, collaborateursFr, collaborateursEn)
+  const statuts = choisir(langue, statutsFr, statutsEn)
+  const interfaceEspace = choisir(langue, interfaceEspaceFr, interfaceEspaceEn)
+  const tableau = choisir(langue, tableauFr, tableauEn)
+  const texteColocation = choisir(langue, texteColocationFr, texteColocationEn)
+  const activation = choisir(langue, activationFr, activationEn)
+  const texteResponsables = choisir(langue, texteResponsablesFr, texteResponsablesEn)
+
   const contexte = await contexteAgence()
   if (contexte.etat === 'anonyme') redirect('/connexion')
 
@@ -108,7 +128,7 @@ export default async function PageEspace({
     if (rattachement.etat === 'nom-requis') {
       return (
         <div className="page-espace w-full max-w-[440px]">
-          <h1 className="font-display text-3xl uppercase md:text-4xl">
+          <h1 className="font-display text-3xl md:text-4xl">
             {textesRattachement.nomRequis.titre}
           </h1>
           <p className="text-muted mt-3 mb-8 text-[15px] leading-relaxed font-medium">
@@ -124,7 +144,7 @@ export default async function PageEspace({
     if (rattachement.etat === 'en-attente') {
       return (
         <div className="page-espace w-full max-w-[440px] text-center">
-          <h1 className="font-display text-3xl uppercase">{collaborateurs.demande.titre}</h1>
+          <h1 className="font-display text-3xl">{collaborateurs.demande.titre}</h1>
           <p className="mt-4 text-[15px] leading-relaxed font-medium">
             {collaborateurs.demande.texte(email.split('@')[1] ?? '')}
           </p>
@@ -136,7 +156,7 @@ export default async function PageEspace({
     if (rattachement.etat === 'refus') {
       return (
         <div className="page-espace w-full max-w-[440px] text-center">
-          <h1 className="font-display text-3xl uppercase">{textesRattachement.refus.titre}</h1>
+          <h1 className="font-display text-3xl">{textesRattachement.refus.titre}</h1>
           <p className="mt-4 text-[15px] leading-relaxed font-medium">{rattachement.message}</p>
           <p className="text-muted mt-4 text-[14px] font-medium">{textesRattachement.refus.aide}</p>
         </div>
@@ -145,7 +165,7 @@ export default async function PageEspace({
 
     return (
       <div className="page-espace w-full max-w-[440px] text-center">
-        <h1 className="font-display text-3xl uppercase">{textesRattachement.panne.titre}</h1>
+        <h1 className="font-display text-3xl">{textesRattachement.panne.titre}</h1>
         <p className="text-muted mt-4 text-[15px] font-medium">{textesRattachement.panne.texte}</p>
       </div>
     )
@@ -162,6 +182,7 @@ export default async function PageEspace({
   const champ = (valeur: unknown) => (typeof valeur === 'string' ? valeur.trim().slice(0, 120) : '')
   const reference = champ(recherche.reference)
   const emailRecherche = champ(recherche.email)
+  const nomRecherche = champ(recherche.nom)
   const etatRecherche = Object.hasOwn(statuts, champ(recherche.statut))
     ? champ(recherche.statut)
     : ''
@@ -171,6 +192,7 @@ export default async function PageEspace({
     recherche.tri === 'echeance' || recherche.tri === 'activite' ? recherche.tri : 'recent'
   const remplacement = recherche.remplacement === '1'
   const sansNouvelles = recherche.sans_nouvelles === '1'
+  const sansGarant = recherche.sans_garant === '1'
   const relancesEpuisees = recherche.relances_epuisees === '1'
   const horizon = recherche.horizon === '7' || recherche.horizon === '30' ? recherche.horizon : ''
   // Une seule horloge pour les deux bornes ; les droits restent imposes par SQL.
@@ -180,12 +202,14 @@ export default async function PageEspace({
     const params = new URLSearchParams({ page: String(page) })
     if (reference) params.set('reference', reference)
     if (emailRecherche) params.set('email', emailRecherche)
+    if (nomRecherche) params.set('nom', nomRecherche)
     if (etatRecherche) params.set('statut', etatRecherche)
     if (attribution !== 'tous') params.set('responsable', attribution)
     if (tri !== 'recent') params.set('tri', tri)
     if (horizon) params.set('horizon', horizon)
     if (remplacement) params.set('remplacement', '1')
     if (sansNouvelles) params.set('sans_nouvelles', '1')
+    if (sansGarant) params.set('sans_garant', '1')
     if (relancesEpuisees) params.set('relances_epuisees', '1')
     return `/espace?${params.toString()}` as const
   }
@@ -193,25 +217,27 @@ export default async function PageEspace({
     .from('dossiers')
     .select(
       remplacement
-        ? 'id, reference, email_locataire, statut, cree_le, expire_le, demonstration, engagements(ratio), activite_rappel_le, suivi:complements_documentaires(etat), remplacements:complements_documentaires!inner(id), affecte:affectations_dossiers()'
-        : 'id, reference, email_locataire, statut, cree_le, expire_le, demonstration, engagements(ratio), activite_rappel_le, suivi:complements_documentaires(etat), affecte:affectations_dossiers()',
+        ? 'id, reference, email_locataire, locataire_nom, statut, cree_le, expire_le, demonstration, engagements(ratio), activite_rappel_le, suivi:complements_documentaires(etat), remplacements:complements_documentaires!inner(id), affecte:affectations_dossiers()'
+        : 'id, reference, email_locataire, locataire_nom, statut, cree_le, expire_le, demonstration, engagements(ratio), activite_rappel_le, suivi:complements_documentaires(etat), affecte:affectations_dossiers()',
     )
     .order(colonnesTri[tri], { ascending: tri !== 'recent' })
     .order('id', { ascending: false })
   if (bornes) requete = requete.gt('expire_le', bornes.apres).lte('expire_le', bornes.jusqua)
   if (reference) requete = requete.ilike('reference', motif(reference))
   if (emailRecherche) requete = requete.ilike('email_locataire', motif(emailRecherche))
+  if (nomRecherche) requete = requete.ilike('locataire_nom', motif(nomRecherche))
   if (etatRecherche) requete = requete.eq('statut', etatRecherche)
   if (remplacement) requete = requete.eq('remplacements.etat', 'fourni')
+  if (sansGarant) requete = requete.in('statut', [...STATUTS_EN_ATTENTE]).is('email_garant', null)
   if (sansNouvelles)
     requete = requete
       .in('statut', [...STATUTS_EN_ATTENTE])
       .lt('activite_rappel_le', limiteSansNouvelles())
   // La fonction rend au plus 500 identifiants, tous de l'agence (0077). Pour
   // le filtre, une panne arrete la page ; pour les pastilles, elle les tait.
-  const epuises = await supabase.rpc('dossiers_relances_epuisees')
-  if (epuises.error && relancesEpuisees) throw new Error('Chargement du dossier indisponible.')
-  const idsEpuises = !epuises.error && Array.isArray(epuises.data) ? (epuises.data as string[]) : []
+  const epuises = await lireRelancesEpuisees(supabase)
+  if (epuises.panne && relancesEpuisees) throw new Error('Chargement du dossier indisponible.')
+  const idsEpuises = epuises.ids
   if (relancesEpuisees) requete = requete.in('id', idsEpuises.length ? idsEpuises : [AUCUN_DOSSIER])
   const epuisesVus = new Set(idsEpuises)
   if (attribution === 'mes')
@@ -241,32 +267,20 @@ export default async function PageEspace({
   const demandesEnAttente =
     !demandes.error && Number.isSafeInteger(demandes.data) ? Number(demandes.data) : 0
 
-  const seuil = agence.seuilRatio.toLocaleString('fr-FR', { minimumFractionDigits: 2 })
+  const seuil = agence.seuilRatio.toLocaleString(locale(langue), { minimumFractionDigits: 2 })
 
   return (
     <div className="page-espace w-full max-w-[1040px] self-start">
-      <h1 className="font-display text-3xl uppercase md:text-4xl">{agence.nom}</h1>
+      <h1 className="font-display text-3xl md:text-4xl">{agence.nom}</h1>
       <p className="text-muted mt-2 text-[14px] font-medium">
-        Connecté en tant que <strong className="text-ink">{email}</strong>
-        {role === 'admin' ? ', administrateur' : ''}.
+        {tableau.connecte} <strong className="text-ink">{email}</strong>
+        {role === 'admin' ? tableau.administrateur : ''}.
       </p>
 
       <div className="mt-6 flex flex-wrap items-center gap-4">
-        <a
-          href="#nouveau-dossier"
-          className="press outlined bg-cobalt text-paper shadow-brut-xs inline-flex min-h-11 items-center rounded-xl px-5 py-3 text-sm font-bold"
-        >
+        <a href="#nouveau-dossier" className="btn btn-principal">
           {interfaceEspace.nouveauDossier}
         </a>
-        <a href="#reglages" className="lien-espace">
-          {interfaceEspace.reglages}
-        </a>
-        <Link href="/espace/activite" className="lien-espace">
-          {texteActivite.lien}
-        </Link>
-        <Link href="/espace/logements" className="lien-espace">
-          {texteLogements.lien}
-        </Link>
       </div>
 
       {demandesEnAttente > 0 ? (
@@ -283,16 +297,16 @@ export default async function PageEspace({
 
       {!verifiee ? (
         <div className="bg-sun outlined shadow-brut mt-8 rounded-[18px] p-6">
-          <p className="font-display text-xl uppercase">{tableau.nonVerifieeTitre}</p>
+          <p className="font-display text-xl">{tableau.nonVerifieeTitre}</p>
           <p className="mt-3 text-[15px] leading-relaxed font-medium">{tableau.nonVerifieeTexte}</p>
 
           <div className="border-ink mt-6 border-t-2 pt-6">
-            <p className="font-display text-lg uppercase">{activation.titre}</p>
+            <p className="font-display text-lg">{activation.titre}</p>
             <p className="mt-2 mb-5 text-[14px] leading-relaxed font-medium">{activation.texte}</p>
             {agence.activationDemandeeLe ? (
               <p className="bg-paper outlined rounded-xl px-4 py-3 text-[14px] font-semibold">
                 {activation.enAttente(
-                  new Date(agence.activationDemandeeLe).toLocaleDateString('fr-FR', {
+                  new Date(agence.activationDemandeeLe).toLocaleDateString(locale(langue), {
                     day: 'numeric',
                     month: 'long',
                   }),
@@ -315,12 +329,14 @@ export default async function PageEspace({
           key={JSON.stringify([
             reference,
             emailRecherche,
+            nomRecherche,
             etatRecherche,
             attribution,
             tri,
             horizon,
             remplacement,
             sansNouvelles,
+            sansGarant,
             relancesEpuisees,
           ])}
           action="/espace"
@@ -340,6 +356,9 @@ export default async function PageEspace({
             {tableau.rechercheEmail}
             <input
               name="email"
+              // Une recherche sur l'adresse d'un tiers : le navigateur n'a
+              // pas a proposer celle de la personne connectee.
+              autoComplete="off"
               defaultValue={emailRecherche}
               maxLength={120}
               className="outlined mt-2 w-full rounded-lg px-3 py-2"
@@ -347,18 +366,29 @@ export default async function PageEspace({
           </label>
           <details
             open={Boolean(
+              nomRecherche ||
               etatRecherche ||
               attribution !== 'tous' ||
               horizon ||
               tri !== 'recent' ||
               remplacement ||
               sansNouvelles ||
+              sansGarant ||
               relancesEpuisees,
             )}
             className="border-ink/15 border-t pt-2 sm:col-span-2"
           >
             <summary className="cursor-pointer text-sm font-bold">{tableau.filtresAvances}</summary>
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              <label className="min-w-0 text-sm font-semibold">
+                {tableau.rechercheNom}
+                <input
+                  name="nom"
+                  defaultValue={nomRecherche}
+                  maxLength={120}
+                  className="outlined mt-2 w-full rounded-lg px-3 py-2"
+                />
+              </label>
               <label className="min-w-0 text-sm font-semibold">
                 {texteResponsables.statut}
                 <select
@@ -441,6 +471,16 @@ export default async function PageEspace({
               <label className="flex items-start gap-3 text-sm font-semibold sm:col-span-2">
                 <input
                   type="checkbox"
+                  name="sans_garant"
+                  value="1"
+                  defaultChecked={sansGarant}
+                  className="mt-0.5 size-5 shrink-0"
+                />
+                {tableau.sansGarant}
+              </label>
+              <label className="flex items-start gap-3 text-sm font-semibold sm:col-span-2">
+                <input
+                  type="checkbox"
                   name="relances_epuisees"
                   value="1"
                   defaultChecked={relancesEpuisees}
@@ -450,19 +490,18 @@ export default async function PageEspace({
               </label>
             </div>
           </details>
-          <button
-            type="submit"
-            className="press outlined bg-cobalt text-paper shadow-brut-xs cursor-pointer rounded-lg px-4 py-2 font-bold"
-          >
+          <button type="submit" className="btn btn-principal">
             {tableau.rechercher}
           </button>
           {reference ||
           emailRecherche ||
+          nomRecherche ||
           etatRecherche ||
           attribution !== 'tous' ||
           horizon ||
           remplacement ||
           sansNouvelles ||
+          sansGarant ||
           relancesEpuisees ||
           tri !== 'recent' ? (
             <Link href="/espace" className="lien-espace">
@@ -476,11 +515,13 @@ export default async function PageEspace({
             {numero > 1 ||
             reference ||
             emailRecherche ||
+            nomRecherche ||
             etatRecherche ||
             attribution !== 'tous' ||
             horizon ||
             remplacement ||
             sansNouvelles ||
+            sansGarant ||
             relancesEpuisees ||
             tri !== 'recent'
               ? tableau.aucunResultat
@@ -496,7 +537,7 @@ export default async function PageEspace({
                   <li key={ligne.id} className="border-ink/15 bg-paper rounded-xl border p-4">
                     <Link
                       href={`/espace/dossiers/${ligne.id}`}
-                      className="text-cobalt border-ink/10 mb-4 flex min-h-11 items-center border-b pb-3 font-bold break-all underline-offset-4 hover:underline"
+                      className="text-cobalt border-ink/10 mb-4 flex min-h-[44px] items-center border-b pb-3 font-bold break-all underline-offset-4 hover:underline"
                     >
                       {ligne.reference}
                     </Link>
@@ -505,7 +546,10 @@ export default async function PageEspace({
                         <dt className="text-muted text-xs font-bold">
                           {tableau.colonnes.locataire}
                         </dt>
-                        <dd className="font-medium">
+                        <dd className="font-medium break-all">
+                          {ligne.locataire_nom ? (
+                            <span className="block font-bold">{ligne.locataire_nom}</span>
+                          ) : null}
                           {ligne.email_locataire}
                           {ligne.demonstration ? (
                             <span className="block text-xs font-bold">{tableau.demonstration}</span>
@@ -517,14 +561,9 @@ export default async function PageEspace({
                           {tableau.colonnes.statut}
                         </dt>
                         <dd>
-                          <span
-                            className={cn(
-                              'inline-block rounded-full px-3 py-1 text-xs font-bold',
-                              tons[statut.ton],
-                            )}
-                          >
+                          <Repere ton={statut.ton} className="text-[13px]">
                             {statut.libelle}
-                          </span>
+                          </Repere>
                           <PastillesSuivi
                             pastilles={pastillesDuDossier(
                               { ...ligne, relances_epuisees: epuisesVus.has(ligne.id) },
@@ -544,14 +583,21 @@ export default async function PageEspace({
                       </div>
                       <div>
                         <dt className="text-muted text-xs font-bold">{tableau.colonnes.ratio}</dt>
-                        <dd>{ratio ? `${ratio}×` : '·'}</dd>
+                        <dd>
+                          {ratio ? (
+                            `${ratio}×`
+                          ) : (
+                            <span className="text-muted font-medium">{tableau.ratioAVenir}</span>
+                          )}
+                        </dd>
                       </div>
                       <div>
                         <dt className="text-muted text-xs font-bold">{tableau.colonnes.ouvert}</dt>
                         <dd>
-                          {new Date(ligne.cree_le).toLocaleDateString('fr-FR', {
+                          {new Date(ligne.cree_le).toLocaleDateString(locale(langue), {
                             day: 'numeric',
                             month: 'short',
+                            year: 'numeric',
                           })}
                           <span className="mt-1 block text-xs">
                             {tableau.finCoffre(dateEcheance(ligne.expire_le))}
@@ -563,16 +609,34 @@ export default async function PageEspace({
                 )
               })}
             </ul>
-            <div className="border-ink/15 hidden overflow-x-auto rounded-[14px] border lg:block">
+            <div
+              className="border-ink/15 hidden overflow-x-auto rounded-[14px] border lg:block"
+              tabIndex={0}
+              role="region"
+              aria-label={tableau.dossiers}
+            >
               <table className="w-full text-left text-[14px]">
+                <caption className="sr-only">{tableau.dossiers}</caption>
                 <thead className="bg-sky/20 border-ink/15 border-b text-xs font-bold">
                   <tr>
-                    <th className="px-4 py-3">{tableau.colonnes.reference}</th>
-                    <th className="px-4 py-3">{tableau.colonnes.locataire}</th>
-                    <th className="px-4 py-3">{tableau.colonnes.statut}</th>
-                    <th className="px-4 py-3">{texteResponsables.titre}</th>
-                    <th className="px-4 py-3">{tableau.colonnes.ratio}</th>
-                    <th className="px-4 py-3">{tableau.colonnes.ouvert}</th>
+                    <th scope="col" className="px-4 py-3">
+                      {tableau.colonnes.reference}
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      {tableau.colonnes.locataire}
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      {tableau.colonnes.statut}
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      {texteResponsables.titre}
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      {tableau.colonnes.ratio}
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      {tableau.colonnes.ouvert}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -584,15 +648,18 @@ export default async function PageEspace({
                         key={ligne.id}
                         className="border-ink/10 hover:bg-cream/60 border-b last:border-0"
                       >
-                        <td className="px-4 py-3 font-bold">
+                        <th scope="row" className="px-4 py-3 font-bold">
                           <Link
                             href={`/espace/dossiers/${ligne.id}`}
-                            className="text-cobalt inline-flex min-h-11 items-center underline-offset-4 hover:underline"
+                            className="text-cobalt inline-flex min-h-[44px] items-center underline-offset-4 hover:underline"
                           >
                             {ligne.reference}
                           </Link>
-                        </td>
+                        </th>
                         <td className="px-4 py-3 font-medium">
+                          {ligne.locataire_nom ? (
+                            <span className="block font-bold">{ligne.locataire_nom}</span>
+                          ) : null}
                           {ligne.email_locataire}
                           {ligne.demonstration ? (
                             <span className="text-muted ml-2 text-[11px] font-bold tracking-wide uppercase">
@@ -601,14 +668,9 @@ export default async function PageEspace({
                           ) : null}
                         </td>
                         <td className="px-4 py-3">
-                          <span
-                            className={cn(
-                              'inline-block rounded-full px-3 py-1 text-xs font-bold',
-                              tons[statut.ton],
-                            )}
-                          >
+                          <Repere ton={statut.ton} className="text-[13px]">
                             {statut.libelle}
-                          </span>
+                          </Repere>
                           <PastillesSuivi
                             pastilles={pastillesDuDossier(
                               { ...ligne, relances_epuisees: epuisesVus.has(ligne.id) },
@@ -622,11 +684,18 @@ export default async function PageEspace({
                               texteResponsables.indisponible)
                             : texteResponsables.aucun}
                         </td>
-                        <td className="px-4 py-3 font-medium">{ratio ? `${ratio}×` : '·'}</td>
+                        <td className="px-4 py-3 font-medium">
+                          {ratio ? (
+                            `${ratio}×`
+                          ) : (
+                            <span className="text-muted font-medium">{tableau.ratioAVenir}</span>
+                          )}
+                        </td>
                         <td className="text-muted px-4 py-3 font-medium">
-                          {new Date(ligne.cree_le).toLocaleDateString('fr-FR', {
+                          {new Date(ligne.cree_le).toLocaleDateString(locale(langue), {
                             day: 'numeric',
                             month: 'short',
+                            year: 'numeric',
                           })}
                           <span className="mt-1 block text-xs">
                             {tableau.finCoffre(dateEcheance(ligne.expire_le))}
@@ -658,6 +727,37 @@ export default async function PageEspace({
         </nav>
       </section>
 
+      <section id="nouveau-dossier" className="panneau-espace mt-8 grid gap-8 md:grid-cols-2">
+        <div>
+          <h2 className="text-xl font-bold">{tableau.nouveau}</h2>
+          <div className="mt-6">
+            <FormulaireNouveauDossier verifiee={verifiee} />
+          </div>
+          <RaccourciApimo contexte={contexte} />
+        </div>
+        <div className="bg-sky outlined self-start rounded-[18px] p-6">
+          <p className="font-display text-lg">{tableau.demoTitre}</p>
+          <p className="mt-2 text-[14px] leading-relaxed font-medium">{tableau.demoAide}</p>
+          {/* Une action serveur sans etat : elle se termine toujours par une
+                redirection, vers le dossier de demonstration ou vers l'espace. */}
+          <form action={ouvrirMaDemonstration} className="mt-4">
+            <button type="submit" className="btn btn-secondaire">
+              {tableau.demoBouton}
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <section id="nouvelle-colocation" className="panneau-espace mt-8">
+        <h2 className="text-xl font-bold">{texteColocation.formulaire.titre}</h2>
+        <p className="text-muted mt-2 mb-5 max-w-[640px] text-[14px] font-medium">
+          {texteColocation.formulaire.aide}
+        </p>
+        <div className="max-w-[560px]">
+          <FormulaireColocation verifiee={verifiee} />
+        </div>
+      </section>
+
       <AttributionsGroupees
         contexte={contexte}
         lignes={lignes}
@@ -670,44 +770,16 @@ export default async function PageEspace({
           <ExportRegistre registre="dossiers" />
         </div>
       ) : null}
-      <section id="nouveau-dossier" className="panneau-espace mt-8 grid gap-8 md:grid-cols-2">
-        <div>
-          <h2 className="font-display text-2xl uppercase">{tableau.nouveau}</h2>
-          <div className="mt-6">
-            <FormulaireNouveauDossier verifiee={verifiee} />
-          </div>
-
-          <div className="bg-sky outlined shadow-brut mt-10 rounded-[18px] p-6">
-            <p className="font-display text-lg uppercase">{tableau.demoTitre}</p>
-            <p className="mt-2 text-[14px] leading-relaxed font-medium">{tableau.demoAide}</p>
-            {/* Une action serveur sans etat : elle se termine toujours par une
-                redirection, vers le dossier de demonstration ou vers l'espace. */}
-            <form action={ouvrirMaDemonstration} className="mt-4">
-              <button
-                type="submit"
-                className="press outlined bg-paper shadow-brut-xs cursor-pointer rounded-[10px] px-5 py-3 text-[14px] font-bold"
-              >
-                {tableau.demoBouton}
-              </button>
-            </form>
-          </div>
-        </div>
-
-        <div>
-          <h2 className="font-display text-2xl uppercase">{tableau.seuilTitre}</h2>
-          <p className="text-muted mt-2 mb-6 text-[13px] leading-relaxed font-medium">
-            {tableau.seuilAide}
-          </p>
-          {role === 'admin' ? (
-            <FormulaireSeuil seuilActuel={seuil} />
-          ) : (
-            <p className="text-[14px] font-medium">{tableau.seuilLecture(seuil)}</p>
-          )}
-        </div>
-      </section>
-      <section id="reglages" className="border-ink/15 mt-8 border-t pt-6">
-        <h2 className="text-xl font-bold">{interfaceEspace.reglages}</h2>
-        <NavigationReglages administration={role === 'admin'} />
+      <section className="panneau-espace mt-8">
+        <h2 className="text-xl font-bold">{tableau.seuilTitre}</h2>
+        <p className="text-muted mt-2 mb-6 text-[13px] leading-relaxed font-medium">
+          {tableau.seuilAide}
+        </p>
+        {role === 'admin' ? (
+          <FormulaireSeuil seuilActuel={seuil} />
+        ) : (
+          <p className="text-[14px] font-medium">{tableau.seuilLecture(seuil)}</p>
+        )}
       </section>
     </div>
   )

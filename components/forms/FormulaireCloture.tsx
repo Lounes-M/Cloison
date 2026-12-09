@@ -3,9 +3,11 @@
 import Link from 'next/link'
 import { useActionState, useId } from 'react'
 
-import { cloture as texte, dossier as texteDossier } from '@/lib/content/espace'
+import { cloture as texteFr, dossier as texteDossierFr } from '@/lib/content/espace'
 import { cloreLeDossier, type EtatCloture } from '@/lib/agences/action-cloture'
-import { cn } from '@/lib/utils'
+import { cloture as texteEn, dossier as texteDossierEn } from '@/lib/content/en/espace'
+import { choisir } from '@/lib/i18n'
+import { useLangue } from '@/components/langue/LangueContexte'
 
 const ETAT_INITIAL: EtatCloture = { statut: 'inactif' }
 
@@ -23,6 +25,10 @@ export function FormulaireCloture({
   dossierId: string
   reference: string
 }) {
+  const langue = useLangue()
+  const texte = choisir(langue, texteFr, texteEn)
+  const texteDossier = choisir(langue, texteDossierFr, texteDossierEn)
+
   const [etat, envoyer, enCours] = useActionState(cloreLeDossier, ETAT_INITIAL)
   const idChamp = useId()
   const idAide = useId()
@@ -30,10 +36,7 @@ export function FormulaireCloture({
   if (etat.statut === 'clos') {
     return (
       <div className="flex flex-col gap-3">
-        <p
-          role="status"
-          className="bg-mint outlined rounded-xl px-4 py-3 text-[14px] font-semibold"
-        >
+        <p role="status" className="message-succes">
           {texte.succes(etat.reference)}
         </p>
         <Link
@@ -50,10 +53,7 @@ export function FormulaireCloture({
     <form action={envoyer} noValidate className="flex flex-col gap-4">
       <input type="hidden" name="dossier" value={dossierId} />
       {etat.statut === 'erreur' ? (
-        <p
-          role="alert"
-          className="bg-flame outlined text-ink rounded-xl px-4 py-3 text-[14px] font-semibold"
-        >
+        <p role="alert" className="message-erreur">
           {etat.message}
         </p>
       ) : null}
@@ -73,14 +73,7 @@ export function FormulaireCloture({
             className="border-ink bg-paper w-full max-w-[260px] rounded-xl border-2 px-4 py-3 text-[15px] font-medium"
           />
         </div>
-        <button
-          type="submit"
-          disabled={enCours}
-          className={cn(
-            'press outlined bg-paper shadow-brut-xs min-h-11 cursor-pointer rounded-[10px] px-5 py-3',
-            'text-flame-texte text-[14px] font-bold disabled:cursor-wait disabled:opacity-70',
-          )}
-        >
+        <button type="submit" disabled={enCours} className="btn btn-danger">
           {enCours ? texte.envoi : texte.bouton}
         </button>
       </div>

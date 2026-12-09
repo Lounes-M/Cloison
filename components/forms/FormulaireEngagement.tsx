@@ -1,12 +1,24 @@
 'use client'
 
 import { BrouillonEngagement } from './BrouillonEngagement'
-import { useActionState, useId, useRef, useState } from 'react'
+import { LectureRevenus } from './LectureRevenus'
+import { useActionState, useEffect, useId, useRef, useState } from 'react'
 
-import { engagement as texte, profilsRessources, type ProfilRessources } from '@/lib/content/garant'
-import { conditionsEngagement } from '@/lib/content/conditions-engagement'
+import {
+  engagement as texteFr,
+  profilsRessources as profilsRessourcesFr,
+  type ProfilRessources,
+} from '@/lib/content/garant'
+import { conditionsEngagement as conditionsEngagementFr } from '@/lib/content/conditions-engagement'
 import { declarerMonEngagement, type EtatEngagement } from '@/lib/garant/action-engagement'
 import { cn } from '@/lib/utils'
+import {
+  engagement as texteEn,
+  profilsRessources as profilsRessourcesEn,
+} from '@/lib/content/en/garant'
+import { conditionsEngagement as conditionsEngagementEn } from '@/lib/content/en/conditions-engagement'
+import { choisir } from '@/lib/i18n'
+import { useLangue } from '@/components/langue/LangueContexte'
 
 const ETAT_INITIAL: EtatEngagement = { statut: 'inactif' }
 
@@ -35,15 +47,29 @@ export function FormulaireEngagement({
   actuel,
   dossierId,
   version,
+  lectureIa = false,
 }: {
   actuel: EngagementAffiche
   dossierId: string
   version: number
+  /** Activee cote serveur et au moins un bulletin ou une pension deposes. */
+  lectureIa?: boolean
 }) {
+  const langue = useLangue()
+  const conditionsEngagement = choisir(langue, conditionsEngagementFr, conditionsEngagementEn)
+  const texte = choisir(langue, texteFr, texteEn)
+  const profilsRessources = choisir(langue, profilsRessourcesFr, profilsRessourcesEn)
+
   const [etat, envoyer, enCours] = useActionState(declarerMonEngagement, ETAT_INITIAL)
   const id = useId()
   const formulaire = useRef<HTMLFormElement>(null)
+  const champRevenu = useRef<HTMLInputElement>(null)
+  const annonce = useRef<HTMLDivElement>(null)
   const [brouillonEnCours, setBrouillonEnCours] = useState(false)
+
+  useEffect(() => {
+    if (etat.statut === 'enregistre') annonce.current?.focus()
+  }, [etat])
 
   return (
     <form ref={formulaire} action={envoyer} noValidate className="flex flex-col gap-5">
@@ -71,19 +97,8 @@ export function FormulaireEngagement({
           {texte.profilAide}
         </p>
       </div>
-      {etat.statut === 'enregistre' ? (
-        <p
-          role="status"
-          className="bg-mint outlined rounded-xl px-4 py-3 text-[14px] font-semibold"
-        >
-          {texte.succes}
-        </p>
-      ) : null}
       {etat.statut === 'erreur' ? (
-        <p
-          role="alert"
-          className="bg-flame outlined text-ink rounded-xl px-4 py-3 text-[14px] font-semibold"
-        >
+        <p role="alert" className="message-erreur">
           {etat.message}
         </p>
       ) : null}
@@ -93,6 +108,7 @@ export function FormulaireEngagement({
           {texte.revenu}
         </label>
         <input
+          ref={champRevenu}
           id={`${id}-revenu`}
           name="revenu"
           type="text"
@@ -105,6 +121,18 @@ export function FormulaireEngagement({
         <p id={`${id}-revenu-aide`} className="text-muted mt-2 text-[13px] font-medium">
           {texte.revenuAide}
         </p>
+        {lectureIa ? (
+          <LectureRevenus
+            dossierId={dossierId}
+            reporterDansLeChamp={(saisie) => {
+              const champ = champRevenu.current
+              if (!champ) return
+              champ.value = saisie
+              champ.dispatchEvent(new Event('input', { bubbles: true }))
+              champ.focus()
+            }}
+          />
+        ) : null}
       </div>
 
       <fieldset>
@@ -113,7 +141,7 @@ export function FormulaireEngagement({
           {texte.couvreOptions.map((option) => (
             <label
               key={option.valeur}
-              className="flex cursor-pointer items-center gap-3 text-[15px] font-medium"
+              className="flex min-h-[44px] cursor-pointer items-center gap-3 text-[15px] font-medium"
             >
               <input
                 type="radio"
@@ -177,22 +205,25 @@ export function FormulaireEngagement({
         </span>
       </label>
 
+      {etat.statut === 'enregistre' ? (
+        <div ref={annonce} tabIndex={-1} role="status" className="message-succes">
+          <p>{texte.succes}</p>
+          {etat.avertissement ? <p className="mt-2">{etat.avertissement}</p> : null}
+        </div>
+      ) : null}
+      <button
+        type="submit"
+        disabled={enCours || brouillonEnCours}
+        className="btn btn-principal btn-grand self-start"
+      >
+        {enCours ? texte.envoi : texte.bouton}
+      </button>
       <BrouillonEngagement
         key={version}
         formulaire={formulaire}
         indisponible={enCours}
         attente={setBrouillonEnCours}
       />
-      <button
-        type="submit"
-        disabled={enCours || brouillonEnCours}
-        className={cn(
-          'press outlined bg-cobalt shadow-brut rounded-brut cursor-pointer self-start px-8 py-4',
-          'text-[17px] font-bold text-white disabled:cursor-wait disabled:opacity-70',
-        )}
-      >
-        {enCours ? texte.envoi : texte.bouton}
-      </button>
     </form>
   )
 }

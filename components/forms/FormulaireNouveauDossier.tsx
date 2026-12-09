@@ -1,10 +1,14 @@
 'use client'
 
+import { ChoixLangueDestinataire } from '@/components/langue/ChoixLangueDestinataire'
 import { useActionState, useId } from 'react'
 
-import { tableau } from '@/lib/content/espace'
+import { tableau as tableauFr } from '@/lib/content/espace'
 import { ouvrirUnDossier, type EtatNouveauDossier } from '@/lib/agences/action-dossier'
 import { cn } from '@/lib/utils'
+import { tableau as tableauEn } from '@/lib/content/en/espace'
+import { choisir } from '@/lib/i18n'
+import { useLangue } from '@/components/langue/LangueContexte'
 
 const ETAT_INITIAL: EtatNouveauDossier = { statut: 'inactif' }
 
@@ -18,6 +22,9 @@ export function FormulaireNouveauDossier({
   logementId?: string
   loyerParDefaut?: string
 }) {
+  const langue = useLangue()
+  const tableau = choisir(langue, tableauFr, tableauEn)
+
   const [etat, envoyer, enCours] = useActionState(ouvrirUnDossier, ETAT_INITIAL)
   const idChamp = useId()
   const idLoyer = useId()
@@ -26,18 +33,17 @@ export function FormulaireNouveauDossier({
     <form action={envoyer} noValidate className="flex flex-col gap-4">
       {logementId ? <input type="hidden" name="logement" value={logementId} /> : null}
       {etat.statut === 'ouvert' ? (
-        <p
-          role="status"
-          className="bg-mint outlined rounded-xl px-4 py-3 text-[14px] font-semibold"
-        >
+        <p role="status" className="message-succes">
           {tableau.nouveauSucces(etat.email)}
         </p>
       ) : null}
+      {etat.statut === 'ouvert' && etat.incomplet ? (
+        <p role="alert" className="message-erreur">
+          {tableau.nouveauComplementEchec}
+        </p>
+      ) : null}
       {etat.statut === 'erreur' ? (
-        <p
-          role="alert"
-          className="bg-flame outlined text-ink rounded-xl px-4 py-3 text-[14px] font-semibold"
-        >
+        <p role="alert" className="message-erreur">
           {etat.message}
         </p>
       ) : null}
@@ -63,6 +69,12 @@ export function FormulaireNouveauDossier({
         <p className="text-muted mt-2 text-[13px] font-medium">{tableau.nouveauAide}</p>
       </div>
 
+      <ChoixLangueDestinataire
+        name="langueLocataire"
+        destinataire="locataire"
+        disabled={!verifiee}
+      />
+
       <div>
         <label htmlFor={idLoyer} className="mb-2 block text-[14px] font-bold">
           {tableau.nouveauLoyer}
@@ -87,10 +99,7 @@ export function FormulaireNouveauDossier({
       <button
         type="submit"
         disabled={enCours || !verifiee}
-        className={cn(
-          'press outlined bg-cobalt shadow-brut rounded-brut cursor-pointer self-start px-8 py-4',
-          'text-[17px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50',
-        )}
+        className="btn btn-principal btn-grand self-start"
       >
         {enCours ? tableau.nouveauEnvoi : tableau.nouveauBouton}
       </button>

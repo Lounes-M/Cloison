@@ -5,15 +5,22 @@ import {
   copierPiece,
   type EtatReutilisation,
 } from '@/lib/garant/action-reutilisation'
-import { reutilisation as texte } from '@/lib/content/reutilisation'
-import { natures } from '@/lib/content/garant'
+import { reutilisation as texteFr } from '@/lib/content/reutilisation'
+import { natures as naturesFr } from '@/lib/content/garant'
 import { tailleLisible } from '@/lib/garant/validation'
+import { reutilisation as texteEn } from '@/lib/content/en/reutilisation'
+import { natures as naturesEn } from '@/lib/content/en/garant'
+import { choisir, locale } from '@/lib/i18n'
+import { useLangue } from '@/components/langue/LangueContexte'
 
 export function FormulaireReutilisation({ dossierId }: { dossierId: string }) {
+  const langue = useLangue()
+  const texte = choisir(langue, texteFr, texteEn)
+  const natures = choisir(langue, naturesFr, naturesEn)
+
   const id = useId()
   const [etat, setEtat] = useState<EtatReutilisation | null>(null)
   const [attente, setAttente] = useState(false)
-  const [lien, setLien] = useState('')
   async function executer(formulaire: HTMLFormElement, copie: boolean) {
     if (attente) return
     setAttente(true)
@@ -27,8 +34,8 @@ export function FormulaireReutilisation({ dossierId }: { dossierId: string }) {
     }
   }
   return (
-    <section className="bg-sky outlined shadow-brut mt-8 rounded-[18px] p-5">
-      <h3 className="font-display text-xl uppercase">{texte.titre}</h3>
+    <section className="outlined bg-paper mt-8 rounded-[18px] p-5">
+      <h3 className="text-[16px] font-bold">{texte.titre}</h3>
       <p className="mt-3 text-sm leading-relaxed">{texte.aide}</p>
       <p className="mt-3 text-sm leading-relaxed">{texte.separation}</p>
       <form
@@ -47,11 +54,9 @@ export function FormulaireReutilisation({ dossierId }: { dossierId: string }) {
             id={`${id}-lien`}
             type="url"
             name="lien_source"
-            value={lien}
-            onChange={(event) => {
-              setLien(event.target.value)
-              setEtat(null)
-            }}
+            // Non controle : une adresse collee avant l'hydratation reste dans
+            // le champ au lieu d'etre effacee au premier rendu.
+            onChange={() => setEtat(null)}
             required
             maxLength={4096}
             autoComplete="off"
@@ -78,7 +83,12 @@ export function FormulaireReutilisation({ dossierId }: { dossierId: string }) {
                 {etat.pieces.map((p) => (
                   <option key={p.id} value={p.id}>
                     {natures.find((n) => n.valeur === p.nature)?.libelle} ·{' '}
-                    {new Date(p.date).toLocaleDateString('fr-FR')} · {tailleLisible(p.taille)}
+                    {new Date(p.date).toLocaleDateString(locale(langue), {
+                      day: 'numeric',
+                      month: 'long',
+                      year: 'numeric',
+                    })}{' '}
+                    · {tailleLisible(p.taille, langue)}
                   </option>
                 ))}
               </select>
@@ -97,7 +107,7 @@ export function FormulaireReutilisation({ dossierId }: { dossierId: string }) {
           </>
         ) : null}
         <button
-          className="bg-cobalt text-paper outlined shadow-brut hover:shadow-brut-sm rounded-xl px-5 py-3 text-sm font-bold transition-transform hover:-translate-y-0.5 disabled:opacity-50 motion-reduce:transform-none"
+          className="btn btn-principal"
           type="submit"
           disabled={attente || (etat?.statut === 'liste' && !etat.pieces.length)}
         >

@@ -1,9 +1,16 @@
 import 'server-only'
 import type { ContexteAgence } from './contexte'
-import { pilotage } from '@/lib/content/pilotage'
+import { pilotage as pilotageFr } from '@/lib/content/pilotage'
+import { lireRelancesEpuisees } from './relances-epuisees'
 import { STATUTS_EN_ATTENTE, limiteSansNouvelles } from './inactivite'
+import { pilotage as pilotageEn } from '@/lib/content/en/pilotage'
+import { choisir } from '@/lib/i18n'
+import { langueEspace } from '@/lib/langue-espace'
 
 export async function lirePriorites(contexte: Extract<ContexteAgence, { etat: 'rattache' }>) {
+  const langue = await langueEspace()
+  const pilotage = choisir(langue, pilotageFr, pilotageEn)
+
   const maintenant = Date.now()
   return Promise.all(
     pilotage.indicateurs.map(async ({ cle }) => {
@@ -11,8 +18,8 @@ export async function lirePriorites(contexte: Extract<ContexteAgence, { etat: 'r
         // Les relances epuisees se lisent par une fonction (0077) : la table
         // des rappels reste fermee aux agences.
         if (cle === 'relances_epuisees') {
-          const { data, error } = await contexte.supabase.rpc('dossiers_relances_epuisees')
-          return { cle, nombre: !error && Array.isArray(data) ? data.length : null }
+          const { panne, ids } = await lireRelancesEpuisees(contexte.supabase)
+          return { cle, nombre: panne ? null : ids.length }
         }
         // Un dossier compte une fois, quel que soit le nombre de pieces
         // proposees : l'embarquement `!inner` filtre les dossiers, pas les lignes.
@@ -33,7 +40,9 @@ export async function lirePriorites(contexte: Extract<ContexteAgence, { etat: 'r
                 ? requete
                     .in('statut', [...STATUTS_EN_ATTENTE])
                     .lt('activite_rappel_le', limiteSansNouvelles(maintenant))
-                : requete.eq('statut', cle)
+                : cle === 'sans_garant'
+                  ? requete.in('statut', [...STATUTS_EN_ATTENTE]).is('email_garant', null)
+                  : requete.eq('statut', cle)
         const { count, error } = await requete
         return { cle, nombre: !error && Number.isSafeInteger(count) && count! >= 0 ? count : null }
       } catch {

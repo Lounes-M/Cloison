@@ -31,6 +31,7 @@ const AGENCE = [
   'preferences',
   'rattachement',
   'responsables',
+  'tableau-de-bord',
 ]
 const TUTOIEMENT = /(?<![\p{L}_’'-])(tu|ton|ta|tes|toi|te)(?![\p{L}_])/giu
 /**
@@ -138,14 +139,14 @@ test('les textes du garant le vouvoient', async () => {
  *
  * Ils s'affichent comme le reste mais echappaient a la garde de
  * `lib/content` : on lit donc chaque litteral pose sous `message:` ou
- * `raison:`, ou dans une constante, dans les dossiers qui parlent aux personnes.
+ * `raison:`, passe au traducteur `dire(...)`, ou range dans une constante, dans les dossiers qui parlent aux personnes.
  */
 const MESSAGES = ['lib/agences', 'lib/garant', 'lib/locataire', 'lib/coffre']
 // Un litteral peut etre renvoye a la ligne apres sa cle, ou coupe en plusieurs
 // morceaux joints par `+` : on lit toute la chaine.
 const MORCEAU = `(?:'[^'\\n]*'|"[^"\\n]*")`
 const LITTERAL = new RegExp(
-  `(?:\\b(?:message|raison):\\s*|\\bconst [A-Z_]+ = )(${MORCEAU}(?:\\s*\\+\\s*${MORCEAU})*)`,
+  `(?:\\b(?:message|raison):\\s*(?:dire\\(\\s*)?|\\bdire\\(\\s*|\\bconst [A-Z_]+ = )(${MORCEAU}(?:\\s*\\+\\s*${MORCEAU})*)`,
   'g',
 )
 const recoller = (chaine: string) =>
@@ -172,6 +173,35 @@ test('les messages de l agence et du garant vouvoient', () => {
   // Le locataire est le seul tutoye : lib/locataire reste hors de cette garde.
   const lus = ['lib/agences', 'lib/garant', 'lib/coffre'].flatMap(messages)
   expect(lus.filter((m) => tutoie(m.slice(m.indexOf(': '))))).toEqual([])
+})
+
+const APOSTROPHE = /(?<=\p{L})'(?=\p{L})/u
+const contenus = import.meta.glob('../lib/content/**/*.ts')
+
+function textesAffiches(valeur: unknown, sortie: string[]) {
+  if (typeof valeur === 'string') {
+    if (valeur.includes(' ')) sortie.push(valeur)
+  } else if (typeof valeur === 'function') {
+    try {
+      textesAffiches((valeur as (...a: unknown[]) => unknown)('X', 2, 'Y', 3), sortie)
+    } catch {
+      return
+    }
+  } else if (Array.isArray(valeur)) {
+    valeur.forEach((v) => textesAffiches(v, sortie))
+  } else if (valeur && typeof valeur === 'object') {
+    for (const v of Object.values(valeur)) textesAffiches(v, sortie)
+  }
+}
+
+test('les textes affiches utilisent l apostrophe typographique', async () => {
+  const fautes: string[] = []
+  for (const [chemin, charger] of Object.entries(contenus)) {
+    const sortie: string[] = []
+    textesAffiches(await charger(), sortie)
+    for (const phrase of sortie) if (APOSTROPHE.test(phrase)) fautes.push(`${chemin}: ${phrase}`)
+  }
+  expect(fautes).toEqual([])
 })
 
 test('les deux gardes reconnaissent les fautes qu elles visent', () => {

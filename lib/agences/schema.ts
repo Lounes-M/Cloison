@@ -1,5 +1,11 @@
 import { z } from 'zod'
 
+import { surUneLigne } from '@/lib/validation/ligne'
+
+import { VOLUMES } from './volumes'
+
+export { VOLUMES }
+
 /**
  * Le contrat du formulaire agence, partage par le client et le serveur.
  *
@@ -14,13 +20,6 @@ import { z } from 'zod'
 // le signale, meme si zod rattrape l'erreur. `jitless` supprime la sonde. Le
 // cout est nul a l'echelle d'un formulaire.
 z.config({ jitless: true })
-
-export const VOLUMES = [
-  { valeur: 'moins-de-10', libelle: 'Moins de 10' },
-  { valeur: '10-50', libelle: 'Entre 10 et 50' },
-  { valeur: '50-200', libelle: 'Entre 50 et 200' },
-  { valeur: 'plus-de-200', libelle: 'Plus de 200' },
-] as const
 
 export const volumes = VOLUMES.map((v) => v.valeur)
 
@@ -45,11 +44,16 @@ const DOMAINES_GRAND_PUBLIC = new Set([
 ])
 
 export const schemaDemandeAgence = z.object({
+  // Sur une ligne : ces deux champs sont recopies dans un courriel interne.
   nomAgence: z
     .string()
-    .trim()
-    .min(2, "Le nom de l'agence est trop court.")
-    .max(120, "Le nom de l'agence est trop long."),
+    .transform(surUneLigne)
+    .pipe(
+      z
+        .string()
+        .min(2, "Le nom de l'agence est trop court.")
+        .max(120, "Le nom de l'agence est trop long."),
+    ),
 
   email: z
     .string()
@@ -62,7 +66,10 @@ export const schemaDemandeAgence = z.object({
       message: 'Utilisez votre adresse professionnelle, pas une adresse personnelle.',
     }),
 
-  ville: z.string().trim().min(2, 'Ville trop courte.').max(80, 'Ville trop longue.'),
+  ville: z
+    .string()
+    .transform(surUneLigne)
+    .pipe(z.string().min(2, 'Ville trop courte.').max(80, 'Ville trop longue.')),
 
   dossiersParAn: z.enum(volumes as [string, ...string[]], {
     message: 'Choisissez un volume.',

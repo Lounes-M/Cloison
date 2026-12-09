@@ -23,6 +23,7 @@ export const footerLinks = [
   { label: 'Produit', href: '/#produit' },
   { label: 'Tarifs', href: '/#tarifs' },
   { label: 'Agences', href: '/agences' },
+  { label: 'Notre usage de l’IA', href: '/intelligence-artificielle' },
   { label: 'Questions fréquentes', href: '/questions' },
   { label: 'Connexion agence', href: '/connexion' },
   { label: 'Retrouver mon dossier', href: '/lien-invalide' },
@@ -30,3 +31,17 @@ export const footerLinks = [
   { label: 'Confidentialité', href: '/confidentialite' },
   { label: 'Conditions', href: '/conditions' },
 ] as const
+
+/** Les libelles d'interface qui ne vivent dans aucun fichier de contenu. */
+export const chrome = {
+  navigationPrincipale: 'Navigation principale',
+  navigationPied: 'Navigation de pied de page',
+  logo: 'Cloison, accueil',
+  langue: 'Langue',
+  principe: 'Le principe',
+  principeTexte:
+    'Un dossier commun, trois espaces séparés. Le locataire suit, le garant dépose, l’agence examine.',
+  principeNote: 'Le garant ne paie jamais rien.',
+  pauseAnimations: 'Mettre les animations en pause',
+  relancerAnimations: 'Relancer les animations',
+} as const

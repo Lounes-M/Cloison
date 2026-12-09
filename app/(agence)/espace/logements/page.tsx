@@ -1,4 +1,3 @@
-import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
@@ -6,11 +5,16 @@ import { FormulaireLogement } from '@/components/forms/FormulaireLogement'
 import { EnteteEspace } from '@/components/ui/EnteteEspace'
 import { archiverUnLogement } from '@/lib/agences/action-logements'
 import { contexteAgence } from '@/lib/agences/contexte'
-import { logements as t } from '@/lib/content/logements'
-import { euros } from '@/lib/content/tarifs'
+import { logements as tFr } from '@/lib/content/logements'
+import { euros as eurosFr } from '@/lib/content/tarifs'
+import { Repere } from '@/components/ui/Repere'
 import { cn } from '@/lib/utils'
+import { logements as tEn } from '@/lib/content/en/logements'
+import { euros as eurosEn } from '@/lib/content/en/tarifs'
+import { choisir } from '@/lib/i18n'
+import { langueEspace, titreEspace } from '@/lib/langue-espace'
 
-export const metadata: Metadata = { title: t.titre, robots: { index: false, follow: false } }
+export const generateMetadata = () => titreEspace(tFr.titre, tEn.titre)
 
 type Ligne = {
   id: string
@@ -29,6 +33,10 @@ export default async function PageLogements({
 }: {
   searchParams?: Promise<{ archives?: string }>
 }) {
+  const langue = await langueEspace()
+  const t = choisir(langue, tFr, tEn)
+  const euros = choisir(langue, eurosFr, eurosEn)
+
   const c = await contexteAgence()
   if (c.etat !== 'rattache') redirect('/connexion')
   const avecArchives = (await searchParams)?.archives === '1'
@@ -39,10 +47,7 @@ export default async function PageLogements({
   const lignes = data as Ligne[]
 
   return (
-    <div className="page-espace w-full max-w-[960px]">
-      <Link href="/espace" className="lien-espace mb-6">
-        {t.retour}
-      </Link>
+    <div className="page-espace w-full max-w-[880px]">
       <EnteteEspace titre={t.titre} etiquette={t.etiquette}>
         <p>{t.aide}</p>
       </EnteteEspace>
@@ -55,7 +60,7 @@ export default async function PageLogements({
       </section>
 
       <section
-        className="panneau-espace relative mt-8 overflow-x-auto"
+        className="panneau-espace ombres-defilement relative mt-8 overflow-x-auto"
         tabIndex={0}
         role="region"
         aria-label={t.titre}
@@ -100,9 +105,9 @@ export default async function PageLogements({
                       {l.libelle}
                     </Link>
                     {l.candidature_ouverte ? (
-                      <span className="border-ink bg-mint ml-2 inline-block rounded-full border-2 px-2 py-0.5 text-[11px] font-bold">
+                      <Repere ton="mint" className="ml-3 inline-flex text-[12px]">
                         {t.lienOuvert}
-                      </span>
+                      </Repere>
                     ) : null}
                     {l.archive ? (
                       <span className="text-muted ml-2 text-[12px]">{t.archive}</span>

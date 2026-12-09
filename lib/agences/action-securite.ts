@@ -1,16 +1,22 @@
 'use server'
 import { estUuidCanonique } from '@/lib/validation/uuid'
 import { cookies } from 'next/headers'
-import { estCookieAgence } from '@/lib/acces/cookies-agence'
+import { estCookieAgence, optionsCookieSessionAgence } from '@/lib/acces/cookies-agence'
 import { redirect } from 'next/navigation'
 import { clientAgence, utilisateurCourant } from '@/lib/acces/agence'
-import { securite } from '@/lib/content/securite'
+import { securite as securiteFr } from '@/lib/content/securite'
+import { securite as securiteEn } from '@/lib/content/en/securite'
+import { choisir } from '@/lib/i18n'
+import { langueEspace } from '@/lib/langue-espace'
 
 export type EtatSecurite = { facteur?: string; qr?: string; secret?: string; erreur?: string }
 export async function verifierSecondFacteur(
   etat: EtatSecurite,
   donnees: FormData,
 ): Promise<EtatSecurite> {
+  const langue = await langueEspace()
+  const securite = choisir(langue, securiteFr, securiteEn)
+
   if (!(await utilisateurCourant())) redirect('/connexion')
   const db = await clientAgence()
   if (donnees.get('operation') === 'configurer') {
@@ -51,7 +57,7 @@ export async function seDeconnecter() {
   // Les autres projets et la capacite locataire/garant ne sont pas concernes.
   const magasin = await cookies()
   for (const { name } of magasin.getAll()) {
-    if (estCookieAgence(name)) magasin.set(name, '', { path: '/', maxAge: 0, sameSite: 'lax' })
+    if (estCookieAgence(name)) magasin.set(name, '', { ...optionsCookieSessionAgence(), maxAge: 0 })
   }
   redirect('/connexion')
 }

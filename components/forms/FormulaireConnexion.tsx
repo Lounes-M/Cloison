@@ -4,7 +4,9 @@ import { useActionState, useEffect, useId, useRef } from 'react'
 
 import { envoyerLienDeConnexion, type EtatConnexion } from '@/lib/agences/connexion'
 import { cn } from '@/lib/utils'
-import { connexion as t } from '@/lib/content/connexion'
+import { connexion as connexionFr } from '@/lib/content/connexion'
+import * as en from '@/lib/content/en/formulaires'
+import { choisir, type Langue } from '@/lib/i18n'
 
 const ETAT_INITIAL: EtatConnexion = { statut: 'inactif' }
 
@@ -23,7 +25,14 @@ const champBase =
  * plus quand le domaine est refuse : la meme phrase dans tous les cas, sans
  * quoi cette page renseignerait sur qui travaille ou.
  */
-export function FormulaireConnexion({ lienExpire = false }: { lienExpire?: boolean }) {
+export function FormulaireConnexion({
+  lienExpire = false,
+  langue = 'fr',
+}: {
+  lienExpire?: boolean
+  langue?: Langue
+}) {
+  const t = choisir(langue, connexionFr, en.connexion)
   const [etat, envoyer, enCours] = useActionState(envoyerLienDeConnexion, ETAT_INITIAL)
   const idChamp = useId()
   const resume = useRef<HTMLDivElement>(null)
@@ -40,7 +49,7 @@ export function FormulaireConnexion({ lienExpire = false }: { lienExpire?: boole
         tabIndex={-1}
         className="bg-mint outlined shadow-brut rounded-[18px] p-8 text-center"
       >
-        <p className="font-display text-2xl uppercase">{t.succes}</p>
+        <p className="font-display text-2xl">{t.succes}</p>
         <p className="mx-auto mt-3 max-w-[380px] text-[15px] leading-relaxed font-medium">
           {t.envoye}
         </p>
@@ -50,15 +59,13 @@ export function FormulaireConnexion({ lienExpire = false }: { lienExpire?: boole
 
   return (
     <form action={envoyer} noValidate className="flex flex-col gap-5">
+      <input type="hidden" name="langue" value={langue} />
       {lienExpire ? (
         <p className="bg-sun outlined rounded-xl px-4 py-3 text-[14px] font-semibold">{t.expire}</p>
       ) : null}
 
       {etat.statut === 'erreur' ? (
-        <p
-          role="alert"
-          className="bg-flame outlined text-ink rounded-xl px-4 py-3 text-[14px] font-semibold"
-        >
+        <p role="alert" className="message-erreur">
           {etat.message}
         </p>
       ) : null}
@@ -83,14 +90,7 @@ export function FormulaireConnexion({ lienExpire = false }: { lienExpire?: boole
         </p>
       </div>
 
-      <button
-        type="submit"
-        disabled={enCours}
-        className={cn(
-          'press outlined bg-cobalt shadow-brut rounded-brut cursor-pointer px-8 py-4',
-          'text-[17px] font-bold text-white disabled:cursor-wait disabled:opacity-70',
-        )}
-      >
+      <button type="submit" disabled={enCours} className="btn btn-principal btn-grand w-full">
         {enCours ? t.envoi : t.recevoir}
       </button>
     </form>

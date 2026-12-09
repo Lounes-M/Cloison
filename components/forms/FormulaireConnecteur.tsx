@@ -2,8 +2,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { gererConnecteur, type EtatConnecteur } from '@/lib/connecteurs/action'
-import { connecteurs as t } from '@/lib/content/connecteurs'
+import { connecteurs as tFr } from '@/lib/content/connecteurs'
+import { connecteurs as tEn } from '@/lib/content/en/connecteurs'
+import { choisir } from '@/lib/i18n'
+import { useLangue } from '@/components/langue/LangueContexte'
 export function FormulaireConnecteur({ agence, id }: { agence: string; id?: string }) {
+  const langue = useLangue()
+  const t = choisir(langue, tFr, tEn)
+
   const [etat, afficher] = useState<EtatConnecteur | null>(null),
     [attente, patienter] = useState(false)
   const generation = useRef(0),
@@ -65,10 +71,7 @@ export function FormulaireConnecteur({ agence, id }: { agence: string; id?: stri
         <input type="checkbox" name="confirmation" required />
         {t.confirmation}
       </label>
-      <button
-        disabled={attente}
-        className="press shadow-brut-xs outlined bg-cobalt text-paper cursor-pointer rounded-lg px-4 py-2 font-bold disabled:translate-none disabled:cursor-not-allowed disabled:opacity-50"
-      >
+      <button disabled={attente} className="btn btn-principal">
         {attente ? t.attente : id ? t.revoquer : t.creer}
       </button>
       {etat && !etat.ok ? (

@@ -1,8 +1,14 @@
 'use client'
 import { useActionState, useId } from 'react'
 import { reglerRappels, type EtatRappels } from '@/lib/agences/action-rappels'
-import { rappels as t, type ReglagesRappels } from '@/lib/content/rappels'
+import { rappels as tFr, type ReglagesRappels } from '@/lib/content/rappels'
+import { rappels as tEn } from '@/lib/content/en/rappels'
+import { choisir } from '@/lib/i18n'
+import { useLangue } from '@/components/langue/LangueContexte'
 export function FormulaireRappels({ courants }: { courants: ReglagesRappels }) {
+  const langue = useLangue()
+  const t = choisir(langue, tFr, tEn)
+
   const [etat, envoyer, attente] = useActionState(reglerRappels, {
     statut: 'inactif',
   } as EtatRappels)
@@ -48,10 +54,7 @@ export function FormulaireRappels({ courants }: { courants: ReglagesRappels }) {
         <input type="checkbox" name="confirmation" required disabled={attente} />
         {t.confirmation}
       </label>
-      <button
-        disabled={attente}
-        className="press outlined bg-cobalt text-paper shadow-brut-xs cursor-pointer rounded-lg px-4 py-2 font-bold disabled:opacity-50"
-      >
+      <button disabled={attente} className="btn btn-principal">
         {attente ? t.attente : t.enregistrer}
       </button>
       {!attente && etat.statut === 'erreur' ? (

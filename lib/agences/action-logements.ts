@@ -2,12 +2,16 @@
 
 import { revalidatePath } from 'next/cache'
 
-import { candidature as texteCandidature } from '@/lib/content/candidature'
-import { logements as texte } from '@/lib/content/logements'
+import { candidature as texteCandidatureFr } from '@/lib/content/candidature'
+import { logements as texteFr } from '@/lib/content/logements'
 import { prevenirSiLeStatutAChange } from '@/lib/courriels/notifications'
-import { montantEnCents } from '@/lib/garant/validation'
+import { lireLoyer, messageLoyer } from '@/lib/garant/validation'
 import { estUuidCanonique } from '@/lib/validation/uuid'
 import { contexteAgence } from './contexte'
+import { candidature as texteCandidatureEn } from '@/lib/content/en/candidature'
+import { logements as texteEn } from '@/lib/content/en/logements'
+import { choisir } from '@/lib/i18n'
+import { langueEspace } from '@/lib/langue-espace'
 
 /**
  * Les logements de l'agence (migration 0069).
@@ -21,12 +25,16 @@ export type EtatLogement =
   { statut: 'inactif' } | { statut: 'enregistre' } | { statut: 'erreur'; message: string }
 
 export async function creerUnLogement(_p: EtatLogement, donnees: FormData): Promise<EtatLogement> {
+  const langue = await langueEspace()
+  const texte = choisir(langue, texteFr, texteEn)
+
   const libelle = String(donnees.get('libelle') ?? '').trim()
-  const loyer = montantEnCents(String(donnees.get('loyer') ?? ''))
+  const lu = lireLoyer(String(donnees.get('loyer') ?? ''))
   if (libelle.length === 0 || libelle.length > 120) {
     return { statut: 'erreur', message: texte.erreurs.libelle }
   }
-  if (loyer === 'invalide') return { statut: 'erreur', message: texte.erreurs.loyer }
+  if (!lu.ok) return { statut: 'erreur', message: messageLoyer(lu.motif, langue) }
+  const loyer = lu.cents
 
   const contexte = await contexteAgence()
   if (contexte.etat !== 'rattache') return { statut: 'erreur', message: texte.erreurs.session }
@@ -60,6 +68,9 @@ export async function rattacherAuLogement(
   _p: EtatLogement,
   donnees: FormData,
 ): Promise<EtatLogement> {
+  const langue = await langueEspace()
+  const texte = choisir(langue, texteFr, texteEn)
+
   const dossier = String(donnees.get('dossier') ?? '')
   const brut = String(donnees.get('logement') ?? '')
   const logement = brut === '' ? null : brut
@@ -85,7 +96,7 @@ export async function rattacherAuLogement(
 
 export type EtatAttribution =
   | { statut: 'inactif' }
-  | { statut: 'attribue'; refuses: number }
+  | { statut: 'attribue'; refuses: number; enCours: number }
   | { statut: 'erreur'; message: string }
 
 /** Statuts que le refus accepte, comme `refuserLeDossier`. */
@@ -105,6 +116,9 @@ export async function attribuerLeLogement(
   _p: EtatAttribution,
   donnees: FormData,
 ): Promise<EtatAttribution> {
+  const langue = await langueEspace()
+  const texte = choisir(langue, texteFr, texteEn)
+
   const logement = String(donnees.get('logement') ?? '')
   const retenu = String(donnees.get('dossier') ?? '')
   if (!estUuidCanonique(logement) || !estUuidCanonique(retenu)) {
@@ -161,7 +175,21 @@ export async function attribuerLeLogement(
     await prevenirSiLeStatutAChange(contexte.supabase, id, null)
     revalidatePath(`/espace/dossiers/${id}`)
   }
-  return { statut: 'attribue', refuses: refuses.length }
+
+  // Un dossier encore incomplet ne se refuse pas : il reste ouvert et son
+  // candidat n'apprend rien. L'agence sait combien il lui en reste a clore.
+  const { data: restants, error: lectureRestants } = await contexte.supabase
+    .from('dossiers')
+    .select('id')
+    .eq('logement_id', logement)
+    .neq('id', retenu)
+    .in('statut', ['ouvert', 'depot_en_cours'])
+  if (lectureRestants) console.error('[agence] candidats en cours illisibles')
+  return {
+    statut: 'attribue',
+    refuses: refuses.length,
+    enCours: Array.isArray(restants) ? restants.length : 0,
+  }
 }
 
 /**
@@ -200,6 +228,10 @@ export async function decrireLeLogement(
   _p: EtatLogement,
   donnees: FormData,
 ): Promise<EtatLogement> {
+  const langue = await langueEspace()
+  const texteCandidature = choisir(langue, texteCandidatureFr, texteCandidatureEn)
+  const texte = choisir(langue, texteFr, texteEn)
+
   const t = texteCandidature.description.erreurs
   const id = String(donnees.get('logement') ?? '')
   if (!estUuidCanonique(id)) return { statut: 'erreur', message: texte.erreurs.general }

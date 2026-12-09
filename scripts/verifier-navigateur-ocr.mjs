@@ -182,6 +182,11 @@ const api = createServer(async (req, res) => {
       valeur = preference.revision
     }
   } else if (path.endsWith('/rpc/jeton_est_actif')) valeur = true
+  else if (path.endsWith('/rpc/regler_ma_langue') || path.endsWith('/rpc/regler_langue_dossier'))
+    valeur = true
+  else if (path.endsWith('/rpc/ma_langue') || path.endsWith('/rpc/langue_dossier')) valeur = null
+  // Connecteur Apimo ouvert sur le serveur, agence sans identifiants : rien ne part chez Apimo.
+  else if (path.endsWith('/rpc/acces_apimo')) valeur = null
   else if (path.endsWith('/dossiers'))
     valeur = [
       {
@@ -292,6 +297,16 @@ const api = createServer(async (req, res) => {
         code_candidature: 'c'.repeat(32),
       },
     ]
+  else if (path.endsWith('/colocations'))
+    valeur = [
+      {
+        id,
+        loyer_total_cents: 200000,
+        etendue: 'part',
+        logement_id: id,
+        logements: { id, libelle: 'T2 fictif, 3e étage' },
+      },
+    ]
   else if (path.endsWith('/rpc/agence_de_mon_dossier'))
     valeur = [{ agence: 'Agence fictive', logement: 'T2 fictif, 3e étage', ville: 'Lyon 7e' }]
   else if (path.endsWith('/rpc/logement_par_code'))
@@ -319,6 +334,59 @@ const api = createServer(async (req, res) => {
       signes: 0,
       clos: 0,
       delai_prise_moyen_jours: i === 0 ? '2.5' : null,
+    }))
+  else if (path.endsWith('/rpc/pilotage_de_mon_agence'))
+    valeur = {
+      genere_le: '2026-11-24T14:00:00+00:00',
+      etapes: {
+        ouvert: 2,
+        depot_en_cours: 4,
+        complet: 1,
+        garant_insuffisant: 0,
+        transmis: 1,
+        signe: 3,
+        refuse: 0,
+      },
+      en_cours: 8,
+      echeances_proches: 1,
+      bloques: 2,
+      blocages: {
+        remplacement_a_examiner: 0,
+        decision_attendue: 1,
+        paiement: 0,
+        garant_non_designe: 0,
+        loyer_non_declare: 0,
+        relances_epuisees: 1,
+        complement_attendu: 0,
+        depot_inacheve: 0,
+        signature_attendue: 0,
+      },
+      attendus: { agence: 1, locataire: 0, garant: 1, signataires: 0 },
+      seuils: { agence: 2, locataire: 3, garant: 7, signataires: 7 },
+    }
+  else if (path.endsWith('/rpc/dossiers_bloques_de_mon_agence'))
+    valeur = [
+      {
+        id,
+        reference: 'OCRFICTIF',
+        statut: 'depot_en_cours',
+        motif: 'relances_epuisees',
+        attend: 'garant',
+        depuis: '2026-11-10T09:00:00+00:00',
+        echeance_proche: true,
+      },
+    ]
+  else if (path.endsWith('/rpc/pilotage_mensuel_de_mon_agence'))
+    valeur = Array.from({ length: 12 }, (_, i) => ({
+      mois: `2026-${String(12 - i).padStart(2, '0')}-01`,
+      ouverts: i === 0 ? 3 : 0,
+      complets: i === 0 ? 2 : 0,
+      delai_complet_moyen_jours: i === 0 ? '4.5' : null,
+      signes: i === 0 ? 1 : 0,
+      signatures_mesurees: i === 0 ? 1 : 0,
+      delai_signature_moyen_jours: i === 0 ? 9 : null,
+      relances_garant: i === 0 ? 5 : 0,
+      relances_locataire: i === 0 ? 1 : 0,
     }))
   else if (path.endsWith('/rpc/examens_du_dossier')) valeur = examensDocumentaires
   else if (path.endsWith('/rpc/enregistrer_examen_documentaire')) {
@@ -361,9 +429,14 @@ const api = createServer(async (req, res) => {
       '/rest/v1/rpc/journal_du_dossier',
       '/rest/v1/rpc/groupe_du_dossier',
       '/rest/v1/rpc/relances_du_dossier',
+      '/rest/v1/rpc/notes_du_dossier',
+      '/rest/v1/rpc/prochaine_relance_garant',
       '/rest/v1/rpc/dossiers_relances_epuisees',
       '/rest/v1/rpc/journal_de_mon_agence',
       '/rest/v1/rpc/mon_tarif_paiement',
+      // Agence sans connexion Apimo ni dossier relie : les deux lectures rendent vide.
+      '/rest/v1/connexions_apimo',
+      '/rest/v1/liens_apimo',
     ].includes(path)
   ) {
     res.writeHead(404).end('{}')
@@ -378,7 +451,8 @@ const api = createServer(async (req, res) => {
       if (remplacement) assert.equal(remplacement, 'eq.fourni')
       if (statut?.startsWith('in.')) {
         assert.equal(statut, 'in.(ouvert,depot_en_cours)')
-        assert.match(url.searchParams.get('activite_rappel_le') ?? '', /^lt\./)
+        if (url.searchParams.get('email_garant') !== 'is.null')
+          assert.match(url.searchParams.get('activite_rappel_le') ?? '', /^lt\./)
       }
       res.setHeader(
         'content-range',
@@ -426,6 +500,7 @@ const next = spawn(
       SUPABASE_JWT_SECRET: 'fixture',
       CLE_MAITRESSE: cleFictive.toString('base64'),
       OCR_ACTIVE: 'true',
+      CONNECTEUR_APIMO: 'true',
       SIGNATURE_PARCOURS_ENABLED: 'true',
       // Reglement ouvert sans cle Stripe : la reservation aboutit au refus prudent.
       FACTURATION_ACTES_ENABLED: 'true',

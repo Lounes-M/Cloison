@@ -4,22 +4,21 @@
  * Ils decrivent ce que le produit fait reellement, tel que les migrations le
  * fixent : durees, destinataires, chiffrement. Une regle changee dans le code
  * doit changer ici dans la meme PR. Ils doivent etre relus par un conseil
- * avant le premier dossier reel ; ce qui depend de l'identite de l'editeur
- * vient de `lib/juridique/editeur.ts`, jamais d'une valeur ecrite ici.
+ * avant le premier dossier reel ; ce qui depend de l’identite de l’editeur
+ * vient de `lib/juridique/editeur.ts`, jamais d’une valeur ecrite ici.
  *
- * Les pages juridiques vouvoient tout le monde : elles s'adressent a la fois
- * au locataire, au garant et a l'agence.
+ * Les pages juridiques vouvoient tout le monde : elles s’adressent a la fois
+ * au locataire, au garant et a l’agence.
  */
 
-import { prixLocataire } from './tarifs'
+import { prixActe, prixLocataire } from './tarifs'
 
-export const versionConditions = 'conditions-2026-10-21'
+export const versionConditions = 'conditions-2026-11-23'
 
 export const juridique = {
   aCompleter: 'À compléter',
-  avertissementIncomplet:
-    'Certaines informations sur l’éditeur sont en cours de publication. Elles figureront ici avant l’ouverture du service au public.',
-  miseAJour: 'Dernière mise à jour : 21 octobre 2026.',
+  immatriculation: 'En cours d’immatriculation',
+  miseAJour: 'Dernière mise à jour : 26 novembre 2026.',
   navigation: 'Informations légales',
   liens: {
     mentions: { label: 'Mentions légales', href: '/mentions-legales' },
@@ -28,7 +27,28 @@ export const juridique = {
   },
 } as const
 
-/** La mention fiscale du prix, selon que l'editeur facture la TVA ou non. */
+/**
+ * L’identite de l’editeur, telle que le registre du commerce l’enregistre.
+ *
+ * Cloison est une marque exploitee par LM Services : c’est cette societe qui
+ * edite le site et encaisse, et c’est elle que les pages juridiques nomment.
+ * Ces valeurs sont ecrites ici, et traduites dans `en/juridique.ts`, plutot
+ * que lues dans des variables : elles suivent ainsi la langue de la page. La
+ * TVA n’y figure pas : elle depend du regime reel de la societe, et se declare
+ * par `EDITEUR_TVA`.
+ */
+export const identiteEditeur = {
+  denomination: 'LM Services',
+  forme: 'SASU, société par actions simplifiée unipersonnelle',
+  capital: '1 000 €',
+  siren: '994 493 435',
+  rcs: '994 493 435 R.C.S. Paris',
+  adresse: '231 rue Saint-Honoré, 75001 Paris',
+  courriel: 'contact@cloison.immo',
+  directeurPublication: 'Le président de LM Services',
+} as const
+
+/** La mention fiscale du prix, selon que l’editeur facture la TVA ou non. */
 export const mentionTva = {
   ttc: 'Prix toutes taxes comprises.',
   franchise: 'TVA non applicable, article 293 B du CGI.',
@@ -36,7 +56,7 @@ export const mentionTva = {
 
 export const mentionsLegales = {
   titre: 'Mentions légales',
-  description: 'Éditeur, directeur de la publication et hébergeurs du site Cloison.',
+  description: 'Éditeur, directeur de la publication et hébergement du site Cloison.',
   editeur: 'Éditeur',
   libelles: {
     denomination: 'Dénomination',
@@ -51,20 +71,13 @@ export const mentionsLegales = {
     directeurPublication: 'Directeur de la publication',
   },
   hebergement: 'Hébergement',
-  hebergeurs: [
-    {
-      nom: 'Vercel Inc.',
-      role: 'Application et fonctions serveur, exécutées dans la région de Francfort (Union européenne).',
-      adresse: '440 N Barranca Ave #4133, Covina, CA 91723, États-Unis',
-      site: 'https://vercel.com',
-    },
-    {
-      nom: 'Supabase, Inc.',
-      role: 'Base de données, authentification et stockage des pièces chiffrées, dans un projet situé dans l’Union européenne.',
-      adresse: null,
-      site: 'https://supabase.com',
-    },
+  hebergementTexte: [
+    'Le site et ses fonctions serveur sont hébergés par Vercel Inc., 440 N Barranca Avenue #4133, Covina, CA 91723, États-Unis. L’application s’exécute dans la région de Francfort (Union européenne).',
+    'La base de données, l’authentification et les pièces chiffrées sont hébergées par Supabase, dans l’Union européenne.',
   ],
+  donnees: 'Données personnelles et cookies',
+  donneesTexte:
+    'Cloison traite des données personnelles en qualité de responsable de traitement. La page Confidentialité détaille les données concernées, leur durée de conservation, leurs destinataires et la manière d’exercer vos droits. Le site ne dépose que les cookies strictement nécessaires à son fonctionnement : aucun cookie publicitaire, aucune mesure d’audience.',
   autres: 'Propriété et signalement',
   propriete:
     'Le code, les textes, la marque et les éléments graphiques de Cloison sont protégés. Aucune licence n’est accordée par la consultation du site.',
@@ -89,7 +102,9 @@ export const confidentialite = {
       paragraphes: [
         'Locataire : adresse e-mail, nom, montant du loyer, statut du dossier, et, si vous réglez le dossier, la trace du paiement transmise par Stripe. Cloison ne reçoit jamais votre numéro de carte.',
         'Garant : adresse e-mail, nom, prénom, adresse postale, revenu net mensuel déclaré, étendue de l’engagement, mention de cautionnement que vous saisissez vous-même, et les justificatifs que vous déposez (bulletins de paie, avis d’imposition, pièce d’identité, justificatif de domicile, contrat de travail).',
+        'Pour préparer l’acte de cautionnement, l’agence indique aussi la civilité, la date et le lieu de naissance du garant, le nom du locataire, le nom et l’adresse du bailleur et l’adresse du logement. Ces informations ne figurent que dans l’acte.',
         'Agence : adresse e-mail professionnelle de chaque collaborateur, rôle dans l’agence, et pour la vérification de l’agence, son SIREN et son numéro de carte professionnelle.',
+        'Pour tous : la langue choisie, français ou anglais, pour afficher votre espace et vous écrire dans cette langue.',
         'Pour tous : un journal des consultations (qui a ouvert quoi, et quand) et, contre les abus, des empreintes d’adresse IP et d’adresse e-mail calculées avec une clé secrète, sans l’adresse elle-même.',
         'Aucune donnée de santé, d’opinion ou biométrique n’est demandée. La pièce d’identité n’est ni lue automatiquement ni comparée à un visage.',
       ],
@@ -120,7 +135,7 @@ export const confidentialite = {
       paragraphes: [
         'Un dossier sans pièce est effacé 30 jours après son ouverture. Un dossier avec pièces est effacé trois mois après son ouverture : pièces, clés de chiffrement, engagements et journal des consultations disparaissent ensemble.',
         'Un lien d’accès vaut sept jours au plus, dans la limite de la durée du dossier, et le renvoyer révoque le précédent. Un brouillon d’engagement est conservé sept jours au plus.',
-        'L’historique des changements d’accès dans une agence est conservé 90 jours. Les empreintes utilisées contre les abus ne durent que le temps de leur fenêtre, d’une heure au plus.',
+        'L’historique des changements d’accès dans une agence est conservé 90 jours. Les empreintes utilisées contre les abus ne durent que le temps de leur fenêtre, d’une heure au plus. Une demande de démonstration envoyée par une agence est effacée douze mois au plus après son envoi.',
         'Les écritures comptables liées à un paiement sont conservées dix ans, comme l’exige la loi.',
       ],
     },
@@ -132,17 +147,41 @@ export const confidentialite = {
         'Ces prestataires agissent sur instruction de Cloison, dans le cadre d’accords de traitement. Lorsqu’un prestataire relève d’un pays hors de l’Union européenne, le transfert est encadré par les clauses contractuelles types de la Commission européenne ou par le cadre de protection des données entre l’Union européenne et les États-Unis.',
       ],
     },
+    {
+      id: 'cookies',
+      titre: 'Cookies et courriels',
+      paragraphes: [
+        'Cloison ne dépose aucun cookie publicitaire, aucun cookie de mesure d’audience et aucun traceur tiers. Les seuls cookies utilisés sont strictement nécessaires au service : celui qui porte votre lien d’accès au dossier, celui qui maintient la session d’un collaborateur d’agence, et celui qui retient la langue choisie. Ils sont exemptés de consentement, ce qui explique l’absence de bandeau.',
+        'Le cookie d’accès au dossier dure sept jours au plus, celui de la langue un an. Vous pouvez les supprimer depuis votre navigateur : il faudra alors rouvrir votre lien ou vous reconnecter.',
+        'Les courriels envoyés par Cloison ne contiennent ni image distante ni pixel de suivi : leur ouverture n’est signalée à personne. Cloison ne demande jamais de pièce ni de mot de passe par courriel.',
+      ],
+    },
   ] satisfies readonly Section[],
   sauvegardes: (jours: number) =>
     `Les sauvegardes techniques sont conservées ${jours} jours au plus, puis écrasées : une donnée effacée disparaît aussi des sauvegardes au plus tard ${jours} jours après son effacement. Elles servent uniquement à rétablir le service après un incident, jamais à consulter un dossier effacé.`,
   facultatifs: {
     signature: {
       docage:
-        'La signature électronique de l’acte de cautionnement est confiée à Docage, prestataire français de signature électronique. L’acte signé est conservé selon la durée indiquée au moment de la signature, distincte de celle des justificatifs.',
+        'La signature électronique de l’acte de cautionnement est confiée à Docage, prestataire français de signature électronique, qui reçoit aussi le numéro de téléphone du garant, nécessaire à la signature. L’acte signé est conservé selon la durée indiquée au moment de la signature, distincte de celle des justificatifs.',
       youtrust:
-        'La signature électronique de l’acte de cautionnement est confiée à Youtrust, prestataire de signature électronique hébergé en France. L’acte signé est conservé selon la durée indiquée au moment de la signature, distincte de celle des justificatifs.',
+        'La signature électronique de l’acte de cautionnement est confiée à Youtrust, prestataire de signature électronique hébergé en France, qui reçoit aussi le numéro de téléphone du garant, nécessaire à la signature. L’acte signé est conservé selon la durée indiquée au moment de la signature, distincte de celle des justificatifs.',
     },
-    ocr: 'À la demande explicite d’une agence, une pièce peut être lue par un service de reconnaissance de texte (OpenRouter) pour faciliter sa relecture. Cette lecture ne prend aucune décision et n’est jamais déclenchée automatiquement.',
+    ocr: 'À la demande explicite d’une agence, une pièce autre que la pièce d’identité peut être lue par un service de reconnaissance de texte (OpenRouter) pour faciliter sa relecture. Cette lecture ne prend aucune décision et n’est jamais déclenchée automatiquement.',
+    // Le moteur documentaire distant : nomme si l’hebergeur est declare.
+    moteurDocumentaire: (hebergeur: string | null) =>
+      `À leur dépôt, puis à chaque consultation, les pièces sont vérifiées et converties en images sur un serveur dédié à ce seul traitement, ${hebergeur ? `hébergé par ${hebergeur}` : 'chez un hébergeur distinct de ceux cités plus haut'}. Elles y passent en clair le temps du traitement et n’y sont pas conservées.`,
+    lectureGarant:
+      'À votre demande explicite, une IA accessible par OpenRouter peut lire vos bulletins de paie et votre attestation de pension pour vous proposer un revenu net mensuel. Seuls le mois et le montant net payé sont extraits, sans conservation par le fournisseur. La proposition n’est enregistrée que si vous la reportez et l’enregistrez vous-même. La pièce d’identité n’est jamais envoyée.',
+    comparaisonAgence:
+      'À la demande explicite d’une agence, une IA accessible par OpenRouter peut lire les bulletins de paie et l’attestation de pension du garant, sur une copie filigranée, pour comparer le revenu déclaré aux pièces. Seuls le mois et le montant net payé sont extraits, sans conservation par le fournisseur. Le résultat n’est pas enregistré et ne prend aucune décision. La pièce d’identité n’est jamais envoyée.',
+  },
+  openRouter: {
+    inactif:
+      'Aucune pièce n’est envoyée à OpenRouter, Inc., société américaine, tant que la lecture automatique est désactivée. Cet envoi, lorsqu’il existe, n’est pas un hébergement en Europe.',
+    actifEurope:
+      'Lorsqu’une lecture est demandée, une copie de la pièce concernée est envoyée à OpenRouter, Inc., société américaine : ce n’est pas un hébergement européen. Le serveur de lecture est imposé en Europe, sans repli. La pièce d’identité n’est pas envoyée pour la lecture du revenu.',
+    actifHorsEurope:
+      'Lorsqu’une lecture est demandée, une copie de la pièce concernée est envoyée à OpenRouter, Inc., société américaine : ce n’est pas un hébergement européen, et le serveur de lecture n’est pas limité à l’Union européenne. Le transfert est encadré par les clauses contractuelles types. La pièce d’identité n’est pas envoyée pour la lecture du revenu.',
   },
   droits: {
     titre: 'Vos droits',
@@ -161,7 +200,7 @@ export const conditions = {
   description:
     'Ce que Cloison fournit au locataire, au garant et à l’agence, et ce que chacun s’engage à faire.',
   introduction:
-    'Cloison prépare un dossier de garantie locative dans trois espaces séparés. Il transmet un dossier : il ne décide pas de la candidature, ne garantit ni un logement ni la solvabilité d’un garant, et ne rédige pas l’acte de cautionnement.',
+    'Cloison prépare un dossier de garantie locative dans trois espaces séparés. Il transmet un dossier : il ne décide pas de la candidature, et ne garantit ni un logement ni la solvabilité d’un garant. Le projet d’acte de cautionnement qu’il prépare pour l’agence reprend un modèle public et les données du dossier : l’agence le relit, le complète et en reste responsable.',
   sections: [
     {
       id: 'locataire',
@@ -194,7 +233,7 @@ export const conditions = {
       id: 'agence',
       titre: 'L’agence',
       paragraphes: [
-        'Consulter un dossier est gratuit, et les collaborateurs sont illimités. Un collaborateur rejoint l’espace de l’agence avec une adresse de son domaine, après accord d’un administrateur. L’ouverture de dossiers réels suit la vérification du SIREN et de la carte professionnelle de l’agence.',
+        `Consulter un dossier est gratuit. Chaque acte signé et archivé coûte ${prixActe}. Les collaborateurs sont illimités. Un collaborateur rejoint l’espace de l’agence avec une adresse de son domaine, après accord d’un administrateur. L’ouverture de dossiers réels suit la vérification du SIREN et de la carte professionnelle de l’agence.`,
         'L’agence ne consulte que les dossiers qui lui sont transmis, dans le cadre d’une location réelle, et ne diffuse pas les pièces. Le ratio affiché est calculé sur un revenu déclaré : la vérification des pièces lui revient.',
         'Cloison peut suspendre l’accès d’une agence en cas de consultation anormale, de diffusion de pièces ou de déclaration inexacte.',
       ],
@@ -203,7 +242,7 @@ export const conditions = {
       id: 'responsabilite',
       titre: 'Disponibilité et responsabilité',
       paragraphes: [
-        'Cloison est en phase de pilote. Le service peut être interrompu pour maintenance. Cloison met en œuvre les mesures décrites dans la page Confidentialité pour protéger les pièces ; sa responsabilité ne couvre pas la décision prise par l’agence ni le contenu des pièces déposées.',
+        'Le service peut être interrompu pour maintenance. Cloison met en œuvre les mesures décrites dans la page Confidentialité pour protéger les pièces ; sa responsabilité ne couvre pas la décision prise par l’agence ni le contenu des pièces déposées.',
       ],
     },
     {
@@ -216,6 +255,8 @@ export const conditions = {
   ] satisfies readonly Section[],
   mediateur: (nom: string) =>
     `Si vous êtes consommateur et que votre réclamation n’a pas abouti, vous pouvez recourir gratuitement au médiateur de la consommation : ${nom}.`,
+  mediation:
+    'Si vous êtes consommateur et que votre réclamation écrite n’a pas abouti dans un délai de deux mois, vous pouvez recourir gratuitement à un médiateur de la consommation, conformément à l’article L. 612-1 du code de la consommation. Ses coordonnées vous sont communiquées avec la réponse à votre réclamation, et à tout moment sur simple demande à l’adresse de contact.',
   tribunaux:
     'Vous pouvez aussi saisir les tribunaux compétents ; un consommateur peut saisir celui de son domicile.',
 } as const

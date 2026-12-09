@@ -1,31 +1,32 @@
-import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
 import { BoutonCopierLien } from '@/components/forms/BoutonCopierLien'
 import { FormulaireAttributionLogement } from '@/components/forms/FormulaireAttributionLogement'
 import { FormulaireDescriptionLogement } from '@/components/forms/FormulaireDescriptionLogement'
+import { FormulaireColocation } from '@/components/forms/FormulaireColocation'
 import { FormulaireNouveauDossier } from '@/components/forms/FormulaireNouveauDossier'
+import { colocation as tColocFr } from '@/lib/content/colocation'
+import { colocation as tColocEn } from '@/lib/content/en/colocation'
 import { EnteteEspace } from '@/components/ui/EnteteEspace'
 import { reglerLaCandidature } from '@/lib/agences/action-logements'
 import { contexteAgence } from '@/lib/agences/contexte'
-import { candidature as tc } from '@/lib/content/candidature'
-import { statuts } from '@/lib/content/espace'
-import { logements as t } from '@/lib/content/logements'
-import { euros } from '@/lib/content/tarifs'
+import { candidature as tcFr } from '@/lib/content/candidature'
+import { statuts as statutsFr } from '@/lib/content/espace'
+import { logements as tFr } from '@/lib/content/logements'
+import { euros as eurosFr } from '@/lib/content/tarifs'
 import { site } from '@/lib/site'
 import { estUuidCanonique } from '@/lib/validation/uuid'
+import { Repere } from '@/components/ui/Repere'
 import { cn } from '@/lib/utils'
+import { candidature as tcEn } from '@/lib/content/en/candidature'
+import { statuts as statutsEn } from '@/lib/content/en/espace'
+import { logements as tEn } from '@/lib/content/en/logements'
+import { euros as eurosEn } from '@/lib/content/en/tarifs'
+import { choisir, locale } from '@/lib/i18n'
+import { langueEspace, titreEspace } from '@/lib/langue-espace'
 
-export const metadata: Metadata = { title: t.titre, robots: { index: false, follow: false } }
-
-const tons = {
-  sky: 'bg-sky',
-  sun: 'bg-sun',
-  mint: 'bg-mint',
-  flame: 'bg-flame text-ink',
-  paper: 'bg-paper',
-} as const
+export const generateMetadata = () => titreEspace(tFr.titre, tEn.titre)
 
 type Candidat = {
   id: string
@@ -46,6 +47,13 @@ function ratioDe(c: Candidat): number | null {
  * est exactement ce que l'espace montre deja, regroupe.
  */
 export default async function PageLogement({ params }: { params: Promise<{ id: string }> }) {
+  const langue = await langueEspace()
+  const t = choisir(langue, tFr, tEn)
+  const euros = choisir(langue, eurosFr, eurosEn)
+  const statuts = choisir(langue, statutsFr, statutsEn)
+  const tc = choisir(langue, tcFr, tcEn)
+  const tColoc = choisir(langue, tColocFr, tColocEn)
+
   const { id } = await params
   if (!estUuidCanonique(id)) notFound()
   const c = await contexteAgence()
@@ -77,7 +85,7 @@ export default async function PageLogement({ params }: { params: Promise<{ id: s
     .filter((d) => d.statut === 'transmis' || d.statut === 'signe')
     .map((d) => ({ id: d.id, reference: d.reference }))
   const seuil = c.agence.seuilRatio
-  const fmt = (n: number) => n.toLocaleString('fr-FR', { minimumFractionDigits: 2 })
+  const fmt = (n: number) => n.toLocaleString(locale(langue), { minimumFractionDigits: 2 })
   const code = typeof logement.code_candidature === 'string' ? logement.code_candidature : null
   const lienCandidature = code ? `${site.url}/candidater/${code}` : null
   const loyer =
@@ -86,8 +94,8 @@ export default async function PageLogement({ params }: { params: Promise<{ id: s
       : (Number(logement.loyer_cents) / 100).toLocaleString('fr-FR', { useGrouping: false })
 
   return (
-    <div className="page-espace w-full max-w-[960px]">
-      <Link href="/espace/logements" className="lien-espace mb-6">
+    <div className="page-espace w-full max-w-[880px]">
+      <Link href="/espace/logements" className="lien-retour">
         {t.retourListe}
       </Link>
       <EnteteEspace
@@ -98,7 +106,7 @@ export default async function PageLogement({ params }: { params: Promise<{ id: s
       </EnteteEspace>
 
       <section
-        className="panneau-espace relative overflow-x-auto"
+        className="panneau-espace ombres-defilement relative overflow-x-auto"
         tabIndex={0}
         role="region"
         aria-label={t.candidats.titre}
@@ -129,20 +137,15 @@ export default async function PageLogement({ params }: { params: Promise<{ id: s
                     <th scope="row" className="py-2 pr-4 font-semibold">
                       <Link
                         href={`/espace/dossiers/${d.id}`}
-                        className="text-cobalt underline underline-offset-2"
+                        className="text-cobalt inline-flex min-h-[44px] items-center underline underline-offset-2"
                       >
                         {d.reference}
                       </Link>
                     </th>
                     <td className="py-2 pr-4">
-                      <span
-                        className={cn(
-                          'border-ink inline-block rounded-full border-2 px-3 py-0.5 text-[12px] font-bold',
-                          tons[statut.ton],
-                        )}
-                      >
+                      <Repere ton={statut.ton} className="text-[13px]">
                         {statut.libelle}
-                      </span>
+                      </Repere>
                     </td>
                     <td
                       className={cn(
@@ -211,10 +214,7 @@ export default async function PageLogement({ params }: { params: Promise<{ id: s
                 <form action={reglerLaCandidature}>
                   <input type="hidden" name="logement" value={id} />
                   <input type="hidden" name="candidature" value="ouvrir" />
-                  <button
-                    type="submit"
-                    className="press outlined bg-sun rounded-brut cursor-pointer px-5 py-3 text-[14px] font-bold"
-                  >
+                  <button type="submit" className="btn btn-secondaire">
                     {lienCandidature ? tc.agence.renouveler : tc.agence.ouvrir}
                   </button>
                 </form>
@@ -223,10 +223,7 @@ export default async function PageLogement({ params }: { params: Promise<{ id: s
                 <form action={reglerLaCandidature}>
                   <input type="hidden" name="logement" value={id} />
                   <input type="hidden" name="candidature" value="fermer" />
-                  <button
-                    type="submit"
-                    className="press outlined bg-paper rounded-brut cursor-pointer px-5 py-3 text-[14px] font-bold"
-                  >
+                  <button type="submit" className="btn btn-secondaire">
                     {tc.agence.fermer}
                   </button>
                 </form>
@@ -270,6 +267,18 @@ export default async function PageLogement({ params }: { params: Promise<{ id: s
           <h2 className="text-xl font-bold">{t.candidats.ouvrir}</h2>
           <p className="text-muted mt-2 mb-5 text-[14px] font-medium">{t.candidats.ouvrirAide}</p>
           <FormulaireNouveauDossier
+            verifiee={c.agence.statut === 'verifiee'}
+            logementId={id}
+            loyerParDefaut={loyer}
+          />
+        </section>
+      ) : null}
+
+      {!logement.archive ? (
+        <section className="panneau-espace mt-8">
+          <h2 className="text-xl font-bold">{tColoc.formulaire.titre}</h2>
+          <p className="text-muted mt-2 mb-5 text-[14px] font-medium">{tColoc.formulaire.aide}</p>
+          <FormulaireColocation
             verifiee={c.agence.statut === 'verifiee'}
             logementId={id}
             loyerParDefaut={loyer}

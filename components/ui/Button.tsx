@@ -1,7 +1,9 @@
 import Link from 'next/link'
 import type { Route } from 'next'
+import { Icone } from '@/components/ui/Icone'
 import { cn } from '@/lib/utils'
 
+/** Couleur de l'etiquette. La case de la fleche reste orange, sauf sur `flame`. */
 const tones = {
   cobalt: 'bg-cobalt text-white',
   flame: 'bg-flame text-ink',
@@ -9,9 +11,10 @@ const tones = {
   sun: 'bg-sun text-ink',
 } as const
 
+/** Hauteur de la commande : 3,25 rem comme la reference, jamais moins de 44 px. */
 const sizes = {
-  sm: 'px-5 py-2.5 text-sm rounded-[10px] shadow-brut-xs',
-  md: 'px-8 py-4 text-[17px] rounded-brut shadow-brut',
+  sm: 'text-sm font-semibold [--bouton-h:max(44px,2.75rem)]',
+  md: 'text-[1.125rem] leading-[1.4] font-semibold [--bouton-h:max(44px,3.25rem)] max-[479px]:text-[1rem]',
 } as const
 
 type CommonProps = {
@@ -51,8 +54,9 @@ type InerteProps = CommonProps & {
 type ButtonProps = LinkProps | ActionProps | InerteProps
 
 /**
- * CTA « neo-brutaliste » : contour plein, ombre decalee qui se retracte au survol
- * pendant que le bouton glisse de 4 px : il s'enfonce litteralement dans la page.
+ * Le bouton de la marque : une etiquette pleine et, collee a elle, une case
+ * orange qui porte la fleche. Au survol, la fleche passe de l'autre cote de
+ * l'etiquette : le mouvement dit qu'on avance, sans rien deplacer d'autre.
  *
  * Rend l'element juste : `<button>` pour une action, `<a>` pour une ancre de la
  * meme page (rien a prefetcher), `<Link>` pour une vraie navigation.
@@ -65,16 +69,34 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const classes = cn(
-    'press inline-flex min-h-11 max-w-full cursor-pointer items-center justify-center text-center font-bold outlined',
-    tones[tone],
+    'bouton group inline-flex max-w-full cursor-pointer items-stretch gap-[0.22rem] text-left',
     sizes[size],
     className,
+  )
+  const fleche = tone === 'flame' ? 'bg-ink text-white' : 'bg-flame text-white'
+  const content = (
+    <>
+      <span aria-hidden className={cn('bouton-fleche bouton-fleche-avant', fleche)}>
+        <Icone nom="fleche" />
+      </span>
+      <span
+        className={cn(
+          'rounded-brut flex min-h-[var(--bouton-h)] items-center px-[0.625rem] leading-tight',
+          tones[tone],
+        )}
+      >
+        {children}
+      </span>
+      <span aria-hidden className={cn('bouton-fleche bouton-fleche-apres', fleche)}>
+        <Icone nom="fleche" />
+      </span>
+    </>
   )
 
   if ('inerte' in rest) {
     return (
       <button type="button" className={classes}>
-        {children}
+        {content}
       </button>
     )
   }
@@ -82,7 +104,7 @@ export function Button({
   if (rest.onClick) {
     return (
       <button type={rest.type ?? 'button'} onClick={rest.onClick} className={classes}>
-        {children}
+        {content}
       </button>
     )
   }
@@ -90,14 +112,14 @@ export function Button({
   if (rest.href.startsWith('#')) {
     return (
       <a href={rest.href} className={classes}>
-        {children}
+        {content}
       </a>
     )
   }
 
   return (
     <Link href={rest.href as Route} className={classes}>
-      {children}
+      {content}
     </Link>
   )
 }

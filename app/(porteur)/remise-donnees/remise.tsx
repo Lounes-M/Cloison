@@ -7,9 +7,15 @@ import {
   ouvrirRemise,
   reponseRemise,
 } from '@/lib/droits/remise-format'
-import { remiseDroits as texte } from '@/lib/content/remise-droits'
+import { remiseDroits as texteFr } from '@/lib/content/remise-droits'
+import { remiseDroits as texteEn } from '@/lib/content/en/remise-droits'
+import { choisir } from '@/lib/i18n'
+import { useLangue } from '@/components/langue/LangueContexte'
 
 export function Remise() {
+  const langue = useLangue()
+  const texte = choisir(langue, texteFr, texteEn)
+
   const acces = useRef<{ id: string; jeton: string; preuve?: string } | null>(null)
   const liens = useRef<string[]>([])
   const expiration = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -139,8 +145,8 @@ export function Remise() {
     }
   }
   return (
-    <section className="mx-auto max-w-xl space-y-6 px-4 py-12">
-      <h1 className="font-display text-3xl">{texte.titre}</h1>
+    <section className="panneau-espace mx-auto w-full max-w-[540px] space-y-6 self-start">
+      <h1 className="font-display text-2xl md:text-3xl">{texte.titre}</h1>
       <p>{texte.introduction}</p>
       {fichiers.length === 0 ? (
         <form
@@ -150,7 +156,7 @@ export function Remise() {
           }}
           className="space-y-4"
         >
-          <label className="block" htmlFor="cle-remise">
+          <label className="block text-[14px] font-bold" htmlFor="cle-remise">
             {texte.cle}
           </label>
           <input
@@ -163,11 +169,7 @@ export function Remise() {
             maxLength={44}
             className="rounded-brut border-ink bg-paper w-full border-2 p-3"
           />
-          <button
-            disabled={occupe}
-            className="rounded-brut border-ink bg-sun shadow-brut-xs border-2 px-4 py-3 font-semibold disabled:opacity-50"
-            type="submit"
-          >
+          <button disabled={occupe} className="btn btn-principal" type="submit">
             {occupe ? texte.attente : texte.ouvrir}
           </button>
         </form>
@@ -178,7 +180,7 @@ export function Remise() {
             {fichiers.map((f) => (
               <li key={f.nom}>
                 <a
-                  className="inline-flex min-h-11 items-center py-2 underline"
+                  className="inline-flex min-h-[44px] items-center py-2 underline"
                   href={f.url}
                   download={f.nom}
                 >
@@ -187,11 +189,7 @@ export function Remise() {
               </li>
             ))}
           </ul>
-          <button
-            disabled={occupe}
-            className="rounded-brut border-ink bg-sun shadow-brut-xs border-2 px-4 py-3 font-semibold disabled:opacity-50"
-            onClick={() => void confirmer()}
-          >
+          <button disabled={occupe} className="btn btn-principal" onClick={() => void confirmer()}>
             {texte.confirmer}
           </button>
         </div>
@@ -199,10 +197,10 @@ export function Remise() {
       <p role="status" aria-live="polite">
         {message}
       </p>
-      <p className="text-sm">{texte.confidentialite}</p>
-      <p className="text-sm">{texte.limite}</p>
+      <p className="text-muted text-[13px] leading-relaxed font-medium">{texte.confidentialite}</p>
+      <p className="text-muted text-[13px] leading-relaxed font-medium">{texte.limite}</p>
       <button
-        className="inline-flex min-h-11 items-center py-2 underline"
+        className="inline-flex min-h-[44px] items-center py-2 underline"
         onClick={() => location.replace('/remise-donnees')}
       >
         {texte.effacer}

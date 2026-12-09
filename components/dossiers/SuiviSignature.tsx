@@ -1,7 +1,10 @@
 import Link from 'next/link'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
-import { signature as t } from '@/lib/content/signature'
+import { signature as tFr } from '@/lib/content/signature'
+import { signature as tEn } from '@/lib/content/en/signature'
+import { choisir } from '@/lib/i18n'
+import { langueEspace } from '@/lib/langue-espace'
 export async function SuiviSignature({
   db,
   dossier,
@@ -11,6 +14,9 @@ export async function SuiviSignature({
   dossier: string
   partie: 'agence' | 'garant'
 }) {
+  const langue = await langueEspace()
+  const t = choisir(langue, tFr, tEn)
+
   if (process.env.SIGNATURE_PARCOURS_ENABLED !== 'true') return null
   const r = await db.rpc('actes_du_dossier', { le_dossier: dossier })
   const liste = z
@@ -26,10 +32,14 @@ export async function SuiviSignature({
     .max(10)
     .safeParse(r.data)
   return (
-    <section className="panneau-espace mt-8">
-      <h2 className="font-display text-2xl uppercase">{t.titre}</h2>
+    <section id="signature" tabIndex={-1} className="panneau-espace mt-8">
+      <h2 className="text-xl font-bold">{t.titre}</h2>
       {r.error || !liste.success ? (
         <p>{t.erreur}</p>
+      ) : liste.data.length === 0 ? (
+        <p className="text-muted mt-3 text-[15px] leading-relaxed font-medium">
+          {partie === 'agence' ? t.aucunAgence : t.aucunGarant}
+        </p>
       ) : (
         <ul className="mt-4 grid gap-3">
           {liste.data.map((a) => (

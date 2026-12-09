@@ -2,9 +2,12 @@
 
 import { useActionState, useId } from 'react'
 
-import { activation as texte } from '@/lib/content/espace'
+import { activation as texteFr } from '@/lib/content/espace'
 import { demanderLActivation, type EtatActivation } from '@/lib/agences/action-activation'
 import { cn } from '@/lib/utils'
+import { activation as texteEn } from '@/lib/content/en/espace'
+import { choisir } from '@/lib/i18n'
+import { useLangue } from '@/components/langue/LangueContexte'
 
 const ETAT_INITIAL: EtatActivation = { statut: 'inactif' }
 
@@ -14,12 +17,15 @@ const champBase =
 
 /** SIREN et carte professionnelle : ce que la loi Hoguet demande, et rien de plus. */
 export function FormulaireActivation({ siren, cartePro }: { siren: string; cartePro: string }) {
+  const langue = useLangue()
+  const texte = choisir(langue, texteFr, texteEn)
+
   const [etat, envoyer, enCours] = useActionState(demanderLActivation, ETAT_INITIAL)
   const id = useId()
 
   if (etat.statut === 'demandee') {
     return (
-      <p role="status" className="bg-mint outlined rounded-xl px-4 py-3 text-[14px] font-semibold">
+      <p role="status" className="message-succes">
         {texte.succes}
       </p>
     )
@@ -30,10 +36,7 @@ export function FormulaireActivation({ siren, cartePro }: { siren: string; carte
   return (
     <form action={envoyer} noValidate className="flex flex-col gap-4">
       {etat.statut === 'erreur' ? (
-        <p
-          role="alert"
-          className="bg-flame outlined text-ink rounded-xl px-4 py-3 text-[14px] font-semibold"
-        >
+        <p role="alert" className="message-erreur">
           {etat.message}
         </p>
       ) : null}
@@ -73,14 +76,7 @@ export function FormulaireActivation({ siren, cartePro }: { siren: string; carte
       </div>
       <p className="text-muted text-[13px] font-medium">{texte.aide}</p>
 
-      <button
-        type="submit"
-        disabled={enCours}
-        className={cn(
-          'press outlined bg-cobalt shadow-brut rounded-brut cursor-pointer self-start px-8 py-4',
-          'text-[17px] font-bold text-white disabled:cursor-wait disabled:opacity-70',
-        )}
-      >
+      <button type="submit" disabled={enCours} className="btn btn-principal btn-grand self-start">
         {enCours ? texte.envoi : texte.bouton}
       </button>
     </form>

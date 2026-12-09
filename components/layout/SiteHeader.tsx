@@ -1,40 +1,71 @@
+'use client'
+
+import { useEffect, useRef } from 'react'
 import { Logo } from '@/components/brand/Logo'
-import { Button } from '@/components/ui/Button'
+import { AppelPrincipal } from '@/components/layout/AppelPrincipal'
+import { BarrePublics } from '@/components/layout/BarrePublics'
 import { MenuMobile } from '@/components/layout/MenuMobile'
-import { navLinks } from '@/lib/site'
+import * as navEn from '@/lib/content/en/navigation'
+import * as siteEn from '@/lib/content/en/site'
+import * as navFr from '@/lib/content/navigation'
+import { choisir, lien, type Langue } from '@/lib/i18n'
+import * as siteFr from '@/lib/site'
 
-export function SiteHeader() {
+/**
+ * En-tete du site public, pose par-dessus la premiere section.
+ *
+ * Transparent tant que la page n'a pas defile, puis sur fond creme. Le seul
+ * JavaScript pose `data-defile` ; la couleur du logo au repos se regle en CSS
+ * selon la premiere section de la page (voir `.entete` dans globals.css).
+ */
+export function SiteHeader({ langue = 'fr' }: { langue?: Langue }) {
+  const { barrePublics } = choisir(langue, navFr, navEn)
+  const { navLinks, chrome } = choisir(langue, siteFr, siteEn)
+  const ref = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const entete = ref.current
+    if (!entete) return
+    const suivre = () => {
+      entete.dataset.defile = window.scrollY > 24 ? 'true' : 'false'
+    }
+    suivre()
+    window.addEventListener('scroll', suivre, { passive: true })
+    return () => window.removeEventListener('scroll', suivre)
+  }, [])
+
   return (
-    <header className="bg-cream/90 sticky top-0 z-50 px-4 py-3 backdrop-blur-md md:px-10">
-      <nav
-        aria-label="Navigation principale"
-        className="bg-paper shadow-brut-sm outlined relative mx-auto flex max-w-[1200px] items-center justify-between gap-2 rounded-[14px] px-3 py-2 sm:px-5 md:px-6"
-      >
-        <Logo className="text-sm sm:text-lg md:text-xl" />
+    <header ref={ref} className="entete fixed inset-x-0 top-0 z-50">
+      <BarrePublics langue={langue} />
+      <div className="entete-fond">
+        <nav
+          aria-label={chrome.navigationPrincipale}
+          className="gouttiere relative flex h-[var(--entete-nav)] items-center justify-between gap-3"
+        >
+          <Logo langue={langue} className="entete-logo text-[1.6rem] max-[479px]:text-[1.4rem]" />
 
-        <div className="ml-auto flex items-center gap-4 text-sm font-semibold lg:gap-6">
-          <div className="hidden items-center gap-5 lg:flex">
+          <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-[0.375rem] lg:flex">
             {navLinks.map((link) => (
               <a
                 key={link.href}
-                href={link.href}
-                className="hover:text-cobalt inline-flex min-h-11 items-center transition-colors"
+                href={lien(langue, link.href)}
+                className="bg-paper text-ink hover:text-cobalt rounded-brut inline-flex items-center p-[0.625rem] text-[0.875rem] leading-[1.4] font-semibold uppercase transition-colors"
               >
                 {link.label}
               </a>
             ))}
           </div>
-          <Button
-            href="/demarrer"
-            tone="flame"
-            size="sm"
-            className="px-3 text-xs sm:px-5 sm:text-sm"
-          >
-            Démarrer
-          </Button>
-        </div>
-        <MenuMobile />
-      </nav>
+
+          <div className="flex items-center gap-2">
+            <AppelPrincipal
+              langue={langue}
+              libelle={barrePublics.cta}
+              className="hidden sm:inline-flex"
+            />
+            <MenuMobile langue={langue} />
+          </div>
+        </nav>
+      </div>
     </header>
   )
 }

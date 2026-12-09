@@ -1,10 +1,9 @@
-import { randomUUID } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { clientServeur } from '@/lib/acces/serveur'
 import { lireCorpsWebhook } from '@/lib/http/corps-webhook'
 import { etatDocage } from '@/lib/signature/client-docage'
-import { verifierJetonDocage } from '@/lib/signature/configuration-docage'
+import { jetonDocageAccepte } from '@/lib/signature/configuration-docage'
 import {
   modeSignature,
   prestataireActif,
@@ -23,16 +22,17 @@ const notification = z.looseObject({
 })
 
 /**
- * Webhook Docage. Docage ne signe pas ses appels : l'URL enregistree porte un
- * jeton secret, et la notification ne fait que reveiller la lecture de la
- * transaction. L'etat du registre ne change qu'au rapprochement, apres une
- * relecture authentifiee par la cle API.
+ * Webhook Docage. Docage ne signe pas ses appels (`WebhookDTO.url` seulement) :
+ * le jeton reste dans la query pour ne pas casser la production, et
+ * `Authorization: Bearer` est accepte en plus. La notification ne fait que
+ * reveiller la lecture de la transaction. L'etat du registre ne change qu'au
+ * rapprochement, apres une relecture authentifiee par la cle API.
  */
 export async function POST(requete: Request) {
   if (!registreSignatureActif() || prestataireActif() !== 'docage')
     return NextResponse.json({ recu: false }, { status: 503, headers })
   try {
-    if (!verifierJetonDocage(new URL(requete.url).searchParams.get('jeton')))
+    if (!jetonDocageAccepte(requete))
       return NextResponse.json({ recu: false }, { status: 401, headers })
     const mode = modeSignature()
     const corps = await lireCorpsWebhook(requete)
@@ -46,17 +46,18 @@ export async function POST(requete: Request) {
     const etat = lu.success ? etatDocage(lu.data.globalStatus ?? lu.data.GlobalStatus) : null
     if (!transaction || !etat) return NextResponse.json({ recu: false }, { status: 400, headers })
     const db = await clientServeur(AbortSignal.any([requete.signal, AbortSignal.timeout(5000)]))
-    // Docage ne donne aucun identifiant d'evenement : chaque appel est un reveil distinct.
-    const { data, error } = await db.rpc('enregistrer_evenement_signature', {
+    // Docage ne donne aucun identifiant d'evenement : la base en derive un de la
+    // transaction et de son etat (0085), et un rejeu ne fait que reveiller la lecture.
+    const { data, error } = await db.rpc('enregistrer_reveil_docage', {
       le_mode: mode,
-      evenement: randomUUID(),
       la_reference: transaction,
       le_statut: etat,
-      survenu: new Date().toISOString(),
     })
     if (error || !resultat.safeParse(data).success) throw new Error('Registre indisponible')
     return NextResponse.json({ recu: true }, { headers })
   } catch {
+    // Phrase fixe : le message d'erreur peut contenir l'URL, donc le jeton.
+    // Un journal applicatif n'accepte qu'un libelle constant.
     console.error('[signature] notification Docage a rejouer')
     return NextResponse.json({ recu: false }, { status: 503, headers })
   }
