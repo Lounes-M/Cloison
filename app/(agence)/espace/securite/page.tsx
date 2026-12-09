@@ -67,10 +67,12 @@ export default async function PageApplicationSecours() {
             {codes.titre}
           </h2>
           <p className="mb-4">{codes.aide}</p>
-          <p className="mb-4 font-bold">
-            {recuperation.etat === 'pret' ? codes.restant(recuperation.restant) : codes.aucun}
-          </p>
-          <FormulaireCodesRecuperation existant={recuperation.etat === 'pret'} />
+          <FormulaireCodesRecuperation
+            existant={recuperation.etat === 'pret'}
+            statut={
+              recuperation.etat === 'pret' ? codes.restant(recuperation.restant) : codes.aucun
+            }
+          />
         </section>
       ) : null}
     </div>

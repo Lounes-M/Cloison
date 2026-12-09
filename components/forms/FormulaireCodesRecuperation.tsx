@@ -14,7 +14,13 @@ import { useLangue } from '@/components/langue/LangueContexte'
  * vivent que dans l'etat de ce composant : les masquer le demonte, et aucune
  * page ne sait les relire.
  */
-export function FormulaireCodesRecuperation({ existant }: { existant: boolean }) {
+export function FormulaireCodesRecuperation({
+  existant,
+  statut,
+}: {
+  existant: boolean
+  statut: string
+}) {
   const t = choisir(useLangue(), tFr, tEn)
   const [masques, setMasques] = useState(false)
   return masques ? (
@@ -22,11 +28,19 @@ export function FormulaireCodesRecuperation({ existant }: { existant: boolean })
       {t.masques}
     </p>
   ) : (
-    <CreationCodes existant={existant} masquer={() => setMasques(true)} />
+    <CreationCodes existant={existant} statut={statut} masquer={() => setMasques(true)} />
   )
 }
 
-function CreationCodes({ existant, masquer }: { existant: boolean; masquer: () => void }) {
+function CreationCodes({
+  existant,
+  statut,
+  masquer,
+}: {
+  existant: boolean
+  statut: string
+  masquer: () => void
+}) {
   const t = choisir(useLangue(), tFr, tEn)
   const [etat, action, pending] = useActionState(gererCodesRecuperation, {})
   function telecharger() {
@@ -65,6 +79,8 @@ function CreationCodes({ existant, masquer }: { existant: boolean; masquer: () =
     )
   return (
     <form action={action} className="flex flex-col gap-4">
+      {/* Le decompte lu au chargement ne vaut plus une fois un jeu remis. */}
+      <p className="font-bold">{statut}</p>
       {existant ? (
         <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" name="accord" required disabled={pending} className="mt-1" />

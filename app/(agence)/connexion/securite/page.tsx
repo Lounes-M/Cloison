@@ -58,7 +58,13 @@ export default async function PageSecurite({
       ) : null}
       <div className="panneau-espace">
         {disponible ? (
-          <FormulaireSecurite initial={{ facteur }} facteurs={facteurs} />
+          // La cle remonte le formulaire quand les applications changent : apres
+          // une recuperation, il ne redemande pas le code d'une application retiree.
+          <FormulaireSecurite
+            key={facteur ?? 'sans-application'}
+            initial={{ facteur }}
+            facteurs={facteurs}
+          />
         ) : (
           <div className="flex flex-col gap-4">
             <p role="alert">{securite.indisponible}</p>
