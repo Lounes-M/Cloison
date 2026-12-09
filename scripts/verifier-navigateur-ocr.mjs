@@ -8,6 +8,7 @@ import { parcourirOcrSelectif } from './parcours-ocr-selectif.mjs'
 import { parcourirDepot } from './parcours-depot-navigateur.mjs'
 import { parcourirCalendrier } from './parcours-calendrier-navigateur.mjs'
 import { parcourirPilotage } from './parcours-pilotage-navigateur.mjs'
+import { parcourirChargement } from './parcours-chargement-navigateur.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
@@ -50,6 +51,8 @@ const dekFictive = Buffer.concat([
 const enveloppeFictive =
   '\\x' + Buffer.concat([nonceFictif, chiffreurFictif.getAuthTag(), dekFictive]).toString('hex')
 let panneInterface = false
+// Retard, en millisecondes, de chaque reponse du faux fournisseur.
+let lenteur = 0
 let brouillon = null
 let clesConnecteurs = []
 let examensDocumentaires = [],
@@ -71,6 +74,7 @@ let demandesMfa = [],
 const reutilisation = await fixtureReutilisation(id)
 const actes = fixtureActes(id, cleFictive)
 const api = createServer(async (req, res) => {
+  if (lenteur) await new Promise((r) => setTimeout(r, lenteur))
   const blocs = []
   for await (const bloc of req) blocs.push(bloc)
   const brut = Buffer.concat(blocs)
@@ -674,6 +678,11 @@ try {
           await parcourirPilotage(page, relais.site, id, moteur, largeur, {
             conflit: (v) => {
               conflitResponsable = v
+            },
+          })
+          await parcourirChargement(page, relais.site, moteur, largeur, {
+            lenteur: (v) => {
+              lenteur = v
             },
           })
           await parcourirPreferences(page, relais.site, moteur, largeur, (v) => {

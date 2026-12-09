@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { Logo } from '@/components/brand/Logo'
 import { BasculeLangue } from '@/components/langue/BasculeLangue'
 import { FournisseurLangue } from '@/components/langue/LangueContexte'
+import { ContenuEspace } from '@/components/layout/ContenuEspace'
 import { NavigationAgence } from '@/components/layout/NavigationAgence'
 import { logements as logementsEn } from '@/lib/content/en/logements'
 import { logements as logementsFr } from '@/lib/content/logements'
@@ -110,13 +111,7 @@ export async function CadreEspace({
             )}
           </div>
         </header>
-        <main
-          id="contenu-espace"
-          tabIndex={-1}
-          className="espace-content relative mx-auto flex w-full max-w-[1280px] flex-1 justify-center px-5 py-6 sm:px-8 md:py-10 lg:px-12"
-        >
-          {children}
-        </main>
+        <ContenuEspace libelle={t.chargement}>{children}</ContenuEspace>
         {footer}
         <nav
           aria-label={juridique.navigation}
