@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { verifierProduction } from '../scripts/verifier-production.mjs'
 
 let sequence = 0
-const empreinte = `sha256-${'A'.repeat(43)}=`
 const socle =
   "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; upgrade-insecure-requests; report-uri /api/securite/csp; report-to csp"
 function fixture(adresse: string) {
@@ -18,7 +17,7 @@ function fixture(adresse: string) {
     'cache-control': 'private, no-store',
     'content-type': 'text/html; charset=utf-8',
     'reporting-endpoints': 'csp="/api/securite/csp"',
-    'content-security-policy': `${socle}; style-src-elem 'self'; script-src ${prive ? `'nonce-${nonce}' 'strict-dynamic' 'self'` : chemin.startsWith('/api/') ? "'self'" : `'self' '${empreinte}'`}`,
+    'content-security-policy': `${socle}; style-src-elem 'self'; script-src ${prive ? `'nonce-${nonce}' 'strict-dynamic' 'self'` : chemin.startsWith('/api/') ? "'self'" : "'self' 'unsafe-inline'"}`,
   })
   if (chemin.startsWith('/api/')) return new Response(null, { status: 401, headers })
   if (['/espace', '/garant', '/locataire'].includes(chemin)) {
@@ -78,15 +77,14 @@ test.each([
 })
 
 test.each([
-  `${socle.replace("frame-ancestors 'none'; ", '')}; style-src-elem 'self'; script-src 'self' '${empreinte}'`,
-  `${socle.replace("default-src 'self'", 'default-src *')}; style-src-elem 'self'; script-src 'self' '${empreinte}'`,
-  `${socle}; style-src-elem 'self'; script-src 'self' '${empreinte}' 'unsafe-eval'`,
-  `${socle}; style-src-elem 'self'; script-src 'self' 'unsafe-inline'`,
-  `${socle}; style-src-elem 'self'; script-src 'self' '${empreinte}' https://tiers.example`,
-  `${socle}; style-src-elem 'self' 'unsafe-inline'; script-src 'self' '${empreinte}'`,
-  `${socle}; script-src 'self' '${empreinte}'`,
-  `${socle.replace('; report-to csp', '')}; style-src-elem 'self'; script-src 'self' '${empreinte}'`,
-  `${socle.replace('; report-uri /api/securite/csp', '')}; style-src-elem 'self'; script-src 'self' '${empreinte}'`,
+  `${socle.replace("frame-ancestors 'none'; ", '')}; style-src-elem 'self'; script-src 'self' 'unsafe-inline'`,
+  `${socle.replace("default-src 'self'", 'default-src *')}; style-src-elem 'self'; script-src 'self' 'unsafe-inline'`,
+  `${socle}; style-src-elem 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'`,
+  `${socle}; style-src-elem 'self'; script-src 'self' 'unsafe-inline' https://tiers.example`,
+  `${socle}; style-src-elem 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'`,
+  `${socle}; script-src 'self' 'unsafe-inline'`,
+  `${socle.replace('; report-to csp', '')}; style-src-elem 'self'; script-src 'self' 'unsafe-inline'`,
+  `${socle.replace('; report-uri /api/securite/csp', '')}; style-src-elem 'self'; script-src 'self' 'unsafe-inline'`,
 ])('refuse une CSP incomplete ou permissive %#', async (csp) => {
   const rapport = await verifierProduction(async (url) => {
     const r = fixture(String(url))

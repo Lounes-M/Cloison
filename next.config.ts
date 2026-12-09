@@ -1,11 +1,11 @@
 import type { NextConfig } from 'next'
 
 import {
-  PAGES_PRERENDUES,
   enteteReportingEndpoints,
   politiqueHorsPages,
   politiquePrerendue,
   sourceHorsPages,
+  sourcePagesPrerendues,
 } from './lib/securite/csp'
 
 /**
@@ -223,14 +223,12 @@ const nextConfig: NextConfig = {
         source: sourceHorsPages(),
         headers: [{ key: 'Content-Security-Policy', value: politiqueHorsPages() }],
       },
-      // Une regle par page prerendue. La valeur declaree ici admet encore les
-      // scripts en ligne : leurs empreintes ne se connaissent qu'une fois le
-      // HTML produit. `scripts/empreintes-csp.mjs` les releve a la fin du
-      // build et remplace cette valeur, page par page.
-      ...PAGES_PRERENDUES.map((page) => ({
-        source: page,
+      {
+        // Les pages prerendues : sans nonce, donc avec `'unsafe-inline'` pour
+        // les scripts que Next y pose. Voir `politiquePrerendue`.
+        source: sourcePagesPrerendues(),
         headers: [{ key: 'Content-Security-Policy', value: politiquePrerendue() }],
-      })),
+      },
     ]
   },
 }

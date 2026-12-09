@@ -119,7 +119,7 @@ export const config = {
   /**
    * Toute page rendue a chaque requete, et rien d'autre.
    *
-   * Les pages prerendues gardent leur propre politique, a empreintes,
+   * Les pages prerendues gardent leur propre politique, sans nonce,
    * declaree dans `next.config.ts` : les faire passer par ici leur couterait
    * un rendu dynamique par page vue.
    *

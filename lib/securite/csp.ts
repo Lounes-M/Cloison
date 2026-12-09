@@ -11,12 +11,13 @@
  * Deux politiques, parce que le site a deux natures.
  *
  * 1. Les pages prerendues au build, le marketing et les pages juridiques,
- *    n'ont pas de nonce par requete : leur HTML est fige. Leurs scripts en
- *    ligne, ceux que Next pose pour hydrater, sont autorises un par un, par
- *    leur empreinte SHA-256, relevee apres le build sur le HTML reellement
- *    produit et inscrite dans l'en-tete de chaque page
- *    (`scripts/empreintes-csp.mjs`). Un script injecte n'a pas l'empreinte
- *    d'un script connu : il ne s'execute pas.
+ *    n'ont pas de nonce par requete : leur HTML est fige, et les scripts en
+ *    ligne que Next y pose pour hydrater doivent passer par
+ *    `'unsafe-inline'`. C'est une protection partielle, et elle est honnete :
+ *    ces pages n'affichent rien qu'un tiers ait saisi. Les autoriser par
+ *    empreinte demande d'inscrire dans l'en-tete, apres le build, ce que le
+ *    build vient de produire : faisable en local, pas sur Vercel aujourd'hui
+ *    (voir `politiquePrerendue`).
  *
  * 2. Tout le reste est rendu a chaque requete : l'applicatif, agence et
  *    porteurs de lien, les pages publiques dynamiques (`/demarrer`,
@@ -62,14 +63,14 @@ export const SEGMENTS_APPLICATIFS = [
 ] as const
 
 /**
- * Les pages prerendues au build : les seules sous la politique a empreintes.
+ * Les pages prerendues au build : les seules sans nonce.
  *
  * Cette liste doit rester le miroir exact de ce que le build prerend. Une
  * page prerendue absente d'ici passerait par le proxy, recevrait une
  * politique a nonce que son HTML fige ne porte pas, et ses scripts seraient
- * refuses ; une page dynamique ecrite ici recevrait des empreintes qui ne
- * sont pas les siennes. `scripts/empreintes-csp.mjs` compare la liste au
- * build et le fait echouer dans les deux cas.
+ * refuses. Une page dynamique ecrite ici resterait sans nonce.
+ * `scripts/verifier-performance-publique.mjs` compare la liste au build et
+ * echoue dans les deux cas.
  */
 export const PAGES_PRERENDUES = [
   '/',
@@ -116,10 +117,15 @@ export function motifProxyReste(): string {
   return `/((?!${HORS_PAGES}|(?:${alternativePrerendues()})?$).*)`
 }
 
+/** Source Next des en-tetes des pages prerendues, et d'elles seules. */
+export function sourcePagesPrerendues(): string {
+  return `/((?:${alternativePrerendues()})?)`
+}
+
 /**
  * Source Next des en-tetes de ce qui n'est pas une page, hors applicatif :
- * routes d'API, fichiers, images de partage. Avec les pages prerendues, qui
- * ont chacune leur regle, c'est le complement exact du proxy. Deux en-tetes
+ * routes d'API, fichiers, images de partage. Avec les pages prerendues, c'est
+ * le complement exact du proxy. Deux en-tetes
  * CSP sur la meme reponse s'appliqueraient tous les deux : un test verifie
  * qu'un chemin ne recoit jamais deux politiques.
  */
@@ -182,52 +188,42 @@ function commun(production: boolean, stylesAdmis: readonly string[]): string[] {
   ]
 }
 
-/** Les empreintes des blocs en ligne d'une page prerendue, relevees au build. */
-export type EmpreintesEnLigne = { scripts: readonly string[]; styles: readonly string[] }
-
-const EMPREINTE = /^sha256-[A-Za-z0-9+/]{43}=$/
-
 /**
  * La politique d'une page prerendue.
  *
- * Avec ses empreintes, seuls nos fichiers et les scripts en ligne releves
- * dans son HTML s'executent. Sans empreintes, `'unsafe-inline'` reste : c'est
- * la valeur que `next.config.ts` declare, faute de connaitre un HTML qui
- * n'existe pas encore, et que `scripts/empreintes-csp.mjs` remplace a la fin
- * du build. Si ce remplacement n'avait pas lieu, la page marcherait comme
- * avant, et le controle de production le signalerait.
+ * `'unsafe-inline'` reste pour les scripts, et c'est la seule concession de
+ * ce module. La voie sans concession existe : relever, apres le build,
+ * l'empreinte SHA-256 de chaque script en ligne du HTML produit, et
+ * l'inscrire dans l'en-tete de la page. Elle a ete ecrite et verifiee en
+ * local, puis retiree : sur Vercel, le HTML prerendu n'est pas sous `.next`
+ * quand la commande de build rend la main, et rien de documente ne dit ou
+ * l'en-tete peut encore etre corrige. Une empreinte qui ne suit pas le HTML
+ * casse l'hydratation de tout le site public ; on ne pose pas cela a
+ * l'aveugle.
  *
  * `form-action 'self'` : les formulaires du site public ne soumettent qu'a
  * nous. Le paiement, qui redirige vers Stripe, vit dans l'applicatif.
  */
-export function politiquePrerendue(
-  production = process.env.NODE_ENV === 'production',
-  empreintes?: EmpreintesEnLigne,
-): string {
-  for (const empreinte of [...(empreintes?.scripts ?? []), ...(empreintes?.styles ?? [])]) {
-    if (!EMPREINTE.test(empreinte)) throw new Error('Empreinte CSP invalide.')
-  }
-  const scripts = empreintes
-    ? ["'self'", ...empreintes.scripts.map((e) => `'${e}'`)]
-    : ["'self'", "'unsafe-inline'"]
-  return [
-    ...commun(
-      production,
-      (empreintes?.styles ?? []).map((e) => `'${e}'`),
-    ),
-    production
-      ? `script-src ${scripts.join(' ')}`
-      : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://va.vercel-scripts.com",
-    "form-action 'self'",
-  ].join('; ')
+export function politiquePrerendue(production = process.env.NODE_ENV === 'production'): string {
+  return politiqueSansNonce(production, "'self' 'unsafe-inline'")
 }
 
 /**
  * La politique de ce qui n'est pas une page : aucun script en ligne n'y a sa
- * place, donc aucune empreinte et pas d'`'unsafe-inline'`.
+ * place.
  */
 export function politiqueHorsPages(production = process.env.NODE_ENV === 'production'): string {
-  return politiquePrerendue(production, { scripts: [], styles: [] })
+  return politiqueSansNonce(production, "'self'")
+}
+
+function politiqueSansNonce(production: boolean, scripts: string): string {
+  return [
+    ...commun(production, []),
+    production
+      ? `script-src ${scripts}`
+      : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://va.vercel-scripts.com",
+    "form-action 'self'",
+  ].join('; ')
 }
 
 /**

@@ -13,6 +13,7 @@ import {
   politiqueHorsPages,
   politiquePrerendue,
   sourceHorsPages,
+  sourcePagesPrerendues,
 } from '@/lib/securite/csp'
 
 /**
@@ -20,8 +21,7 @@ import {
  *
  * Ce qui se teste ici n'est pas qu'une politique existe, mais qu'elle
  * interdit ce qu'elle doit interdire, et que chaque page recoive une
- * politique et une seule : celle a empreintes si elle est prerendue, celle a
- * nonce sinon.
+ * politique et une seule : celle a nonce des qu'elle est rendue a la requete.
  */
 
 const racine = join(import.meta.dirname, '..')
@@ -89,37 +89,23 @@ describe('la politique de l applicatif', () => {
 })
 
 describe('la politique des pages prerendues', () => {
-  const script = 'sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
-  const style = 'sha256-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB='
-  const d = directives(politiquePrerendue(true, { scripts: [script], styles: [style] }))
+  const d = directives(politiquePrerendue(true))
 
-  test('seuls nos fichiers et les scripts releves au build s executent', () => {
-    expect(d.get('script-src')).toBe(`'self' '${script}'`)
-    expect(d.get('script-src')).not.toContain(`'unsafe-inline'`)
-    expect(d.get('script-src')).not.toContain(`'unsafe-eval'`)
+  test('elle admet les scripts en ligne de Next, et rien d autre', () => {
+    // Pas de nonce possible sur un HTML fige : c'est la concession documentee,
+    // et elle ne vaut que la ou aucun tiers ne saisit rien.
+    expect(d.get('script-src')).toBe(`'self' 'unsafe-inline'`)
   })
 
   test('un bloc de style injecte est refuse, un attribut reste admis', () => {
-    expect(d.get('style-src-elem')).toBe(`'self' '${style}'`)
-    expect(d.get('style-src-elem')).not.toContain(`'unsafe-inline'`)
+    expect(d.get('style-src-elem')).toBe(`'self'`)
     expect(d.get('style-src-attr')).toBe(`'unsafe-inline'`)
-  })
-
-  test('sans empreintes, la valeur provisoire du build garde les scripts en ligne', () => {
-    expect(directives(politiquePrerendue(true)).get('script-src')).toBe(`'self' 'unsafe-inline'`)
   })
 
   test('ce qui n est pas une page n admet aucun script en ligne', () => {
     const hors = directives(politiqueHorsPages(true))
     expect(hors.get('script-src')).toBe(`'self'`)
     expect(hors.get('style-src-elem')).toBe(`'self'`)
-  })
-
-  test('une empreinte mal formee n atteint jamais l en-tete', () => {
-    for (const mauvaise of ["sha256-abc'; script-src *", 'sha1-abc', `${script};`]) {
-      expect(() => politiquePrerendue(true, { scripts: [mauvaise], styles: [] })).toThrow()
-      expect(() => politiquePrerendue(true, { scripts: [], styles: [mauvaise] })).toThrow()
-    }
   })
 
   test('elle interdit la meme chose que l applicatif pour le reste', () => {
@@ -132,12 +118,15 @@ describe('la politique des pages prerendues', () => {
   })
 
   test('en developpement seulement, le rechargement a chaud passe', () => {
-    const dev = directives(politiquePrerendue(false, { scripts: [script], styles: [] }))
-    expect(dev.get('script-src')).toContain(`'unsafe-eval'`)
-    expect(dev.get('script-src')).toContain(`'unsafe-inline'`)
-    expect(dev.get('connect-src')).toContain('ws:')
-    expect(dev.has('upgrade-insecure-requests')).toBe(false)
-    expect(dev.has('style-src-elem')).toBe(false)
+    for (const dev of [
+      directives(politiquePrerendue(false)),
+      directives(politiqueHorsPages(false)),
+    ]) {
+      expect(dev.get('script-src')).toContain(`'unsafe-eval'`)
+      expect(dev.get('connect-src')).toContain('ws:')
+      expect(dev.has('upgrade-insecure-requests')).toBe(false)
+      expect(dev.has('style-src-elem')).toBe(false)
+    }
   })
 })
 
@@ -174,10 +163,8 @@ describe('chaque chemin recoit une politique et une seule', () => {
 
   /** La configuration pose-t-elle une politique statique sur ce chemin ? */
   const horsPages = new RegExp(`^${sourceHorsPages()}$`)
-  const statique = {
-    test: (chemin: string) =>
-      (PAGES_PRERENDUES as readonly string[]).includes(chemin) || horsPages.test(chemin),
-  }
+  const prerendues = new RegExp(`^${sourcePagesPrerendues()}$`)
+  const statique = { test: (chemin: string) => prerendues.test(chemin) || horsPages.test(chemin) }
 
   test('la liste, le proxy et les dossiers disent la meme chose', () => {
     const attendus = [...SEGMENTS_APPLICATIFS].sort()
@@ -191,26 +178,24 @@ describe('chaque chemin recoit une politique et une seule', () => {
     expect(motifs.filter((motif) => !motif.endsWith('/:path*'))).toEqual([motifProxyReste()])
   })
 
-  test('la configuration declare une regle par page prerendue, et une pour le reste', () => {
+  test('la configuration declare les deux regles, et elles ne se recouvrent pas', () => {
     const config = readFileSync(join(racine, 'next.config.ts'), 'utf8')
     expect(config).toContain('source: sourceHorsPages()')
-    expect(config).toContain('...PAGES_PRERENDUES.map((page) => ({')
-    for (const page of PAGES_PRERENDUES) expect(horsPages.test(page), page).toBe(false)
+    expect(config).toContain('source: sourcePagesPrerendues()')
+    for (const page of PAGES_PRERENDUES) {
+      expect(prerendues.test(page), page).toBe(true)
+      expect(horsPages.test(page), page).toBe(false)
+    }
   })
 
-  test('le build remplace la valeur provisoire par les empreintes', () => {
-    const paquet = JSON.parse(readFileSync(join(racine, 'package.json'), 'utf8'))
-    expect(paquet.scripts.build).toContain('next build && node scripts/empreintes-csp.mjs')
-  })
-
-  test('une page prerendue recoit les empreintes, jamais le nonce', () => {
+  test('une page prerendue ne passe pas par le proxy', () => {
     for (const page of PAGES_PRERENDUES) {
       expect(statique.test(page), page).toBe(true)
       expect(sousLeProxy(page), page).toBe(false)
     }
   })
 
-  test('une page rendue a la requete recoit le nonce, jamais les empreintes', () => {
+  test('une page rendue a la requete recoit le nonce, jamais la politique statique', () => {
     const dynamiques = [
       ...SEGMENTS_APPLICATIFS.flatMap((s) => [`/${s}`, `/${s}/quelque-chose`, `/${s}/a.b.c`]),
       '/demarrer',
