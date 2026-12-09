@@ -147,10 +147,14 @@ test.each([
   '/lien-invalide',
   '/demarrer',
   '/en/demarrer',
+  '/candidater/ABC123',
+  '/en/connexion',
+  '/espace-public',
+  '/nulle-part',
 ])('Next applique le proxy a %s', (url) => {
   expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url })).toBe(true)
 })
-test.each(['/demarrer', '/en/demarrer', '/demarrer/suite'])(
+test.each(['/demarrer', '/en/demarrer', '/demarrer/suite', '/espace-public', '/en/connexion'])(
   'Next applique le nonce a %s sans le retirer des moteurs',
   async (chemin) => {
     const reponse = await proxy(new NextRequest(`https://cloison.example.invalid${chemin}`))
@@ -163,8 +167,10 @@ test.each([
   '/en',
   '/agences',
   '/en/agences',
-  '/espace-public',
+  '/questions',
   '/api/paiement/webhook',
+  '/api/securite/csp',
+  '/opengraph-image',
   '/_next/static/app.js',
   '/favicon.ico',
 ])('Next exclut %s du proxy applicatif', (url) => {

@@ -196,12 +196,20 @@ describe('la route', () => {
     expect(reponse.headers.get('cache-control')).toBe('no-store')
     expect(journal).toHaveBeenCalledTimes(1)
     const ligne = String(journal.mock.calls[0]![0])
-    expect(ligne).toBe(
-      '[csp] {"directive":"script-src","bloque":"inline","page":"/lien","source":"","ligne":null,"mode":"enforce"}',
-    )
+    expect(ligne).toBe('[csp] refus script en ligne, page a nonce')
     for (const interdit of ['SECRET', 'secret-de-session', '203.0.113.7', 'Reconnaissable']) {
       expect(ligne).not.toContain(interdit)
     }
+  })
+
+  test('le libelle dit la directive, la nature et la politique, rien de plus', async () => {
+    const corps = ancien({
+      'document-uri': 'https://cloison.immo/en/agences',
+      'effective-directive': 'style-src-elem',
+      'blocked-uri': 'https://tiers.example/feuille.css',
+    })
+    await POST(requete(corps))
+    expect(journal.mock.calls[0]).toEqual(['[csp] refus style par adresse, page prerendue'])
   })
 
   test('l API Reporting est acceptee', async () => {
