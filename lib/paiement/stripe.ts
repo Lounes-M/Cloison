@@ -21,7 +21,7 @@ import { env } from '@/lib/env'
  */
 
 /** Version d'API figee : une montee du SDK ne la change jamais en silence. */
-const VERSION_API = '2026-09-30.endive'
+const VERSION_API = '2026-11-18.endive'
 
 function stripe(): Stripe {
   return new Stripe(env.stripeSecretKey, {

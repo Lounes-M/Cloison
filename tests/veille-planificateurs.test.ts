@@ -247,7 +247,7 @@ test.each([
     'absente',
     { dernier_passage: ilYA(1700), derniere_reussite: ilYA(1700), etapes_en_echec: [] },
     '[Cloison] Supervision GitHub à l’arrêt depuis 1 j 4 h',
-    'Aucun passage planifié',
+    'cloison-supervision-github',
   ],
   [
     'en_echec',
