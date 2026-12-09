@@ -7,6 +7,10 @@ import { contexteApplicationSecours } from '@/lib/agences/application-secours'
 import { applicationSecours as tFr } from '@/lib/content/application-secours'
 import { securite as securiteEn } from '@/lib/content/en/securite'
 import { applicationSecours as tEn } from '@/lib/content/en/application-secours'
+import { codesRecuperation as codesFr } from '@/lib/content/codes-recuperation'
+import { codesRecuperation as codesEn } from '@/lib/content/en/codes-recuperation'
+import { lireCodesRecuperation } from '@/lib/agences/codes-recuperation'
+import { FormulaireCodesRecuperation } from '@/components/forms/FormulaireCodesRecuperation'
 import { choisir } from '@/lib/i18n'
 import { langueEspace, titreEspace } from '@/lib/langue-espace'
 
@@ -16,7 +20,13 @@ export default async function PageApplicationSecours() {
   const t = choisir(langue, tFr, tEn)
   const securite = choisir(langue, securiteFr, securiteEn)
 
+  const codes = choisir(langue, codesFr, codesEn)
+
   const c = await contexteApplicationSecours().catch(() => null)
+  // Sans la migration 0062 ou en cas de panne, la section se retire seule.
+  const recuperation = c
+    ? await lireCodesRecuperation().catch(() => ({ etat: 'indisponible' as const }))
+    : null
   return (
     <div className="page-espace w-full max-w-[880px]">
       <EnteteEspace titre={t.titre} etiquette={t.etiquette}>
@@ -51,6 +61,18 @@ export default async function PageApplicationSecours() {
           <FormulaireApplicationSecours facteur={c.attente?.id} />
         )}
       </div>
+      {recuperation && recuperation.etat !== 'indisponible' ? (
+        <section className="panneau-espace mt-6" aria-labelledby="codes-recuperation">
+          <h2 id="codes-recuperation" className="mb-3 text-xl font-bold">
+            {codes.titre}
+          </h2>
+          <p className="mb-4">{codes.aide}</p>
+          <p className="mb-4 font-bold">
+            {recuperation.etat === 'pret' ? codes.restant(recuperation.restant) : codes.aucun}
+          </p>
+          <FormulaireCodesRecuperation existant={recuperation.etat === 'pret'} />
+        </section>
+      ) : null}
     </div>
   )
 }
