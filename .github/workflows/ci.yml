@@ -17,10 +17,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: Typecheck · Lint · Format · Typo · Tests · Build · Secrets
+  verifications:
+    name: Typecheck · Lint · Format · Typo · Build · Secrets
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -54,12 +54,6 @@ jobs:
       - name: Typographie
         run: npm run check:typo
 
-      # Les tests tournent avant le build : ils portent sur les regles d'acces,
-      # et rien ne sert de construire une application dont le cloisonnement a
-      # cede. PGlite embarque Postgres, aucun service a demarrer ici.
-      - name: Tests
-        run: npm run test
-
       - name: Build
         run: npm run build
 
@@ -75,6 +69,56 @@ jobs:
       # navigateur existent, donc la seule ou une fuite reelle peut etre vue.
       - name: Fuites dans le bundle client
         run: npm run check:env
+
+  # La suite complete, decoupee en lots qui tournent chacun sur sa propre
+  # machine. A l'interieur d'un lot, rien ne change : un fichier a la fois
+  # (fileParallelism: false), donc aucune base PGlite ne dispute la memoire
+  # d'une autre. Vitest repartit les fichiers lui-meme : un test ajoute tombe
+  # dans un lot sans rien declarer ici. Pour changer le nombre de lots,
+  # modifier `lot` et `LOTS` ensemble.
+  tests:
+    name: Tests lot ${{ matrix.lot }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # Un lot en echec n'interrompt pas les autres : on veut la liste entiere
+      # des tests casses en un seul passage.
+      fail-fast: false
+      matrix:
+        lot: [1, 2, 3, 4]
+    env:
+      LOTS: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # PGlite embarque Postgres, aucun service a demarrer ici.
+      - name: Tests
+        run: npx vitest run --shard=${{ matrix.lot }}/${{ env.LOTS }}
+
+  # Le controle exige par la protection de main garde son nom. Il ne fait plus
+  # le travail lui-meme : il constate que les verifications et tous les lots
+  # de tests ont reussi. `always()` est indispensable : sans lui, un lot en
+  # echec ferait sauter ce job, et un controle saute compte comme reussi.
+  verify:
+    name: Typecheck · Lint · Format · Typo · Tests · Build · Secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [verifications, tests]
+    if: always()
+    steps:
+      - name: Verifications et lots de tests tous reussis
+        env:
+          VERIFICATIONS: ${{ needs.verifications.result }}
+          TESTS: ${{ needs.tests.result }}
+        run: |
+          echo "verifications: $VERIFICATIONS, tests: $TESTS"
+          test "$VERIFICATIONS" = success && test "$TESTS" = success
 
   interface:
     name: Interface Chromium Firefox WebKit
