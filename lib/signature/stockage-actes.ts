@@ -1,6 +1,7 @@
 import 'server-only'
 import { SignJWT } from 'jose'
 import { createClient } from '@supabase/supabase-js'
+import { instantEmission } from '@/lib/acces/emission-jwt'
 import { env } from '@/lib/env'
 import { fetchBorne } from '@/lib/http/fetch-borne'
 import { referenceFichierActe, type FichierActe } from './archive-format'
@@ -9,7 +10,7 @@ export async function stockageActe(reference: FichierActe, signal: AbortSignal) 
   const f = referenceFichierActe.parse(reference)
   const jeton = await new SignJWT({ role: 'archive_signature', fichier_signature: f.id })
     .setProtectedHeader({ alg: 'HS256' })
-    .setIssuedAt()
+    .setIssuedAt(instantEmission())
     .setExpirationTime('5m')
     .sign(new TextEncoder().encode(env.supabaseJwtSecret))
   const client = createClient(env.supabaseUrl, env.supabasePublishableKey, {
