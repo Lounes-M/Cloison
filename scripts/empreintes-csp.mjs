@@ -3,8 +3,6 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
-import { PAGES_PRERENDUES, politiquePrerendue } from '../lib/securite/csp.ts'
-
 // A lancer apres `next build`.
 //
 // Les pages prerendues n'ont pas de nonce : leurs scripts en ligne sont
@@ -64,7 +62,8 @@ function fichierDe(page) {
   return join(app, page === '/' ? 'index.html' : `${page.slice(1)}.html`)
 }
 
-if (import.meta.main) {
+async function inscrire() {
+  const { PAGES_PRERENDUES, politiquePrerendue } = await import('../lib/securite/csp.ts')
   assert.ok(existsSync(manifeste), 'Lancer `next build` avant ce script')
   assert.deepEqual(
     pagesPrerendues(),
@@ -97,4 +96,15 @@ if (import.meta.main) {
   console.log(
     `CSP : ${PAGES_PRERENDUES.length} pages prerendues, ${total} scripts en ligne autorises par empreinte.`,
   )
+}
+
+// Diagnostic temporaire : l'apercu Vercel echoue sans journal lisible d'ici.
+// Avec `--tolerant`, un echec de ce script ne fait pas echouer le build.
+if (import.meta.main) {
+  try {
+    await inscrire()
+  } catch (erreur) {
+    if (!process.argv.includes('--tolerant')) throw erreur
+    console.error('CSP : empreintes non inscrites', erreur)
+  }
 }
