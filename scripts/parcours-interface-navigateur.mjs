@@ -450,7 +450,7 @@ export async function parcourirInterface(
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'contenu')
   await visiter('/questions', 'questions', false)
   await visiter('/intelligence-artificielle', 'intelligence-artificielle', false)
-  for (const juridique of ['mentions-legales', 'confidentialite', 'conditions'])
+  for (const juridique of ['mentions-legales', 'confidentialite', 'conditions', 'accessibilite'])
     await visiter('/' + juridique, juridique, false)
   // La version anglaise passe la meme revue que la francaise, page par page.
   for (const chemin of [
@@ -463,6 +463,7 @@ export async function parcourirInterface(
     '/mentions-legales',
     '/confidentialite',
     '/conditions',
+    '/accessibilite',
   ])
     await visiter(
       '/en' + chemin,
