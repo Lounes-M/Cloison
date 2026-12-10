@@ -36,6 +36,7 @@ const PRERENDUES = [
   '/mentions-legales',
   '/confidentialite',
   '/conditions',
+  '/accessibilite',
 ]
 
 /** Pages publiques rendues a la demande, par construction (nonce, session). */
@@ -133,6 +134,21 @@ async function verifierPrerendu() {
     [],
     'Pages publiques rendues a chaque visite au lieu d etre prerendues. ' +
       'Cherche une lecture de cookie, d en-tete ou `connection()` dans un composant partage.',
+  )
+  // La politique de securite : `PAGES_PRERENDUES` (lib/securite/csp.ts) et le
+  // motif du proxy doivent nommer exactement les pages prerendues. Une page
+  // prerendue oubliee recevrait un nonce que son HTML fige ne porte pas.
+  const source = await readFile('lib/securite/csp.ts', 'utf8')
+  const bloc = /export const PAGES_PRERENDUES = \[([^\]]*)\]/.exec(source)
+  assert(bloc, 'PAGES_PRERENDUES introuvable dans lib/securite/csp.ts')
+  const declarees = [...bloc[1].matchAll(/'([^']+)'/g)].map((m) => m[1]).sort()
+  const pages = [...prerendues]
+    .filter((chemin) => !/^\/_|^\/(?:opengraph|twitter)-image$|\.\w+$/.test(chemin))
+    .sort()
+  assert.deepEqual(
+    declarees,
+    pages,
+    'PAGES_PRERENDUES (lib/securite/csp.ts) et le motif du proxy doivent lister exactement les pages prerendues',
   )
   // Contre-preuve : le manifeste distingue bien les pages a la demande.
   for (const chemin of A_LA_DEMANDE)
