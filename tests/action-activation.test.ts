@@ -5,10 +5,15 @@ const d = vi.hoisted(() => ({
   controler: vi.fn(),
   notifier: vi.fn(),
   revalider: vi.fn(),
+  autresDuSiren: vi.fn(),
 }))
 vi.mock('@/lib/agences/contexte', () => ({ contexteAgence: d.contexte }))
 vi.mock('@/lib/agences/controle-siren', () => ({ controlerSiren: d.controler }))
 vi.mock('@/lib/courriels/activation', () => ({ notifierDemandeActivation: d.notifier }))
+// Le compte des agences au meme SIREN est lu par le serveur, jamais par l'agence.
+vi.mock('@/lib/acces/serveur', () => ({
+  clientServeur: async () => ({ rpc: d.autresDuSiren }),
+}))
 vi.mock('next/cache', () => ({ revalidatePath: d.revalider }))
 
 import { demanderLActivation } from '@/lib/agences/action-activation'
@@ -19,7 +24,12 @@ import { messageDefaut, messagesServeur } from '@/lib/content/en/messages'
  * demande est ecrite avant d'etre notifiee, et zero ligne modifiee (un membre,
  * sous la politique de la base) n'est jamais un succes.
  */
-const agence = { id: 'agence-1', nom: 'Agence du Port', domaine: 'port.example' }
+const agence = {
+  id: 'agence-1',
+  nom: 'Agence du Port',
+  domaine: 'port.example',
+  adresseIndependante: null,
+}
 const REFUS = 'Seul un administrateur de l’agence peut demander l’activation.'
 
 type Reponse = { data: unknown; error: unknown }
@@ -73,6 +83,7 @@ beforeEach(() => {
     email: 'admin@port.example',
   })
   d.controler.mockResolvedValue({ etat: 'indisponible' })
+  d.autresDuSiren.mockResolvedValue({ data: 2, error: null })
   d.notifier.mockResolvedValue(true)
 })
 
@@ -209,6 +220,8 @@ test('la notification porte la demande, le controle SIREN et les essais comptes'
     agenceId: agence.id,
     nom: agence.nom,
     domaine: agence.domaine,
+    adresseIndependante: null,
+    autresAgencesDuSiren: 2,
     siren: '552100554',
     cartePro: 'CPI 7501 2018',
     demandeePar: 'admin@port.example',
@@ -235,4 +248,11 @@ test('la demande est ecrite avant d etre notifiee, et un courriel perdu ne la de
   expect(await envoyer()).toEqual({ statut: 'demandee' })
   expect(d.notifier).toHaveBeenCalledTimes(1)
   expect(d.revalider).toHaveBeenCalledWith('/espace')
+})
+
+test('un compte de SIREN illisible part comme inconnu, jamais comme zero', async () => {
+  d.autresDuSiren.mockResolvedValue({ data: null, error: { message: 'prive' } })
+  expect(await envoyer()).toEqual({ statut: 'demandee' })
+  expect(d.autresDuSiren).toHaveBeenCalledWith('autres_agences_du_siren', { l_agence: agence.id })
+  expect(d.notifier.mock.calls[0]![0].autresAgencesDuSiren).toBeNull()
 })
