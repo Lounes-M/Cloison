@@ -116,10 +116,31 @@ test('le neuvieme fichier du dossier dans la fenetre est refuse', async () => {
   for (let i = 0; i < 8; i++) expect(await reserver()).toBe(true)
   expect(await reserver()).toBe(false)
 })
-test('le budget global partage avec l agence refuse aussi le garant', async () => {
+test('le budget global des garants refuse le garant sans toucher a celui des agences', async () => {
+  await db.query(
+    "insert into debits(cle,fenetre,compte) values('ocr:global:garants',date_bin(interval '10 minutes',clock_timestamp(),timestamptz 'epoch'),50)",
+  )
+  await devenirPorteur(db, dossier, 'garant')
+  expect(await reserver()).toBe(false)
+  await redevenirProprietaire(db)
+  expect(
+    (await db.query("select count(*)::int n from debits where cle='ocr:global:partage'")).rows[0],
+  ).toEqual({ n: 0 })
+})
+// Constat de la revue du 24 novembre 2026 : avant la 0101, un seul compteur
+// servait aux deux usages, et l'un pouvait priver l'autre.
+test('le budget des agences epuise ne prive pas le garant, et le garant n y compte pas', async () => {
   await db.query(
     "insert into debits(cle,fenetre,compte) values('ocr:global:partage',date_bin(interval '10 minutes',clock_timestamp(),timestamptz 'epoch'),100)",
   )
   await devenirPorteur(db, dossier, 'garant')
-  expect(await reserver()).toBe(false)
+  expect(await reserver()).toBe(true)
+  await redevenirProprietaire(db)
+  expect(
+    (await db.query("select cle,compte from debits where cle like 'ocr:global:%' order by cle"))
+      .rows,
+  ).toEqual([
+    { cle: 'ocr:global:garants', compte: 1 },
+    { cle: 'ocr:global:partage', compte: 100 },
+  ])
 })
