@@ -142,6 +142,6 @@ export const config = {
     '/lien-invalide/:path*',
     '/remise-donnees/:path*',
     '/exploitation/:path*',
-    '/((?!api(?:/|$)|_next(?:/|$)|opengraph-image$|twitter-image$|.*\\.\\w+$|(?:agences|conditions|confidentialite|intelligence-artificielle|mentions-legales|questions|en|en/agences|en/conditions|en/confidentialite|en/intelligence-artificielle|en/mentions-legales|en/questions)?$).*)',
+    '/((?!api(?:/|$)|_next(?:/|$)|opengraph-image$|twitter-image$|.*\\.\\w+$|(?:accessibilite|agences|conditions|confidentialite|intelligence-artificielle|mentions-legales|questions|en|en/accessibilite|en/agences|en/conditions|en/confidentialite|en/intelligence-artificielle|en/mentions-legales|en/questions)?$).*)',
   ],
 }

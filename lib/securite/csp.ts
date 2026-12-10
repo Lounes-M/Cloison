@@ -75,6 +75,7 @@ export const SEGMENTS_APPLICATIFS = [
  */
 export const PAGES_PRERENDUES = [
   '/',
+  '/accessibilite',
   '/agences',
   '/conditions',
   '/confidentialite',
@@ -82,6 +83,7 @@ export const PAGES_PRERENDUES = [
   '/mentions-legales',
   '/questions',
   '/en',
+  '/en/accessibilite',
   '/en/agences',
   '/en/conditions',
   '/en/confidentialite',
