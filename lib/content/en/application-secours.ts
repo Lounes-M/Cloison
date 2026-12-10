@@ -9,7 +9,7 @@ export const applicationSecours: Textes<typeof Fr> = {
   aideTest:
     'Test a code from your backup device before relying on it. The check may sign out your other sessions.',
   perte:
-    'If you have lost all your devices, contact support through the usual channel. An email address alone is not enough to restore access. Verified apps cannot be removed for now.',
+    'If you have lost all your devices, use a recovery code when signing in. Without a code, contact support through the usual channel. An email address alone is not enough to restore access. Verified apps cannot be removed for now.',
   incertain: 'The result cannot be confirmed. Refresh the page before starting again.',
   titre: 'Backup app',
   aide: 'Add a second app on another device so you can sign in if your usual device is lost.',

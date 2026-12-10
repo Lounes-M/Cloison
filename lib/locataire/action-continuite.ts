@@ -71,7 +71,7 @@ export async function rattacherMonDossier(
     !porteur ||
     porteur.capacite.partie !== 'locataire' ||
     form.get('accord') !== 'on' ||
-    // Un domaine, ou l'adresse entiere d'une agence independante (0105).
+    // Un domaine, ou l'adresse entiere d'une agence independante (0106).
     domaine.length > 180 ||
     !/^([a-z0-9._%+-]+@)?[a-z0-9.-]+\.[a-z]{2,}$/.test(domaine)
   )

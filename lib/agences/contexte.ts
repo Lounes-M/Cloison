@@ -66,7 +66,7 @@ export async function contexteAgence(): Promise<ContexteAgence> {
       .eq('utilisateur_id', utilisateur.id)
       .maybeSingle(),
   ])
-  // Entre le deploiement et l'application de la 0105, la colonne n'existe pas
+  // Entre le deploiement et l'application de la 0106, la colonne n'existe pas
   // encore : sans cette seconde lecture, toutes les agences seraient renvoyees
   // a la connexion pendant ce laps de temps.
   const { data } = lecture.error ? await lireAgence(COLONNES) : lecture
