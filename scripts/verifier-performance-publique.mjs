@@ -36,6 +36,7 @@ const PRERENDUES = [
   '/mentions-legales',
   '/confidentialite',
   '/conditions',
+  '/accessibilite',
 ]
 
 /** Pages publiques rendues a la demande, par construction (nonce, session). */
