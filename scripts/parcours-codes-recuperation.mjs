@@ -21,7 +21,35 @@ export async function parcourirCodesRecuperation(page, site, moteur, largeur, fi
       .click()
     const liste = section.getByRole('list', { name: 'Vos codes à usage unique', exact: true })
     await liste.waitFor()
+    // DIAGNOSTIC TEMPORAIRE : localiser le plantage de page sous Firefox.
+    const trace = (m) => console.log(`TRACE ${moteur.name()} ${largeur} ${m}`)
+    page.on('crash', () => trace('crash'))
+    page.on('pageerror', (e) => trace('pageerror ' + e.message))
+    page.on('console', (m) => m.type() === 'error' && trace('console ' + m.text()))
+    page.on('requestfailed', (r) => trace('requestfailed ' + r.url()))
+    trace('liste visible')
+    trace('html ' + (await section.innerHTML().catch((e) => 'ERR ' + e.message)).length)
+    await page.waitForTimeout(1500)
+    trace('apres attente')
+    trace(
+      'nb li ' +
+        (await liste
+          .locator('li')
+          .count()
+          .catch((e) => 'ERR ' + e.message)),
+    )
+    trace(
+      'premier ' +
+        (
+          await liste
+            .locator('li')
+            .first()
+            .textContent()
+            .catch((e) => 'ERR ' + e.message)
+        )?.length,
+    )
     const codes = await liste.getByRole('listitem').allTextContents()
+    trace('codes lus')
     assert.equal(codes.length, 10)
     assert.equal(new Set(codes).size, 10)
     for (const code of codes) assert.match(code, /^([a-hjkmnp-z2-9]{4}-){3}[a-hjkmnp-z2-9]{4}$/)
