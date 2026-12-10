@@ -13,6 +13,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { chemin: '/mentions-legales', changeFrequency: 'monthly', priority: 0.3 },
     { chemin: '/confidentialite', changeFrequency: 'monthly', priority: 0.3 },
     { chemin: '/conditions', changeFrequency: 'monthly', priority: 0.3 },
+    { chemin: '/accessibilite', changeFrequency: 'monthly', priority: 0.3 },
   ] as const
   const adresse = (langue: Langue, chemin: string) => {
     const relatif = lien(langue, chemin)

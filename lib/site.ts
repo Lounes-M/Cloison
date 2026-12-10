@@ -30,6 +30,7 @@ export const footerLinks = [
   { label: 'Mentions légales', href: '/mentions-legales' },
   { label: 'Confidentialité', href: '/confidentialite' },
   { label: 'Conditions', href: '/conditions' },
+  { label: 'Accessibilité', href: '/accessibilite' },
 ] as const
 
 /** Les libelles d'interface qui ne vivent dans aucun fichier de contenu. */
