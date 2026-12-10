@@ -30,5 +30,5 @@ export const securite = {
       'Ajoutez ensuite une application de secours sur un second appareil, depuis les réglages de votre espace : elle vous évite d’attendre une réinitialisation si vous perdez votre téléphone.',
   },
   perte:
-    'Téléphone perdu ? Un administrateur de votre agence peut réinitialiser votre double authentification depuis la page des collaborateurs. S’il n’y en a pas d’autre, écrivez au support.',
+    'Sans code de récupération ? Un administrateur de votre agence peut réinitialiser votre double authentification depuis la page des collaborateurs. S’il n’y en a pas d’autre, écrivez au support.',
 }
