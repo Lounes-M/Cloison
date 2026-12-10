@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { clientAgence, utilisateurCourant } from '@/lib/acces/agence'
 
 /**
- * Les codes de recuperation du second facteur (migration 0103).
+ * Les codes de recuperation du second facteur (migration 0105).
  *
  * Supabase Auth ne les ouvre pas aux projets heberges : Cloison tient donc
  * les siens. Les codes sont tires ici, montres une seule fois, et seule leur

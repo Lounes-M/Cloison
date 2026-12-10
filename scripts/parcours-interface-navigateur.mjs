@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { SignJWT } from 'jose'
 import { createHmac } from 'node:crypto'
 import { parcourirSupport } from './parcours-support-navigateur.mjs'
+import { parcourirConsoleExploitation } from './fixture-console-exploitation.mjs'
 import { auditerAccessibilite, verifierDetectionAccessibilite } from './audit-accessibilite.mjs'
 import {
   parcourirPauseMouvement,
@@ -112,7 +113,11 @@ export async function parcourirInterface(
     routesVues.add(
       chemin
         .replace(/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/g, '[id]')
-        .replace(/^(\/en)?\/candidater\/[a-f0-9]{32}$/, '$1/candidater/[code]'),
+        .replace(/^(\/en)?\/candidater\/[a-f0-9]{32}$/, '$1/candidater/[code]')
+        .replace(
+          /^\/exploitation\/paiements\/cs_[A-Za-z0-9_]+$/,
+          '/exploitation/paiements/[reference]',
+        ),
     )
     await page.goto(site + chemin)
     await page.locator('h1').first().waitFor()
@@ -267,6 +272,7 @@ export async function parcourirInterface(
   await visiter(`/espace/colocations/${id}`, 'colocation')
   await page.getByRole('link', { name: 'OCRFICTIF', exact: true }).waitFor()
   await page.getByText('Les parts font', { exact: false }).waitFor()
+  await parcourirConsoleExploitation(page, visiter, id)
   await visiter('/espace/collaborateurs', 'collaborateurs')
   await visiter('/espace/connecteurs', 'connecteurs')
   await page.getByRole('heading', { name: 'Apimo', exact: true }).waitFor()

@@ -22,6 +22,7 @@ import { parcourirHistoriqueResponsables } from './parcours-historique-responsab
 import { parcourirPreferences } from './parcours-preferences-navigateur.mjs'
 import { parcourirRappels } from './parcours-rappels-navigateur.mjs'
 import { parcourirInterface } from './parcours-interface-navigateur.mjs'
+import { reponseConsoleExploitation } from './fixture-console-exploitation.mjs'
 import { parcourirChoixMfa } from './parcours-choix-mfa.mjs'
 import { parcourirApplicationSecours } from './parcours-application-secours.mjs'
 import { parcourirCodesRecuperation } from './parcours-codes-recuperation.mjs'
@@ -441,6 +442,12 @@ const api = createServer(async (req, res) => {
     assert.equal(entree.le_connecteur, id)
     clesConnecteurs = clesConnecteurs.map((c) => ({ ...c, revoque_le: new Date().toISOString() }))
     valeur = true
+  } else if (path.includes('/rpc/exploita')) {
+    valeur = reponseConsoleExploitation(path, id)
+    if (valeur === undefined) {
+      res.writeHead(404).end('{}')
+      return
+    }
   } else if (
     ![
       '/rest/v1/engagements',

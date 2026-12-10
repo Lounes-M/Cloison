@@ -4,7 +4,7 @@ import { beforeEach, expect, test } from 'vitest'
 import { baseDEssai, redevenirProprietaire, refus } from './base'
 
 /**
- * Les codes de recuperation du second facteur (0103).
+ * Les codes de recuperation du second facteur (0105).
  *
  * Un code retire des facteurs d'authentification : comme pour la
  * reinitialisation par un administrateur, les refus passent avant le succes.
