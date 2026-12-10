@@ -7,7 +7,7 @@ import Stripe from 'stripe'
 // Ce lanceur n'est appele par aucune tache planifiee, aucune route ni aucun autre script.
 
 const FORMAT = 'cloison-remboursement-prorata-v1'
-const VERSION_API = '2026-09-30.endive'
+const VERSION_API = '2026-11-18.endive'
 const VALIDITE = 24 * 60 * 60 * 1000
 const invalide = () => new Error('Remboursement invalide')
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i

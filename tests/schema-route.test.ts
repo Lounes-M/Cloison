@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import reference from '@/lib/exploitation/schema-production.json'
-import { schemaConforme } from '@/lib/exploitation/schema'
+import { categoriesEnEcart, schemaConforme } from '@/lib/exploitation/schema'
 const h = vi.hoisted(() => ({
   rpc: vi.fn(),
   client: vi.fn(),
@@ -93,7 +93,14 @@ for (const cas of ['derive', 'erreur', 'exception', 'champ-prive']) {
     if (cas === 'erreur') h.rpc.mockResolvedValue({ data: reference, error: { message: prive } })
     if (cas === 'derive')
       h.rpc.mockResolvedValue({
-        data: { ...reference, empreintes: { ...reference.empreintes, tables: '0'.repeat(64) } },
+        data: {
+          ...reference,
+          empreintes: {
+            ...reference.empreintes,
+            tables: '0'.repeat(64),
+            fonctions: '1'.repeat(64),
+          },
+        },
         error: null,
       })
     if (cas === 'champ-prive')
@@ -106,7 +113,11 @@ for (const cas of ['derive', 'erreur', 'exception', 'champ-prive']) {
     expect(r.status).toBe(503)
     expect(await r.json()).toEqual({ conforme: false })
     expect(r.headers.get('cache-control')).toBe('no-store')
-    expect(log).toHaveBeenCalledExactlyOnceWith('[schema] controle indisponible ou derive detectee')
+    expect(log.mock.calls).toEqual(
+      cas === 'derive'
+        ? [['[schema] derive detectee : tables'], ['[schema] derive detectee : fonctions']]
+        : [['[schema] controle indisponible']],
+    )
   })
 }
 test('les empreintes incompletes ou malformees et references invalides ne sont jamais conformes', () => {
@@ -123,5 +134,7 @@ test('les empreintes incompletes ou malformees et references invalides ne sont j
     expect(schemaConforme(r, reference)).toBe(false)
     expect(schemaConforme(reference, r)).toBe(false)
     expect(schemaConforme(r, r)).toBe(false)
+    expect(categoriesEnEcart(r, reference)).toBeNull()
+    expect(categoriesEnEcart(reference, r)).toBeNull()
   }
 })
