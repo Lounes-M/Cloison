@@ -231,15 +231,16 @@ describe('ce que la base decide', () => {
     expect(demande[0]).toEqual({ approuvee: false, membres: 0 })
   })
 
-  test('les fournisseurs grand public ajoutes en 0064 ne creent pas d agence', async () => {
+  test('les fournisseurs grand public ajoutes en 0064 creent une agence independante', async () => {
     const BOX = '66666666-6666-6666-6666-666666666666'
     await db.exec(
       `insert into auth.users (id, email, email_confirmed_at) values ('${BOX}', 'jean@bbox.fr', now())`,
     )
     await devenir(db, 'authenticated', BOX)
-    expect(await refus(db, `select public.rejoindre_ou_creer_agence('Chez moi')`)).toContain(
-      'adresse professionnelle',
-    )
+    await db.query(`select public.rejoindre_ou_creer_agence('Chez moi')`)
+    await redevenirProprietaire(db)
+    const { rows } = await db.query(`select domaine, adresse_independante from public.agences`)
+    expect(rows).toEqual([{ domaine: 'bbox.fr', adresse_independante: 'jean@bbox.fr' }])
   })
 
   test('sans nom et sans agence existante, la base reclame le nom', async () => {
@@ -248,10 +249,23 @@ describe('ce que la base decide', () => {
     expect(message).toContain("nom de l'agence est requis")
   })
 
-  test('une adresse grand public ne rattache rien', async () => {
+  test('une adresse grand public ne rejoint pas l agence d une autre', async () => {
+    // Depuis la 0106 elle cree la sienne, independante ; le detail est eprouve
+    // dans agences-independantes-sql.test.ts. Ici : elle ne rejoint personne.
+    await devenir(db, 'authenticated', MARIE)
+    const lyon = await db.query<{ r: string }>(
+      `select public.rejoindre_ou_creer_agence('Agence Lyon 3') as r`,
+    )
     await devenir(db, 'authenticated', PERSO)
-    const message = await refus(db, `select public.rejoindre_ou_creer_agence('Chez moi')`)
-    expect(message).toContain('adresse professionnelle')
+    const perso = await db.query<{ r: string }>(
+      `select public.rejoindre_ou_creer_agence('Chez moi') as r`,
+    )
+    expect(perso.rows[0]!.r).not.toBe(lyon.rows[0]!.r)
+    await redevenirProprietaire(db)
+    const { rows } = await db.query<{ n: number }>(
+      'select count(*)::int as n from public.demandes_rattachement',
+    )
+    expect(rows[0]!.n).toBe(0)
   })
 
   test('rappeler la fonction ne cree pas de doublon', async () => {
@@ -284,11 +298,28 @@ describe('ce que la base decide', () => {
       .catch((erreur: { code?: string }) => erreur)
     expect((nomManquant as { code?: string }).code).toBe('22023')
 
+    // Meme code pour une agence independante, mais le message que le code
+    // reconnait : c'est lui qui change le texte de l'ecran.
     await devenir(db, 'authenticated', PERSO)
-    const domaineRefuse = await db
+    const nomIndependante = (await db
+      .query(`select public.rejoindre_ou_creer_agence()`)
+      .catch((erreur: { code?: string; message?: string }) => erreur)) as {
+      code?: string
+      message?: string
+    }
+    expect(nomIndependante.code).toBe('22023')
+    expect(interpreterRattachement(null, nomIndependante)).toEqual({
+      etat: 'nom-requis',
+      independante: true,
+    })
+
+    await redevenirProprietaire(db)
+    await db.exec(`update auth.users set email_confirmed_at = null where id = '${PERSO}'`)
+    await devenir(db, 'authenticated', PERSO)
+    const refuse = await db
       .query(`select public.rejoindre_ou_creer_agence('Chez moi')`)
       .catch((erreur: { code?: string }) => erreur)
-    expect((domaineRefuse as { code?: string }).code).toBe('42501')
+    expect((refuse as { code?: string }).code).toBe('42501')
   })
 })
 
@@ -303,6 +334,7 @@ describe('ce que le code en fait', () => {
   test('le nom manquant demande le nom, et rien d autre', () => {
     expect(interpreterRattachement(null, { code: '22023', message: 'peu importe' })).toEqual({
       etat: 'nom-requis',
+      independante: false,
     })
   })
 
@@ -323,7 +355,7 @@ describe('ce que le code en fait', () => {
 
   test('chaque refus de la fonction de rattachement a sa traduction', () => {
     // La derniere definition de rejoindre_ou_creer_agence fait foi.
-    const sql = readFileSync('supabase/migrations/0064_approbation_collaborateurs.sql', 'utf8')
+    const sql = readFileSync('supabase/migrations/0106_agences_independantes.sql', 'utf8')
     const corps = sql.slice(
       sql.indexOf('function public.rejoindre_ou_creer_agence'),
       sql.indexOf('$$;', sql.indexOf('function public.rejoindre_ou_creer_agence')),
