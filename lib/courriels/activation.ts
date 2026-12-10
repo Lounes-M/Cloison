@@ -4,6 +4,7 @@ import { envoyer } from './envoi'
 
 import { type ControleSiren, lignesControleSiren } from '@/lib/agences/controle-siren'
 import { env } from '@/lib/env'
+import { site } from '@/lib/site'
 import { surUneLigne } from '@/lib/validation/ligne'
 
 /**
@@ -11,9 +12,9 @@ import { surUneLigne } from '@/lib/validation/ligne'
  *
  * Il porte ce qu'il faut pour decider sans ouvrir le tableau de bord : qui,
  * quel domaine, quel SIREN, quelle carte, et ce que l'agence a essaye sur sa
- * demonstration. Et il porte la ligne SQL a coller pour activer, parce que la
- * verification est manuelle pendant le pilote et qu'une action a un pas ne se
- * rate pas.
+ * demonstration. Il porte le lien de la fiche dans la console d'exploitation,
+ * ou l'activation se decide et se journalise, et garde la ligne SQL a coller
+ * pour le jour ou la console ne repond pas.
  *
  * Le controle du SIREN sur l'annuaire y figure quand il a ete fait : il aide a
  * decider, il ne decide pas, et son absence ne retient pas le courriel.
@@ -55,7 +56,11 @@ export async function notifierDemandeActivation(demande: DemandeActivation): Pro
     'Verifier le SIREN : https://annuaire-entreprises.data.gouv.fr/entreprise/' +
       encodeURIComponent(surUneLigne(demande.siren)),
     '',
-    'Pour activer, dans l’editeur SQL Supabase :',
+    'Pour verifier et activer, dans la console d’exploitation :',
+    '',
+    `  ${site.url}/exploitation/agences/${encodeURIComponent(demande.agenceId)}`,
+    '',
+    'A defaut, dans l’editeur SQL Supabase :',
     '',
     `  update public.agences set statut = 'verifiee', verifiee_le = now()`,
     `   where id = '${demande.agenceId}';`,

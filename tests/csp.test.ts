@@ -133,7 +133,7 @@ describe('la politique des pages prerendues', () => {
 describe('chaque chemin recoit une politique et une seule', () => {
   /** Les segments d'URL de premier niveau sous les groupes applicatifs. */
   function segmentsSurLeDisque(): string[] {
-    return ['(agence)', '(porteur)']
+    return ['(agence)', '(porteur)', '(exploitation)']
       .flatMap((groupe) =>
         readdirSync(join(racine, 'app', groupe), { withFileTypes: true })
           .filter((e) => e.isDirectory())

@@ -16,7 +16,8 @@ import { estCheminApplicatif, nouveauNonce, politiqueAvecNonce } from '@/lib/sec
  *    dans la reponse, ou le navigateur l'applique. Un script qui n'a pas ce
  *    nonce ne s'execute pas, et c'est tout l'interet.
  *
- * 2. Le rafraichissement de la session d'agence, sous `/espace` et sur
+ * 2. Le rafraichissement de la session d'agence, sous `/espace`, sous
+ *    `/exploitation` (la console porte la meme session) et sur
  *    `/connexion/securite`, qui verifie aussi la session avant le code MFA.
  *    Un jeton Supabase expire vite et se renouvelle avec un jeton de
  *    rafraichissement. Un composant serveur ne peut pas ecrire de cookie :
@@ -47,6 +48,9 @@ export async function proxy(requete: NextRequest) {
   const remise = chemin === '/remise-donnees'
   const applicatif = estCheminApplicatif(chemin)
   const politique = politiqueAvecNonce(nonce)
+  // L'espace agence et la console d'exploitation portent la meme session
+  // Supabase Auth : meme rafraichissement, meme renvoi a la connexion.
+  const sessionAgence = /^\/(espace|exploitation)(\/|$)/.test(chemin)
 
   // La requete transmise a Next porte la politique, donc le nonce. `x-nonce`
   // la double pour qui en aurait besoin dans un composant.
@@ -66,7 +70,7 @@ export async function proxy(requete: NextRequest) {
     options?: Parameters<NextResponse['cookies']['set']>[2]
   }[] = []
 
-  if (chemin.startsWith('/espace') || chemin === '/connexion/securite') {
+  if (sessionAgence || chemin === '/connexion/securite') {
     // Les memes accesseurs que partout ailleurs : une variable absente doit
     // echouer bruyamment, pas se replier sur une chaine vide qui produirait
     // une erreur reseau incomprehensible trois appels plus loin.
@@ -91,7 +95,7 @@ export async function proxy(requete: NextRequest) {
     // d'echeance, par exemple) atteint la route : un lien porteur y recoit
     // 401, pas une page de connexion. Il n'y a pas de parametre de retour :
     // le lien magique arrive toujours sur `/espace`.
-    if (chemin.startsWith('/espace') && !data.user && demandeUnePage(requete)) {
+    if (sessionAgence && !data.user && demandeUnePage(requete)) {
       const redirection = NextResponse.redirect(new URL('/connexion', requete.url), 307)
       for (const { name, value, options } of cookiesPoses) {
         redirection.cookies.set(name, value, options)
@@ -123,7 +127,7 @@ export const config = {
    * declaree dans `next.config.ts` : les faire passer par ici leur couterait
    * un rendu dynamique par page vue.
    *
-   * Les sept premiers motifs sont le miroir de `SEGMENTS_APPLICATIFS`. Le
+   * Les huit premiers motifs sont le miroir de `SEGMENTS_APPLICATIFS`. Le
    * dernier est `motifProxyReste()`, dans `lib/securite/csp.ts` : toute autre
    * page qui n'est ni prerendue ni un fichier, donc les pages publiques
    * dynamiques et la 404. Next exige que cette liste soit ecrite en clair,
@@ -137,6 +141,7 @@ export const config = {
     '/lien/:path*',
     '/lien-invalide/:path*',
     '/remise-donnees/:path*',
+    '/exploitation/:path*',
     '/((?!api(?:/|$)|_next(?:/|$)|opengraph-image$|twitter-image$|.*\\.\\w+$|(?:agences|conditions|confidentialite|intelligence-artificielle|mentions-legales|questions|en|en/agences|en/conditions|en/confidentialite|en/intelligence-artificielle|en/mentions-legales|en/questions)?$).*)',
   ],
 }
