@@ -100,7 +100,7 @@ describe('la politique du site public', () => {
 describe('aucune page de l applicatif ne tombe sous la politique du site public', () => {
   /** Les segments d'URL de premier niveau sous les groupes applicatifs. */
   function segmentsSurLeDisque(): string[] {
-    return ['(agence)', '(porteur)']
+    return ['(agence)', '(porteur)', '(exploitation)']
       .flatMap((groupe) =>
         readdirSync(join(racine, 'app', groupe), { withFileTypes: true })
           .filter((e) => e.isDirectory())
