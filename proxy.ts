@@ -4,11 +4,11 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { optionsCookieSessionAgence } from '@/lib/acces/cookies-agence'
 import { env } from '@/lib/env'
 import { fetchAgence } from '@/lib/http/fetch-agence'
-import { estPageNoncePublique, nouveauNonce, politiqueAvecNonce } from '@/lib/securite/csp'
+import { estCheminApplicatif, nouveauNonce, politiqueAvecNonce } from '@/lib/securite/csp'
 
 /**
- * Deux choses, pour l'applicatif seulement (plus un en-tete qui l'ecarte des
- * moteurs de recherche).
+ * Deux choses, pour toute page rendue a chaque requete (plus un en-tete qui
+ * ecarte l'applicatif des moteurs de recherche).
  *
  * 1. Un nonce par requete, et la Content-Security-Policy qui le porte. Next
  *    lit le nonce dans l'en-tete `Content-Security-Policy` de la requete
@@ -46,7 +46,7 @@ export async function proxy(requete: NextRequest) {
   const nonce = nouveauNonce()
   const chemin = requete.nextUrl.pathname
   const remise = chemin === '/remise-donnees'
-  const ouverture = estPageNoncePublique(chemin)
+  const applicatif = estCheminApplicatif(chemin)
   const politique = politiqueAvecNonce(nonce)
   // L'espace agence et la console d'exploitation portent la meme session
   // Supabase Auth : meme rafraichissement, meme renvoi a la connexion.
@@ -109,8 +109,9 @@ export async function proxy(requete: NextRequest) {
   reponse.headers.set('Content-Security-Policy', politique)
   // Rien de l'applicatif ne doit finir dans un moteur de recherche : ni un
   // lien porteur de jeton, ni une redirection, ni une route sans metadonnees.
-  // `/demarrer` reste indexable : c'est une page publique, pas un espace.
-  if (!ouverture) reponse.headers.set('X-Robots-Tag', 'noindex, nofollow')
+  // Les pages publiques dynamiques (`/demarrer`, `/candidater/...`) restent
+  // indexables : ce sont des pages publiques, pas un espace.
+  if (applicatif) reponse.headers.set('X-Robots-Tag', 'noindex, nofollow')
   if (remise) {
     reponse.headers.set('Cache-Control', 'no-store')
     reponse.headers.set('Referrer-Policy', 'no-referrer')
@@ -120,17 +121,17 @@ export async function proxy(requete: NextRequest) {
 
 export const config = {
   /**
-   * L'applicatif, et rien d'autre.
+   * Toute page rendue a chaque requete, et rien d'autre.
    *
-   * Le site public est statique et garde sa propre politique, declaree dans
-   * `next.config.ts`, sauf `/demarrer` et `/en/demarrer` : le formulaire
-   * d'ouverture porte un nonce, le reste du marketing non. Le faire passer
-   * entierement par ici lui couterait un rendu dynamique par page vue.
+   * Les pages prerendues gardent leur propre politique, sans nonce,
+   * declaree dans `next.config.ts` : les faire passer par ici leur couterait
+   * un rendu dynamique par page vue.
    *
-   * Les huit premiers motifs sont le miroir de `SEGMENTS_APPLICATIFS`, les
-   * deux derniers celui de `PAGES_NONCE_PUBLIQUES`, dans `lib/securite/csp.ts`.
-   * Next exige que cette liste soit ecrite en clair, sans variable ; un test
-   * verifie qu'elle ne diverge pas.
+   * Les huit premiers motifs sont le miroir de `SEGMENTS_APPLICATIFS`. Le
+   * dernier est `motifProxyReste()`, dans `lib/securite/csp.ts` : toute autre
+   * page qui n'est ni prerendue ni un fichier, donc les pages publiques
+   * dynamiques et la 404. Next exige que cette liste soit ecrite en clair,
+   * sans variable ; un test verifie qu'elle ne diverge pas.
    */
   matcher: [
     '/espace/:path*',
@@ -141,7 +142,6 @@ export const config = {
     '/lien-invalide/:path*',
     '/remise-donnees/:path*',
     '/exploitation/:path*',
-    '/demarrer/:path*',
-    '/en/demarrer/:path*',
+    '/((?!api(?:/|$)|_next(?:/|$)|opengraph-image$|twitter-image$|.*\\.\\w+$|(?:accessibilite|agences|conditions|confidentialite|intelligence-artificielle|mentions-legales|questions|en|en/accessibilite|en/agences|en/conditions|en/confidentialite|en/intelligence-artificielle|en/mentions-legales|en/questions)?$).*)',
   ],
 }
