@@ -291,6 +291,22 @@
 
 /* Personne ne doit subir les animations. */
 @layer components {
+  /* Valeurs par defaut de `ui/Icone.tsx` et `ui/Button.tsx`. Elles vivent dans
+     cette couche pour qu'une classe utilitaire de l'appelant (`size-4`,
+     `hidden`) les surcharge par la cascade, sans `tailwind-merge` dans le
+     navigateur. */
+  .icone {
+    display: inline-block;
+    width: 1.1em;
+    height: 1.1em;
+    flex-shrink: 0;
+    vertical-align: -0.15em;
+  }
+
+  .bouton {
+    display: inline-flex;
+  }
+
   .configuration-authentification {
     display: flex;
     min-width: 0;

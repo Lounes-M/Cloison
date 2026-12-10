@@ -7,7 +7,7 @@ import * as siteEn from '@/lib/content/en/site'
 import { choisir, type Langue } from '@/lib/i18n'
 import { mouvementEnPause, reglerMouvement, suivreMouvement } from '@/lib/mouvement'
 import * as siteFr from '@/lib/site'
-import { cn } from '@/lib/utils'
+import { joindre } from '@/lib/classes'
 
 /**
  * La commande qui arrete ce qui bouge tout seul : le bandeau defilant et la
@@ -31,7 +31,7 @@ export function CommandeMouvement({ langue, className }: { langue: Langue; class
       aria-label={chrome.pauseAnimations}
       title={enPause ? chrome.relancerAnimations : chrome.pauseAnimations}
       onClick={() => reglerMouvement(!enPause)}
-      className={cn(
+      className={joindre(
         'commande-mouvement focus-visible:outline-sun inline-flex size-[44px] items-center justify-center',
         className,
       )}

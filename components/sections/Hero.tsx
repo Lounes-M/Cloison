@@ -1,11 +1,27 @@
 import Link from 'next/link'
 import { BandeauDefilant } from '@/components/ui/BandeauDefilant'
 import { Icone } from '@/components/ui/Icone'
-import { VideoFond } from '@/components/ui/VideoFond'
+import { VideoFond, type SourceVideo } from '@/components/ui/VideoFond'
 import * as en from '@/lib/content/en/home'
 import * as fr from '@/lib/content/home'
 import { choisir, lien, type Langue } from '@/lib/i18n'
 import { site } from '@/lib/site'
+
+/**
+ * Les versions de la video de fond, dans l'ordre de preference.
+ *
+ * Sur ordinateur, l'AV1 d'abord : a rendu egal, il pese un peu plus du quart
+ * du H.264 (commandes dans `scripts/encoder-video-accueil.sh`). Chrome, Edge et
+ * Firefox le lisent partout ; Safari seulement sur les appareils qui le
+ * decodent materiellement, et annonce sinon qu'il ne le lit pas : il prend
+ * alors le H.264 qui suit. Le niveau du codec (`08` = 4.0, soit 1080p) doit
+ * rester celui du fichier.
+ */
+const SOURCES_VIDEO: readonly SourceVideo[] = [
+  { src: '/accueil/hero-960.mp4', type: 'video/mp4', media: '(max-width: 767px)' },
+  { src: '/accueil/hero-1920.av1.mp4', type: 'video/mp4; codecs="av01.0.08M.08"' },
+  { src: '/accueil/hero-1920.h264.mp4', type: 'video/mp4' },
+]
 
 /**
  * Premiere section de l'accueil.
@@ -23,7 +39,7 @@ export function Hero({ langue = 'fr' }: { langue?: Langue }) {
       className="passe-sous-entete bg-night relative overflow-hidden text-white"
     >
       <VideoFond
-        sources={{ large: '/accueil/hero-1920.mp4', reduite: '/accueil/hero-960.mp4' }}
+        sources={SOURCES_VIDEO}
         poster="/accueil/hero-poster.jpg"
         className="entree-fond absolute inset-0 size-full opacity-45"
       />
