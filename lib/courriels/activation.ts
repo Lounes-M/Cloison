@@ -21,7 +21,7 @@ import { surUneLigne } from '@/lib/validation/ligne'
  * Une agence independante n'a pas de domaine a elle : son adresse est celle
  * d'un fournisseur grand public, que n'importe qui peut ouvrir. Le courriel le
  * dit en tete, liste le controle renforce attendu, et la ligne SQL date ce
- * controle, sans quoi la base refuse la verification (0101).
+ * controle, sans quoi la base refuse la verification (0102).
  *
  * Deux instructions dans le SQL, et pas une : le declencheur de la 0002 remet
  * en decouverte toute agence dont le SIREN change. Ici il ne change pas, mais
@@ -32,7 +32,7 @@ export type DemandeActivation = {
   agenceId: string
   nom: string
   domaine: string
-  /** L'adresse grand public d'une agence independante (0101) ; absente pour une agence a domaine. */
+  /** L'adresse grand public d'une agence independante (0102) ; absente pour une agence a domaine. */
   adresseIndependante?: string | null
   /** Combien d'autres agences declarent deja ce SIREN ; `null` si le compte n'a pas pu etre lu. */
   autresAgencesDuSiren?: number | null

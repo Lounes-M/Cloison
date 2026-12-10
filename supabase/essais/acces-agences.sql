@@ -54,7 +54,7 @@ reset role;
 select count(*) as nb_agences_apres_paul from public.agences;
 select role as role_de_paul from public.membres_agence where utilisateur_id = '22222222-2222-2222-2222-222222222222';
 
-\echo '=== 4. Jean (gmail) : agence independante, a lui seul (0101) ==='
+\echo '=== 4. Jean (gmail) : agence independante, a lui seul (0102) ==='
 set role authenticated; set request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';
 select public.rejoindre_ou_creer_agence('Agence Gmail');
 reset role;

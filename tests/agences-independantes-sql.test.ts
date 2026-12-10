@@ -10,7 +10,7 @@ import {
 } from './base'
 
 /**
- * Les agences independantes (0101) : une adresse grand public cree son agence.
+ * Les agences independantes (0102) : une adresse grand public cree son agence.
  *
  * Ce qu'on vient eprouver, ce sont les refus qui tenaient jusqu'ici par
  * l'interdiction pure et simple des adresses grand public, et qui doivent

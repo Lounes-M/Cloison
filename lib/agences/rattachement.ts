@@ -13,7 +13,7 @@ import { langueEspace } from '@/lib/langue-espace'
  * 0002 : elle lit le domaine de l'adresse confirmee et cree l'agence si elle
  * n'existe pas. Depuis la 0064, rejoindre une agence existante demande l'accord
  * d'un administrateur : la base depose la demande et rend `null` tant qu'elle
- * attend. Depuis la 0101, une adresse grand public cree une agence
+ * attend. Depuis la 0102, une adresse grand public cree une agence
  * independante, liee a cette adresse et a elle seule. Ce module ne fait
  * qu'appeler la fonction et traduire ses reponses.
  *
