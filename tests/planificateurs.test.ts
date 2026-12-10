@@ -87,13 +87,73 @@ test('des passages mais aucune réussite depuis un jour : en échec, avec le pas
   ).toBe(1060)
 })
 
-test('les trois tâches tolèrent un jour : GitHub est le planificateur de secours', () => {
-  for (const nom of ['maintenance', 'actes', 'supervision'] as const) {
+test('la maintenance et les actes tolèrent un jour : GitHub y est le planificateur de secours', () => {
+  for (const nom of ['maintenance', 'actes'] as const) {
     const selon = (minutes: number) =>
       evaluerTache(lirePassages(reponse(passage(minutes))), TACHES[nom], MAINTENANT).etat
     expect(selon(1440)).toBe('conforme')
     expect(selon(1441)).toBe('absente')
   }
+})
+
+test('la supervision ne tolère que trois heures : un trou d’une demi-journée n’est plus un vert', () => {
+  const selon = (minutes: number, conclusion = 'success') =>
+    evaluerTache(
+      lirePassages(reponse(passage(minutes, conclusion))),
+      TACHES.supervision,
+      MAINTENANT,
+    ).etat
+  expect(selon(180)).toBe('conforme')
+  expect(selon(181)).toBe('absente')
+  // La cadence réelle de GitHub seul, cinq à quatorze heures, est une anomalie.
+  expect(selon(5 * 60)).toBe('absente')
+  expect(selon(26 * 60)).toBe('absente')
+  expect(selon(60, 'failure')).toBe('en_echec')
+})
+
+test('un passage déclenché par pg_cron compte pour la supervision, pas pour les autres tâches', async () => {
+  // GitHub filtre par événement : une lecture par événement attendu.
+  const appeler = vi.fn(async (adresse: string) =>
+    json(
+      adresse.includes('event=workflow_dispatch')
+        ? reponse(passage(50, 'success', 'workflow_dispatch'))
+        : adresse.includes('/runs?')
+          ? reponse(passage(700))
+          : { state: 'active' },
+    ),
+  )
+  const options = { maintenant: MAINTENANT, appeler: appeler as unknown as typeof fetch }
+  const bilan = await observerTache('supervision', options)
+  expect(bilan.etat).toBe('conforme')
+  expect(bilan.dernier_passage).toBe('2026-11-24T11:10:00.000Z')
+  expect(appeler.mock.calls.map(([adresse]) => adresse)).toEqual([
+    'https://api.github.com/repos/Lounes-M/Cloison/actions/workflows/supervision.yml/runs?event=schedule&per_page=10',
+    'https://api.github.com/repos/Lounes-M/Cloison/actions/workflows/supervision.yml/runs?event=workflow_dispatch&per_page=10',
+  ])
+  // Un passage déclenché par la CI n'est jamais compté, même s'il se glisse dans la réponse.
+  expect(
+    lirePassages(reponse(passage(2, 'success', 'workflow_run')), TACHES.supervision.evenements),
+  ).toEqual([])
+  expect(TACHES.maintenance.evenements).toEqual(['schedule'])
+  expect(TACHES.actes.evenements).toEqual(['schedule'])
+})
+
+test('le passage en cours est écarté : il ne prouve pas sa propre cadence', async () => {
+  const appeler = (async (adresse: string) =>
+    json(
+      adresse.includes('event=schedule')
+        ? reponse(passage(1, null), passage(400))
+        : adresse.includes('/runs?')
+          ? reponse()
+          : { state: 'active' },
+    )) as unknown as typeof fetch
+  const options = { maintenant: MAINTENANT, appeler }
+  expect((await observerTache('supervision', options)).etat).toBe('en_echec')
+  expect((await observerTache('supervision', { ...options, sauf: 1001 })).etat).toBe('absente')
+  for (const sauf of [0, -1, 1.5, NaN])
+    await expect(observerTache('supervision', { ...options, sauf })).rejects.toThrow(
+      'Planificateur illisible',
+    )
 })
 
 test('une réponse douteuse est illisible, jamais un vert', () => {
@@ -234,18 +294,52 @@ test('la supervision vérifie la maintenance et les actes, et refuse sans contex
         : { state: 'active' },
     ),
   )
-  const env = { GITHUB_REPOSITORY: 'Lounes-M/Cloison', GITHUB_TOKEN: JETON }
+  const env = { GITHUB_REPOSITORY: 'Lounes-M/Cloison', GITHUB_TOKEN: JETON, GITHUB_RUN_ID: '99' }
   const bilan = await verifierPlanificateurs(env, { maintenant: MAINTENANT, appeler })
   expect(bilan.conforme).toBe(false)
   expect(bilan.taches.maintenance.etat).toBe('conforme')
   expect(bilan.taches.actes.etat).toBe('absente')
-  expect(Object.keys(bilan.taches)).toEqual(['maintenance', 'actes'])
+  expect(Object.keys(bilan.taches)).toEqual(['maintenance', 'actes', 'supervision'])
   await expect(verifierPlanificateurs({ GITHUB_REPOSITORY: 'a/b' })).rejects.toThrow(
     'Contexte GitHub absent',
   )
   await expect(verifierPlanificateurs({ GITHUB_TOKEN: JETON })).rejects.toThrow(
     'Contexte GitHub absent',
   )
+  // Sans l'identifiant du passage en cours, la cadence ne peut pas être jugée.
+  for (const GITHUB_RUN_ID of [undefined, '', '0', 'abc'])
+    await expect(verifierPlanificateurs({ ...env, GITHUB_RUN_ID })).rejects.toThrow(
+      'Contexte GitHub absent',
+    )
+})
+
+test('le script échoue quand les passages de la supervision s’espacent, pas quand le précédent a échoué', async () => {
+  // Le passage en cours (id 1001) vient d'être créé ; le précédent est paramétré.
+  const selon = (minutes: number, conclusion = 'success') =>
+    verifierPlanificateurs(
+      { GITHUB_REPOSITORY: 'Lounes-M/Cloison', GITHUB_TOKEN: JETON, GITHUB_RUN_ID: '1001' },
+      {
+        maintenant: MAINTENANT,
+        appeler: async (adresse: string) =>
+          json(
+            !adresse.includes('/runs?')
+              ? { state: 'active' }
+              : !adresse.includes('supervision.yml')
+                ? reponse(passage(5))
+                : adresse.includes('event=schedule')
+                  ? reponse(passage(1, null), passage(minutes, conclusion))
+                  : reponse(),
+          ),
+      },
+    )
+  expect(await selon(60)).toMatchObject({ conforme: true, espacee: false })
+  // Le trou de 26 heures du 2 décembre 2026, et la cadence ordinaire de GitHub seul.
+  expect(await selon(26 * 60)).toMatchObject({ conforme: false, espacee: true })
+  expect(await selon(5 * 60)).toMatchObject({ conforme: false, espacee: true })
+  // Un passage précédent en échec a déjà alerté : le compter bloquerait tous les suivants.
+  const apresEchec = await selon(60, 'failure')
+  expect(apresEchec).toMatchObject({ conforme: true, espacee: false })
+  expect(apresEchec.taches.supervision.etat).toBe('en_echec')
 })
 
 test('le script distingue vert, anomalie et lecture impossible', async () => {
@@ -253,7 +347,7 @@ test('le script distingue vert, anomalie et lecture impossible', async () => {
     vi.fn(async (adresse: string) =>
       json(adresse.includes('/runs?') ? reponse(passage(minutes)) : { state: 'active' }),
     )
-  const env = { GITHUB_REPOSITORY: 'Lounes-M/Cloison', GITHUB_TOKEN: JETON }
+  const env = { GITHUB_REPOSITORY: 'Lounes-M/Cloison', GITHUB_TOKEN: JETON, GITHUB_RUN_ID: '99' }
   expect(
     (await verifierPlanificateurs(env, { maintenant: MAINTENANT, appeler: tout(5) })).conforme,
   ).toBe(true)
@@ -353,7 +447,8 @@ test('une tâche en échec rend les étapes de son dernier passage en échec', a
       'annule',
     ],
   })
-  expect(appeler.mock.calls[2]![0]).toBe(
+  // Deux lectures de passages (planifiés, déclenchés), l'état du workflow, puis le détail.
+  expect(appeler.mock.calls[3]![0]).toBe(
     'https://api.github.com/repos/Lounes-M/Cloison/actions/runs/1060/jobs?per_page=30',
   )
 })

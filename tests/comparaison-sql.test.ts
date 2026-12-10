@@ -179,13 +179,21 @@ test('chaque piece compte : la septieme comparaison de deux pieces est refusee e
   expect(await lignes()).toHaveLength(12)
 })
 
-test('le budget global des lectures par IA est partage et respecte', async () => {
+test('le budget global des lectures des agences est partage et respecte', async () => {
   await db.query(
     "insert into debits(cle,fenetre,compte) values('ocr:global:partage',date_bin(interval '10 minutes',clock_timestamp(),timestamptz 'epoch'),99)",
   )
   await devenir(db, 'authenticated', membre)
   expect(await reserver()).toBeNull()
   expect(await lignes()).toEqual([])
+})
+
+test('le budget des garants epuise ne prive pas l agence de la comparaison', async () => {
+  await db.query(
+    "insert into debits(cle,fenetre,compte) values('ocr:global:garants',date_bin(interval '10 minutes',clock_timestamp(),timestamptz 'epoch'),500)",
+  )
+  await devenir(db, 'authenticated', membre)
+  expect(await reserver()).not.toBeNull()
 })
 
 test('rien n est ecrit dans le dossier : ni engagement, ni statut, ni examen', async () => {

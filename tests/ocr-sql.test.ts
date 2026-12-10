@@ -93,6 +93,15 @@ test.each(['ocr:global:partage', 'ocr:agence:'])(
     expect(await reserver()).toBe(false)
   },
 )
+// Constat de la revue du 24 novembre 2026 : des garants nombreux ne privent
+// plus les agences de leurs lectures (0101).
+test('le budget des garants epuise ne refuse pas l agence', async () => {
+  await db.query(
+    "insert into debits(cle,fenetre,compte) values('ocr:global:garants',date_bin(interval '10 minutes',clock_timestamp(),timestamptz 'epoch'),500)",
+  )
+  await devenir(db, 'authenticated', membre)
+  expect(await reserver()).toBe(true)
+})
 test('la panne du journal annule aussi la consommation', async () => {
   await db.exec(
     "create function refus_ocr_essai() returns trigger language plpgsql as $$begin raise exception 'Journal refuse'; end;$$; create trigger refus_ocr_essai before insert on journal_acces for each row execute function refus_ocr_essai(); savepoint tentative",
