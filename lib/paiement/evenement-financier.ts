@@ -100,10 +100,15 @@ export function extraireEvenementFinancier(valeur: unknown): EvenementFinancier 
   if (!s.payment_intent) return null
   const remboursement = type === 'charge.refunded'
   const montant = somme.parse(remboursement ? s.amount_refunded : s.amount)
+  // Depuis l'API 2026-10-28.endive, un litige perdu peut passer en appel. Le
+  // registre ne connait pas ces deux etats : ils y entrent sous l'etat ouvert
+  // equivalent, et un litige deja ferme n'y redevient pas ouvert pour autant.
   const etat = remboursement
     ? 'rembourse'
     : z
         .enum([
+          'appeal_needs_response',
+          'appeal_under_review',
           'lost',
           'needs_response',
           'prevented',
@@ -113,6 +118,13 @@ export function extraireEvenementFinancier(valeur: unknown): EvenementFinancier 
           'warning_under_review',
           'won',
         ])
+        .transform((v) =>
+          v === 'appeal_needs_response'
+            ? 'needs_response'
+            : v === 'appeal_under_review'
+              ? 'under_review'
+              : v,
+        )
         .parse(s.status)
   return {
     rpc: 'enregistrer_suivi_paiement',
