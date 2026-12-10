@@ -1,4 +1,4 @@
-import { cn } from '@/lib/utils'
+import { joindre } from '@/lib/classes'
 
 /**
  * Le jeu d'icones de la marque.
@@ -104,7 +104,9 @@ export function Icone({ nom, className, titre }: IconeProps) {
       strokeWidth={2}
       strokeLinecap="square"
       strokeLinejoin="miter"
-      className={cn('inline-block size-[1.1em] shrink-0 align-[-0.15em]', className)}
+      // La taille par defaut vit dans `.icone` (couche `components`) : une
+      // classe `size-*` de l'appelant la surcharge sans `tailwind-merge`.
+      className={joindre('icone', className)}
       role={titre ? 'img' : undefined}
       aria-label={titre}
       aria-hidden={titre ? undefined : true}

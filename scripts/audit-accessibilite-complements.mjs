@@ -243,15 +243,33 @@ function releverFocus() {
 }
 
 /**
+ * Pose des regles de style le temps d'une mesure, et rend de quoi les retirer.
+ *
+ * Une feuille construite, pas un bloc `<style>` : la politique de securite de
+ * la page refuse tout bloc de style injecte, et l'audit garde la vraie.
+ */
+async function poserFeuille(page, regles) {
+  await page.evaluate((css) => {
+    const feuille = new CSSStyleSheet()
+    feuille.replaceSync(css)
+    window.__cloisonFeuilles = [...(window.__cloisonFeuilles ?? []), feuille]
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, feuille]
+  }, regles)
+  return () =>
+    page.evaluate(() => {
+      const feuille = window.__cloisonFeuilles.pop()
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((f) => f !== feuille)
+    })
+}
+
+/**
  * Parcourt la page a la touche Tab : chaque arret doit montrer un indicateur
  * de focus (WCAG 2.4.7) et rester visible sous les bandeaux fixes (2.4.11).
  */
 async function releverTabulation(page) {
   const constats = []
   // Le defilement anime du site public deplacerait la page pendant la mesure.
-  const immediat = await page.addStyleTag({
-    content: 'html { scroll-behavior: auto !important; }',
-  })
+  const retirer = await poserFeuille(page, 'html { scroll-behavior: auto !important; }')
   await page.evaluate(() => {
     window.scrollTo(0, 0)
     document.activeElement?.blur?.()
@@ -294,7 +312,7 @@ async function releverTabulation(page) {
     tete.remove()
     window.scrollTo(0, 0)
   })
-  await immediat.evaluate((e) => e.remove())
+  await retirer()
   return constats
 }
 
@@ -305,11 +323,11 @@ async function releverTabulation(page) {
 export async function releverComplements(page, { clavier = false } = {}) {
   const constats = await page.evaluate(releverDansLaPage)
   if (!clavier) return constats
-  const style = await page.addStyleTag({ content: ESPACEMENT_TEXTE })
+  const retirer = await poserFeuille(page, ESPACEMENT_TEXTE)
   try {
     constats.push(...(await page.evaluate(releverTexteCoupe)))
   } finally {
-    await style.evaluate((e) => e.remove())
+    await retirer()
   }
   constats.push(...(await releverTabulation(page)))
   return constats
