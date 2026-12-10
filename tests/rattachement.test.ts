@@ -250,7 +250,7 @@ describe('ce que la base decide', () => {
   })
 
   test('une adresse grand public ne rejoint pas l agence d une autre', async () => {
-    // Depuis la 0102 elle cree la sienne, independante ; le detail est eprouve
+    // Depuis la 0105 elle cree la sienne, independante ; le detail est eprouve
     // dans agences-independantes-sql.test.ts. Ici : elle ne rejoint personne.
     await devenir(db, 'authenticated', MARIE)
     const lyon = await db.query<{ r: string }>(
@@ -355,7 +355,7 @@ describe('ce que le code en fait', () => {
 
   test('chaque refus de la fonction de rattachement a sa traduction', () => {
     // La derniere definition de rejoindre_ou_creer_agence fait foi.
-    const sql = readFileSync('supabase/migrations/0102_agences_independantes.sql', 'utf8')
+    const sql = readFileSync('supabase/migrations/0105_agences_independantes.sql', 'utf8')
     const corps = sql.slice(
       sql.indexOf('function public.rejoindre_ou_creer_agence'),
       sql.indexOf('$$;', sql.indexOf('function public.rejoindre_ou_creer_agence')),

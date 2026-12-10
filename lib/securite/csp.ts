@@ -27,11 +27,11 @@
 
 /**
  * Les segments de premier niveau de l'applicatif, sans lecture des groupes de
- * routes : `(agence)` et `(porteur)` n'apparaissent pas dans l'URL.
+ * routes : `(agence)`, `(porteur)` et `(exploitation)` n'apparaissent pas dans l'URL.
  *
  * Cette liste doit rester le miroir exact de deux choses : le `matcher` du
- * proxy, que Next exige litteral, et les dossiers de `app/(agence)` et
- * `app/(porteur)`. Un test compare les trois. Un segment ecrit ici et absent
+ * proxy, que Next exige litteral, et les dossiers de `app/(agence)`,
+ * `app/(porteur)` et `app/(exploitation)`. Un test compare les trois. Un segment ecrit ici et absent
  * du proxy recevrait la politique du site public, sans nonce, et ses
  * scripts s'executeraient quand meme : c'est la derive silencieuse a
  * empecher.
@@ -44,6 +44,7 @@ export const SEGMENTS_APPLICATIFS = [
   'lien',
   'lien-invalide',
   'remise-donnees',
+  'exploitation',
 ] as const
 
 /**

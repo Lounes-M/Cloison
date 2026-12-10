@@ -10,7 +10,7 @@ import {
 } from './base'
 
 /**
- * Les agences independantes (0102) : une adresse grand public cree son agence.
+ * Les agences independantes (0105) : une adresse grand public cree son agence.
  *
  * Ce qu'on vient eprouver, ce sont les refus qui tenaient jusqu'ici par
  * l'interdiction pure et simple des adresses grand public, et qui doivent
@@ -357,5 +357,88 @@ describe('le locataire retrouve son agence', () => {
     await devenirPorteur(db, dossier, 'locataire')
     await db.query("select rattacher_mon_dossier('agence-lyon3.fr')")
     expect(await agenceDuDossier()).toBe(lyon)
+  })
+})
+
+describe('la console d exploitation', () => {
+  const EXPLOITANT = 'e5555555-5555-4555-8555-555555555555'
+
+  async function demandeActivee(qui: string, nom: string) {
+    const id = await creer(qui, nom)
+    await db.query(
+      `update public.agences set siren = '552100554', carte_pro = 'CPI 7501 2024 000 000 001',
+              activation_demandee_le = now() where id = $1`,
+      [id],
+    )
+    return id
+  }
+
+  beforeEach(async () => {
+    await db.query(
+      "insert into auth.users (id, email, email_confirmed_at) values ($1, 'exploitant@cloison.invalid', now())",
+      [EXPLOITANT],
+    )
+    await db.query('insert into public.exploitants (utilisateur_id) values ($1)', [EXPLOITANT])
+  })
+
+  test('activer une agence independante exige de decrire le controle renforce', async () => {
+    const id = await demandeActivee(ANNE, 'Anne Immobilier')
+    await devenir(db, 'authenticated', EXPLOITANT)
+    for (const motif of ['null', `'ok'`]) {
+      expect(
+        await refus(
+          `select public.exploitation_decider_agence('${id}', 'verifier', 'decouverte', ${motif})`,
+        ),
+      ).toContain('Controle renforce a decrire')
+    }
+    const { rows } = await db.query<{ statut: string }>(
+      `select public.exploitation_decider_agence($1, 'verifier', 'decouverte', $2) as statut`,
+      [id, 'Rappel au 04 72 00 00 00, numero du fichier CCI'],
+    )
+    expect(rows[0]!.statut).toBe('verifiee')
+
+    await redevenirProprietaire(db)
+    const { rows: apres } = await db.query<{ controle: boolean; motif: string | null }>(
+      `select a.controle_renforce_le is not null as controle,
+              (select j.details->>'motif' from public.journal_exploitation j
+                where j.action = 'agence_verifiee' and j.cible = a.id::text) as motif
+         from public.agences a where a.id = $1`,
+      [id],
+    )
+    expect(apres).toEqual([
+      { controle: true, motif: 'Rappel au 04 72 00 00 00, numero du fichier CCI' },
+    ])
+  })
+
+  test('une agence a domaine s active toujours sans motif', async () => {
+    const id = await demandeActivee(MARIE, 'Agence Lyon 3')
+    await devenir(db, 'authenticated', EXPLOITANT)
+    const { rows } = await db.query<{ statut: string }>(
+      `select public.exploitation_decider_agence($1, 'verifier', 'decouverte') as statut`,
+      [id],
+    )
+    expect(rows[0]!.statut).toBe('verifiee')
+  })
+
+  test('la fiche dit l adresse, le controle et le SIREN partage', async () => {
+    const anne = await demandeActivee(ANNE, 'Anne Immobilier')
+    const lyon = await demandeActivee(MARIE, 'Agence Lyon 3')
+    await devenir(db, 'authenticated', EXPLOITANT)
+    const fiche = async (id: string) =>
+      (
+        await db.query<{ f: Record<string, unknown> }>(
+          'select public.exploitation_agence($1) as f',
+          [id],
+        )
+      ).rows[0]!.f
+    expect(await fiche(anne)).toMatchObject({
+      adresse_independante: 'anne.immo@gmail.com',
+      controle_renforce_le: null,
+      autres_agences_du_siren: 1,
+    })
+    expect(await fiche(lyon)).toMatchObject({
+      adresse_independante: null,
+      autres_agences_du_siren: 1,
+    })
   })
 })

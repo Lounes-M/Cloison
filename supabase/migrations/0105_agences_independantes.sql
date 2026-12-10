@@ -285,3 +285,119 @@ $$;
 revoke all on function public.autres_agences_du_siren(uuid)
   from public, anon, authenticated, porteur_lien, serveur, depot_piece, archive_signature, service_role;
 grant execute on function public.autres_agences_du_siren(uuid) to serveur;
+
+-- ---------------------------------------------------------------------------
+-- 6. La console d'exploitation
+-- ---------------------------------------------------------------------------
+--
+-- La console (0102) est l'endroit ou l'operateur active une agence. Corps de
+-- la 0102, a deux ajouts pres :
+--
+--   - la fiche dit si l'agence est independante, quand son controle renforce
+--     a ete fait, et combien d'autres agences declarent le meme SIREN ;
+--   - activer une agence independante exige de decrire le controle renforce.
+--     Le motif part au journal de la console avec le geste, et la date du
+--     controle est posee dans la meme ecriture. Sans motif, rien n'est ecrit.
+--
+-- Signatures inchangees, donc droits inchanges.
+
+create or replace function public.exploitation_agence(l_agence uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare a public.agences; resultat jsonb;
+begin
+  perform public.exiger_exploitant();
+  select * into a from public.agences where id = l_agence;
+  if not found then
+    raise exception 'Agence introuvable.' using errcode = 'P0002';
+  end if;
+  select jsonb_build_object(
+    'id', a.id, 'nom', a.nom, 'domaine', a.domaine, 'statut', a.statut,
+    'siren', a.siren, 'carte_pro', a.carte_pro,
+    'adresse_independante', a.adresse_independante,
+    'controle_renforce_le', a.controle_renforce_le,
+    'autres_agences_du_siren', public.autres_agences_du_siren(a.id),
+    'activation_demandee_le', a.activation_demandee_le,
+    'verifiee_le', a.verifiee_le, 'cree_le', a.cree_le,
+    'administrateurs', coalesce((
+      select jsonb_agg(u.email order by u.email)
+        from public.membres_agence m join auth.users u on u.id = m.utilisateur_id
+       where m.agence_id = a.id and m.role = 'admin'), '[]'::jsonb),
+    'membres', (select count(*) from public.membres_agence m where m.agence_id = a.id),
+    'dossiers_reels', (
+      select count(*) from public.dossiers d
+       where d.agence_id = a.id and not d.demonstration),
+    'essais', (
+      select jsonb_build_object(
+        'consultations', count(*) filter (where j.action = 'dossier_consulte'),
+        'pieces_ouvertes', count(*) filter (where j.action = 'piece_ouverte'),
+        'dossiers_pris', count(*) filter (where j.action = 'dossier_transmis'))
+        from public.journal_acces j join public.dossiers d on d.id = j.dossier_id
+       where d.agence_id = a.id and j.acteur = 'agence')
+  ) into resultat;
+  perform public.consigner_exploitation('agence_consultee', a.id::text, '{}'::jsonb);
+  return resultat;
+end
+$$;
+
+create or replace function public.exploitation_decider_agence(
+  l_agence uuid, le_geste text, statut_attendu text, le_motif text default null
+) returns text language plpgsql security definer set search_path = '' as $$
+declare a public.agences; nouveau text; motif text := nullif(btrim(coalesce(le_motif, '')), '');
+begin
+  perform public.exiger_exploitant();
+  if le_geste is null or le_geste not in ('verifier', 'suspendre', 'retablir') then
+    raise exception 'Geste inconnu.' using errcode = '22023';
+  end if;
+  if motif is not null and (char_length(motif) > 500 or motif ~ '[\r\n]') then
+    raise exception 'Motif invalide.' using errcode = '22023';
+  end if;
+  select * into a from public.agences where id = l_agence for update;
+  if not found then
+    raise exception 'Agence introuvable.' using errcode = 'P0002';
+  end if;
+  if a.statut is distinct from statut_attendu then
+    raise exception 'L agence a change depuis sa lecture.' using errcode = '40001';
+  end if;
+  if le_geste = 'verifier' then
+    if a.statut <> 'decouverte' or a.activation_demandee_le is null
+       or a.siren is null or a.carte_pro is null then
+      raise exception 'Activation impossible dans cet etat.' using errcode = '22023';
+    end if;
+    if a.adresse_independante is not null then
+      -- Le motif dit ce qui a ete controle (numero rappele, source) : il part
+      -- au journal avec le geste. Sans lui, pas de verification.
+      if motif is null or char_length(motif) < 10 then
+        raise exception 'Controle renforce a decrire.' using errcode = '22023';
+      end if;
+      update public.agences
+         set statut = 'verifiee', verifiee_le = now(), controle_renforce_le = now()
+       where id = a.id;
+    else
+      update public.agences set statut = 'verifiee', verifiee_le = now() where id = a.id;
+    end if;
+    nouveau := 'verifiee';
+  elsif le_geste = 'suspendre' then
+    if a.statut = 'suspendue' then
+      raise exception 'Agence deja suspendue.' using errcode = '22023';
+    end if;
+    if motif is null then
+      raise exception 'Une suspension se motive.' using errcode = '22023';
+    end if;
+    update public.agences set statut = 'suspendue' where id = a.id;
+    nouveau := 'suspendue';
+  else
+    if a.statut <> 'suspendue' then
+      raise exception 'Agence non suspendue.' using errcode = '22023';
+    end if;
+    nouveau := case when a.verifiee_le is not null and a.siren is not null
+                     and a.carte_pro is not null then 'verifiee' else 'decouverte' end;
+    update public.agences set statut = nouveau where id = a.id;
+  end if;
+  perform public.consigner_exploitation(
+    'agence_' || case le_geste when 'verifier' then 'verifiee'
+                               when 'suspendre' then 'suspendue' else 'retablie' end,
+    a.id::text,
+    jsonb_strip_nulls(jsonb_build_object('avant', a.statut, 'apres', nouveau, 'motif', motif)));
+  return nouveau;
+end
+$$;
