@@ -23,7 +23,7 @@ export default async function PageApplicationSecours() {
   const codes = choisir(langue, codesFr, codesEn)
 
   const c = await contexteApplicationSecours().catch(() => null)
-  // Sans la migration 0062 ou en cas de panne, la section se retire seule.
+  // Sans la migration 0103 ou en cas de panne, la section se retire seule.
   const recuperation = c
     ? await lireCodesRecuperation().catch(() => ({ etat: 'indisponible' as const }))
     : null

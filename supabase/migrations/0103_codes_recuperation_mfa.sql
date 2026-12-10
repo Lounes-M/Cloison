@@ -1,8 +1,9 @@
 -- Codes de recuperation du second facteur, tenus par Cloison.
 --
 -- Les codes natifs de Supabase Auth restent fermes aux projets heberges
--- (mfa_recovery_codes_enroll_not_enabled, supabase/auth#2979). Le numero 0062
--- leur etait reserve : il porte a la place nos propres codes.
+-- (mfa_recovery_codes_enroll_not_enabled, supabase/auth#2979). Le brouillon
+-- de la PR 181 les attendait sous le numero 0062, jamais fusionne : Cloison
+-- tient ici ses propres codes.
 --
 -- Dix codes a usage unique par personne. La base ne recoit et ne garde que
 -- leur empreinte SHA-256 : le serveur Next tire les codes, les montre une
@@ -15,9 +16,6 @@
 -- la personne enregistre aussitot une nouvelle application, et c'est elle qui
 -- ouvre l'espace. Les deux preuves restent donc la boite aux lettres et le
 -- code, comme pour la reinitialisation par un administrateur (0065).
---
--- La migration ne depend d'aucun objet posterieur a 0061 : elle passe a son
--- rang sur une base neuve comme apres 0100 sur la base de production.
 
 create table public.codes_recuperation_mfa (
  id uuid primary key default gen_random_uuid(),
