@@ -8,7 +8,7 @@
 -- a tous les roles de l'API, `serveur` et `service_role` compris, et leurs
 -- declencheurs restent seuls juges des transitions, des dates et de
 -- l'immuabilite. Ce qui change : des fonctions reservees a l'exploitant en
--- session aal2 (0101) y lisent et y inscrivent, l'operateur devient le compte
+-- session aal2 (0102) y lisent et y inscrivent, l'operateur devient le compte
 -- authentifie, et chaque inscription laisse sa ligne au journal
 -- d'exploitation dans la meme transaction.
 --
