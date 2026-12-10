@@ -90,6 +90,8 @@ export async function verifierPostgrest(db, adresse, secret) {
   const fonctionsInternes = [
     ['rapport_exploitation', {}],
     ['empreinte_schema', {}],
+    ['noter_erreur_applicative', { l_origine: 'page' }],
+    ['erreurs_applicatives_recentes', {}],
     ['marquer_dossier_paye', { le_dossier: dossier.id, la_reference: 'pi_refuse_audit_http' }],
     [
       'retrouver_lien_locataire',
