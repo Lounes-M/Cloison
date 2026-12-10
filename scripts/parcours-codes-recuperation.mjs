@@ -21,9 +21,15 @@ export async function parcourirCodesRecuperation(page, site, moteur, largeur, fi
       .click()
     const liste = section.getByRole('list', { name: 'Vos codes à usage unique', exact: true })
     await liste.waitFor()
-    // Par balise et non par role : la recherche du role listitem fait planter
-    // la page du Firefox de Playwright ici, alors que la liste se lit sans peine.
-    const codes = await liste.locator('li').allTextContents()
+    // Un element a la fois : la lecture groupee (allTextContents) fait planter
+    // la page du Firefox de Playwright ici, alors que chaque element se lit seul.
+    const lireCodes = async () => {
+      const lus = []
+      const total = await liste.locator('li').count()
+      for (let i = 0; i < total; i++) lus.push(await liste.locator('li').nth(i).textContent())
+      return lus
+    }
+    const codes = await lireCodes()
     assert.equal(codes.length, 10)
     assert.equal(new Set(codes).size, 10)
     for (const code of codes) assert.match(code, /^([a-hjkmnp-z2-9]{4}-){3}[a-hjkmnp-z2-9]{4}$/)
@@ -75,7 +81,7 @@ export async function parcourirCodesRecuperation(page, site, moteur, largeur, fi
     assert.notDeepEqual(fixture.empreintes(), anciennes, 'Le remplacement pose un nouveau jeu')
 
     // Connexion : saisie hors forme, refus, verrou, puis code accepte.
-    const nouveaux = await liste.locator('li').allTextContents()
+    const nouveaux = await lireCodes()
     await fixture.niveau('aal1')
     await page.goto(site + '/connexion/securite')
     const secours = page.locator('details').filter({ hasText: 'Utiliser un code de récupération' })
