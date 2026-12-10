@@ -55,20 +55,22 @@ export async function contexteAgence(): Promise<ContexteAgence> {
   if (rattachement.etat !== 'rattache') return { etat: 'non-rattache', rattachement, email }
 
   const supabase = await clientAgence()
-  const [{ data: agence }, { data: membre }] = await Promise.all([
-    supabase
-      .from('agences')
-      .select(
-        'id, nom, domaine, adresse_independante, statut, seuil_ratio, siren, carte_pro, activation_demandee_le',
-      )
-      .eq('id', rattachement.agenceId)
-      .maybeSingle(),
+  const COLONNES = 'id, nom, domaine, statut, seuil_ratio, siren, carte_pro, activation_demandee_le'
+  const lireAgence = (colonnes: string) =>
+    supabase.from('agences').select(colonnes).eq('id', rattachement.agenceId).maybeSingle()
+  const [lecture, { data: membre }] = await Promise.all([
+    lireAgence(`${COLONNES}, adresse_independante`),
     supabase
       .from('membres_agence')
       .select('role')
       .eq('utilisateur_id', utilisateur.id)
       .maybeSingle(),
   ])
+  // Entre le deploiement et l'application de la 0105, la colonne n'existe pas
+  // encore : sans cette seconde lecture, toutes les agences seraient renvoyees
+  // a la connexion pendant ce laps de temps.
+  const { data } = lecture.error ? await lireAgence(COLONNES) : lecture
+  const agence = data as Record<string, unknown> | null
 
   // Rattache mais sans agence lisible : incoherent, et on ne devine pas.
   if (!agence || agence.statut === 'suspendue') return { etat: 'anonyme' }
