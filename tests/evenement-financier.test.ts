@@ -65,3 +65,43 @@ test('un remboursement et un litige sont reduits aux references et montants', ()
   expect(remboursement.parametres.montant).toBe(500)
   expect(JSON.stringify(remboursement)).not.toContain('PRIVE')
 })
+test.each([
+  ['appeal_needs_response', 'needs_response'],
+  ['appeal_under_review', 'under_review'],
+  ['lost', 'lost'],
+])('le litige %s entre au registre sous %s', (status, etat) => {
+  const litige = extraireEvenementFinancier({
+    id: 'evt_litige',
+    created: 1,
+    type: 'charge.dispute.updated',
+    data: {
+      object: {
+        id: 'dp_fictif',
+        payment_intent: 'pi_fictif',
+        amount: 900,
+        currency: 'eur',
+        status,
+      },
+    },
+  })!
+  expect(litige.rpc).toBe('enregistrer_suivi_paiement')
+  expect(litige.parametres.etat).toBe(etat)
+})
+test('un etat de litige inconnu est refuse', () => {
+  expect(() =>
+    extraireEvenementFinancier({
+      id: 'evt_litige',
+      created: 1,
+      type: 'charge.dispute.updated',
+      data: {
+        object: {
+          id: 'dp_fictif',
+          payment_intent: 'pi_fictif',
+          amount: 900,
+          currency: 'eur',
+          status: 'inconnu',
+        },
+      },
+    }),
+  ).toThrow()
+})
