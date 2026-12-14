@@ -2,6 +2,8 @@
 
 import { useActionState, useId } from 'react'
 
+import { useSaisieRendue } from './saisie-rendue'
+
 import { decrireLeLogement, type EtatLogement } from '@/lib/agences/action-logements'
 import { candidature as candidatureFr } from '@/lib/content/candidature'
 import { candidature as candidatureEn } from '@/lib/content/en/candidature'
@@ -29,10 +31,11 @@ export function FormulaireDescriptionLogement({
 }) {
   const t = choisir(useLangue(), candidatureFr, candidatureEn).description
   const [etat, envoyer, enCours] = useActionState(decrireLeLogement, ETAT_INITIAL)
+  const noterSaisie = useSaisieRendue(etat)
   const id = useId()
 
   return (
-    <form action={envoyer} noValidate className="flex flex-col gap-4">
+    <form action={envoyer} onSubmit={noterSaisie} noValidate className="flex flex-col gap-4">
       <input type="hidden" name="logement" value={logementId} />
       {etat.statut === 'erreur' ? (
         <p role="alert" className="message-erreur">
