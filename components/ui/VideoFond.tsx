@@ -2,12 +2,24 @@
 
 import Image from 'next/image'
 import { useEffect, useRef } from 'react'
+import { joindre } from '@/lib/classes'
 import { mouvementEnPause, suivreMouvement } from '@/lib/mouvement'
-import { cn } from '@/lib/utils'
+
+/**
+ * Une version de la video. Le navigateur prend la premiere qu'il sait lire et
+ * dont la condition d'ecran est remplie : l'ordre du tableau est donc l'ordre
+ * de preference, du plus leger au plus compatible.
+ */
+export type SourceVideo = {
+  src: string
+  /** Type MIME, codec compris pour les formats que tous ne lisent pas. */
+  type: string
+  /** Condition d'ecran, par exemple `(max-width: 767px)`. */
+  media?: string
+}
 
 type VideoFondProps = {
-  /** Version large, puis version reduite pour les petits ecrans. */
-  sources: { large: string; reduite: string }
+  sources: readonly SourceVideo[]
   poster: string
   className?: string
 }
@@ -19,6 +31,12 @@ type VideoFondProps = {
  *
  * Elle n'est pas telechargee du tout quand le navigateur demande d'economiser
  * les donnees : l'affiche tient lieu de fond.
+ *
+ * Elle passe apres tout le reste. `preload="none"` : rien n'est telecharge
+ * tant que la lecture n'est pas demandee, et elle ne l'est qu'une fois la
+ * page chargee (evenement `load`), pour ne disputer la bande passante ni a
+ * l'affiche, ni aux polices, ni aux scripts. Hors de l'ecran, elle s'arrete :
+ * une video que personne ne voit ne doit ni se decoder ni se telecharger.
  */
 export function VideoFond({ sources, poster, className }: VideoFondProps) {
   const video = useRef<HTMLVideoElement>(null)
@@ -29,14 +47,28 @@ export function VideoFond({ sources, poster, className }: VideoFondProps) {
     const requete = window.matchMedia('(prefers-reduced-motion: reduce)')
     const connexion = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
     const econome = connexion?.saveData === true
+    let pageChargee = document.readyState === 'complete'
+    let visible = false
     const appliquer = () => {
-      if (requete.matches || econome || mouvementEnPause()) element.pause()
+      if (!pageChargee || !visible || requete.matches || econome || mouvementEnPause())
+        element.pause()
       else void element.play().catch(() => {})
     }
-    appliquer()
+    const observateur = new IntersectionObserver((entrees) => {
+      for (const entree of entrees) visible = entree.isIntersecting
+      appliquer()
+    })
+    observateur.observe(element)
+    const auChargement = () => {
+      pageChargee = true
+      appliquer()
+    }
+    if (!pageChargee) window.addEventListener('load', auChargement, { once: true })
     requete.addEventListener('change', appliquer)
     const arreter = suivreMouvement(appliquer)
     return () => {
+      observateur.disconnect()
+      window.removeEventListener('load', auChargement)
       requete.removeEventListener('change', appliquer)
       arreter()
     }
@@ -46,7 +78,7 @@ export function VideoFond({ sources, poster, className }: VideoFondProps) {
   // pas l'attribut `poster`, qui servirait le meme fichier 1920 px a un
   // telephone. La video se pose par-dessus des qu'elle a une image a montrer.
   return (
-    <div aria-hidden className={cn('pointer-events-none overflow-hidden', className)}>
+    <div aria-hidden className={joindre('pointer-events-none overflow-hidden', className)}>
       <Image src={poster} alt="" fill priority sizes="100vw" className="object-cover" />
       <video
         ref={video}
@@ -57,8 +89,9 @@ export function VideoFond({ sources, poster, className }: VideoFondProps) {
         preload="none"
         className="absolute inset-0 size-full object-cover"
       >
-        <source src={sources.reduite} type="video/mp4" media="(max-width: 767px)" />
-        <source src={sources.large} type="video/mp4" />
+        {sources.map((source) => (
+          <source key={source.src} src={source.src} type={source.type} media={source.media} />
+        ))}
       </video>
     </div>
   )

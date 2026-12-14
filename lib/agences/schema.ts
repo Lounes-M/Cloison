@@ -23,26 +23,6 @@ z.config({ jitless: true })
 
 export const volumes = VOLUMES.map((v) => v.valeur)
 
-/** Fournisseurs grand public : le champ demande une adresse professionnelle. */
-const DOMAINES_GRAND_PUBLIC = new Set([
-  'gmail.com',
-  'googlemail.com',
-  'yahoo.com',
-  'yahoo.fr',
-  'hotmail.com',
-  'hotmail.fr',
-  'outlook.com',
-  'outlook.fr',
-  'live.fr',
-  'free.fr',
-  'orange.fr',
-  'wanadoo.fr',
-  'sfr.fr',
-  'laposte.net',
-  'icloud.com',
-  'me.com',
-])
-
 export const schemaDemandeAgence = z.object({
   // Sur une ligne : ces deux champs sont recopies dans un courriel interne.
   nomAgence: z
@@ -61,10 +41,10 @@ export const schemaDemandeAgence = z.object({
     .toLowerCase()
     .min(5, 'Adresse e-mail incomplète.')
     .max(180, 'Adresse e-mail trop longue.')
-    .pipe(z.email("Cette adresse e-mail n'est pas valide."))
-    .refine((valeur) => !DOMAINES_GRAND_PUBLIC.has(valeur.split('@')[1] ?? ''), {
-      message: 'Utilisez votre adresse professionnelle, pas une adresse personnelle.',
-    }),
+    // Une adresse grand public est acceptee : une agence independante n'a pas
+    // toujours de domaine a elle. Ce qui la verifie vient plus tard, et
+    // ailleurs (SIREN, carte professionnelle, controle renforce).
+    .pipe(z.email("Cette adresse e-mail n'est pas valide.")),
 
   ville: z
     .string()

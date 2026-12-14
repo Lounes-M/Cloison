@@ -63,6 +63,7 @@ const TRADUITES = [
   '/mentions-legales',
   '/confidentialite',
   '/conditions',
+  '/accessibilite',
 ] as const
 
 function estTraduite(chemin: string): boolean {

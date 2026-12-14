@@ -11,6 +11,9 @@ export const rattachement: Textes<typeof Fr> = {
     libelle: 'The name of your agency',
     aide: 'You are the first person from this domain to arrive: you name the space and you administer it. Your colleagues from the same domain can then ask to join, and you will accept each request.',
     premier: (domaine) => `First sign-in for ${domaine}.`,
+    aideIndependante:
+      'Your address does not belong to a domain of your own agency: this space will be tied to this address, and to it alone. You administer it. Before sending a link to a real tenant, you will declare your SIREN and your professional card, which we verify.',
+    premierIndependante: (adresse) => `Independent agency, ${adresse}.`,
     envoi: 'Creating…',
     bouton: 'Create my space',
     requis: 'The name of your agency is required.',
@@ -18,7 +21,7 @@ export const rattachement: Textes<typeof Fr> = {
   },
   refus: {
     titre: 'Not this address',
-    aide: 'You are linked through the domain of your address: it is what connects you to your colleagues, and a personal address connects you to no one.',
+    aide: 'If you think this is a mistake, write to us from this address: we will look into it with you.',
     messages: {
       'Authentification requise.':
         'Your session has expired. Sign in again with the link received by email.',
@@ -27,7 +30,7 @@ export const rattachement: Textes<typeof Fr> = {
       'Une adresse professionnelle est requise.':
         'A work address is required: a personal address is not linked to any agency.',
       'Rattachement refuse.':
-        'Your access to this agency has been removed, or the agency is suspended. Contact one of its administrators.',
+        'Your access to this agency has been removed, or the agency is suspended. Contact one of its administrators, or write to us if you are alone in this space.',
     },
     parDefaut: 'This address cannot be used to join an agency.',
   },

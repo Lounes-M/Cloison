@@ -1,13 +1,13 @@
 import 'server-only'
 /** Taille reelle bornee, meme sans Content-Length ; aucun corps dans les erreurs. */
-export async function lireCorpsWebhook(requete: Request): Promise<string | null> {
-  const corps = await lireOctetsWebhook(requete)
+export async function lireCorpsWebhook(requete: Request, plafond = 65536): Promise<string | null> {
+  const corps = await lireOctetsWebhook(requete, plafond)
   return corps === null ? null : corps.toString('utf8')
 }
 
 /** Pour les signatures portant sur les octets exacts, sans conversion UTF-8. */
-export async function lireOctetsWebhook(requete: Request): Promise<Buffer | null> {
-  if (Number(requete.headers.get('content-length')) > 65536) {
+export async function lireOctetsWebhook(requete: Request, plafond = 65536): Promise<Buffer | null> {
+  if (Number(requete.headers.get('content-length')) > plafond) {
     // Le refus ne depend pas du nettoyage d'un flux fourni par le client.
     void requete.body?.cancel().catch(() => {})
     return null
@@ -28,7 +28,7 @@ export async function lireOctetsWebhook(requete: Request): Promise<Buffer | null
       signal.throwIfAborted()
       if (done) break
       taille += value.byteLength
-      if (taille > 65536) {
+      if (taille > plafond) {
         annuler()
         return null
       }

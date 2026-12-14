@@ -15,16 +15,19 @@ export function PageJuridique({
   incomplet,
   children,
   langue = 'fr',
+  miseAJour,
 }: {
   titre: string
   incomplet: boolean
+  /** La date propre a la page, quand elle ne suit pas celle des textes juridiques. */
+  miseAJour?: string
   children: React.ReactNode
   langue?: Langue
 }) {
   const juridique = choisir(langue, juridiqueFr, juridiqueEn)
   return (
     <main {...(incomplet ? { 'data-editeur-incomplet': '' } : {})}>
-      <EnTetePage titre={titre} sousTitre={<p>{juridique.miseAJour}</p>} />
+      <EnTetePage titre={titre} sousTitre={<p>{miseAJour ?? juridique.miseAJour}</p>} />
       <section className="bg-cream gouttiere pt-[6.8rem] pb-[11.25rem] max-[767px]:py-[3.75rem]">
         <div className="bg-paper mx-auto max-w-[56rem] rounded-[1.5rem] p-[2.5rem] max-[479px]:p-5">
           {langue === 'en' ? (

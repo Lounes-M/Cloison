@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { cn } from '@/lib/utils'
 
 type DefilementProps = {
   children: React.ReactNode
@@ -88,7 +87,7 @@ export function Defilement({ children, className, mode }: DefilementProps) {
   }, [mode])
 
   return (
-    <div ref={ref} className={cn(className)} data-defilement={mode}>
+    <div ref={ref} className={className} data-defilement={mode}>
       {children}
     </div>
   )

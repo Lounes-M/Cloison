@@ -55,6 +55,7 @@ test('le contenu anglais a la meme forme que le francais', () => {
   expect(forme(juridiqueEn.confidentialite)).toEqual(forme(juridiqueFr.confidentialite))
   expect(forme(juridiqueEn.conditions)).toEqual(forme(juridiqueFr.conditions))
   expect(forme(juridiqueEn.mentionsLegales)).toEqual(forme(juridiqueFr.mentionsLegales))
+  expect(forme(juridiqueEn.accessibilite)).toEqual(forme(juridiqueFr.accessibilite))
   for (const cle of [
     'problem',
     'spaces',

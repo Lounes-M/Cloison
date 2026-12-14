@@ -55,3 +55,32 @@ test('un nom ou une carte sur plusieurs lignes ne fabrique pas de fausse consign
   ])
   expect(lignes.filter((l) => l.startsWith('Agence     :'))).toHaveLength(1)
 })
+
+test('une agence independante est annoncee en tete, et son SQL date le controle renforce', async () => {
+  await notifierDemandeActivation({
+    ...demande,
+    domaine: 'gmail.com',
+    adresseIndependante: 'anne.immo@gmail.com',
+    demandeePar: 'anne.immo@gmail.com',
+    autresAgencesDuSiren: 0,
+  })
+  const sujet = String(envoyer.mock.calls[0]![1])
+  const corps = String(envoyer.mock.calls[0]![2])
+  const lignes = corps.split('\n')
+  expect(sujet).toContain('independante, anne.immo@gmail.com')
+  expect(lignes[0]).toContain('AGENCE INDEPENDANTE')
+  expect(corps).toContain('Controle renforce a faire AVANT')
+  expect(corps).not.toContain('Domaine    :')
+  expect(lignes.filter((l) => /^\s*update\b/.test(l))).toEqual([
+    "  update public.agences set statut = 'verifiee', verifiee_le = now(), controle_renforce_le = now()",
+  ])
+  expect(corps).not.toContain('deja declare')
+})
+
+test('un SIREN deja declare ailleurs est signale, et un compte illisible aussi', async () => {
+  await notifierDemandeActivation({ ...demande, autresAgencesDuSiren: 2 })
+  expect(String(envoyer.mock.calls[0]![2])).toContain('deja declare par 2 autre(s) agence(s)')
+
+  await notifierDemandeActivation({ ...demande, autresAgencesDuSiren: null })
+  expect(String(envoyer.mock.calls[1]![2])).toContain('compte illisible')
+})

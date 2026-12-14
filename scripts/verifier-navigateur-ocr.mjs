@@ -8,6 +8,7 @@ import { parcourirOcrSelectif } from './parcours-ocr-selectif.mjs'
 import { parcourirDepot } from './parcours-depot-navigateur.mjs'
 import { parcourirCalendrier } from './parcours-calendrier-navigateur.mjs'
 import { parcourirPilotage } from './parcours-pilotage-navigateur.mjs'
+import { parcourirChargement } from './parcours-chargement-navigateur.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
@@ -22,8 +23,10 @@ import { parcourirHistoriqueResponsables } from './parcours-historique-responsab
 import { parcourirPreferences } from './parcours-preferences-navigateur.mjs'
 import { parcourirRappels } from './parcours-rappels-navigateur.mjs'
 import { parcourirInterface } from './parcours-interface-navigateur.mjs'
+import { reponseConsoleExploitation } from './fixture-console-exploitation.mjs'
 import { parcourirChoixMfa } from './parcours-choix-mfa.mjs'
 import { parcourirApplicationSecours } from './parcours-application-secours.mjs'
+import { parcourirCodesRecuperation } from './parcours-codes-recuperation.mjs'
 
 // Auth et donnees fictives, Next et composant reels. Aucun appel IA : POST intercepte.
 const id = '11111111-1111-4111-8111-111111111111',
@@ -50,6 +53,8 @@ const dekFictive = Buffer.concat([
 const enveloppeFictive =
   '\\x' + Buffer.concat([nonceFictif, chiffreurFictif.getAuthTag(), dekFictive]).toString('hex')
 let panneInterface = false
+// Retard, en millisecondes, de chaque reponse du faux fournisseur.
+let lenteur = 0
 let brouillon = null
 let clesConnecteurs = []
 let examensDocumentaires = [],
@@ -68,9 +73,15 @@ let historiqueResponsables = [],
   panneHistorique = false
 let demandesMfa = [],
   erreurMfa = true
+// null : la base sans codes de recuperation, la section des reglages se retire.
+let jeuCodes = null,
+  empreintesCodes = [],
+  verdictCode = 'refuse',
+  essaisCodes = []
 const reutilisation = await fixtureReutilisation(id)
 const actes = fixtureActes(id, cleFictive)
 const api = createServer(async (req, res) => {
+  if (lenteur) await new Promise((r) => setTimeout(r, lenteur))
   const blocs = []
   for await (const bloc of req) blocs.push(bloc)
   const brut = Buffer.concat(blocs)
@@ -187,7 +198,20 @@ const api = createServer(async (req, res) => {
   else if (path.endsWith('/rpc/ma_langue') || path.endsWith('/rpc/langue_dossier')) valeur = null
   // Connecteur Apimo ouvert sur le serveur, agence sans identifiants : rien ne part chez Apimo.
   else if (path.endsWith('/rpc/acces_apimo')) valeur = null
-  else if (path.endsWith('/dossiers'))
+  else if (path.endsWith('/rpc/etat_codes_recuperation')) valeur = jeuCodes
+  else if (path.endsWith('/rpc/remplacer_codes_recuperation')) {
+    assert.equal(entree.empreintes.length, 10)
+    for (const empreinte of entree.empreintes) assert.match(empreinte, /^[a-f0-9]{64}$/)
+    empreintesCodes = entree.empreintes
+    jeuCodes = { total: 10, restant: 10, cree_le: new Date().toISOString() }
+    valeur = true
+  } else if (path.endsWith('/rpc/utiliser_code_recuperation')) {
+    assert.match(entree.empreinte, /^[a-f0-9]{64}$/)
+    essaisCodes.push(entree.empreinte)
+    // Comme la base : un code accepte retire les applications de la personne.
+    if (verdictCode === 'ok') user.factors = []
+    valeur = verdictCode
+  } else if (path.endsWith('/dossiers'))
     valeur = [
       {
         id,
@@ -422,6 +446,12 @@ const api = createServer(async (req, res) => {
     assert.equal(entree.le_connecteur, id)
     clesConnecteurs = clesConnecteurs.map((c) => ({ ...c, revoque_le: new Date().toISOString() }))
     valeur = true
+  } else if (path.includes('/rpc/exploita')) {
+    valeur = reponseConsoleExploitation(path, id)
+    if (valeur === undefined) {
+      res.writeHead(404).end('{}')
+      return
+    }
   } else if (
     ![
       '/rest/v1/engagements',
@@ -597,15 +627,17 @@ try {
             token_type: 'bearer',
             user,
           }
-          await contexte.addCookies([
-            {
-              name: 'sb-127-auth-token',
-              value: `base64-${encoder(session)}`,
-              url: relais.site,
-              httpOnly: true,
-              sameSite: 'Lax',
-            },
-          ])
+          const poserSession = (valeur) =>
+            contexte.addCookies([
+              {
+                name: 'sb-127-auth-token',
+                value: `base64-${encoder(valeur)}`,
+                url: relais.site,
+                httpOnly: true,
+                sameSite: 'Lax',
+              },
+            ])
+          await poserSession(session)
           const page = await contexte.newPage()
           await page.addInitScript(() => {
             window.__cloisonEvalInterdit = []
@@ -676,6 +708,11 @@ try {
               conflitResponsable = v
             },
           })
+          await parcourirChargement(page, relais.site, moteur, largeur, {
+            lenteur: (v) => {
+              lenteur = v
+            },
+          })
           await parcourirPreferences(page, relais.site, moteur, largeur, (v) => {
             conflitPreference = v
           })
@@ -727,6 +764,28 @@ try {
               erreurMfa = false
             },
             facteurs: () => user.factors,
+          })
+          await parcourirCodesRecuperation(page, relais.site, moteur, largeur, {
+            preparer: (facteurs, jeu) => {
+              user.factors = facteurs
+              jeuCodes = jeu
+              empreintesCodes = []
+              essaisCodes = []
+              verdictCode = 'refuse'
+            },
+            empreintes: () => empreintesCodes,
+            repondre: (verdict) => {
+              verdictCode = verdict
+            },
+            essais: () => essaisCodes,
+            // La recuperation part d'une session aal1 : meme jeton, niveau abaisse.
+            niveau: (aal) => {
+              const debut = `${encoder({ alg: 'HS256' })}.${encoder({ sub: id, role: 'authenticated', aal, iat: maintenant, exp: maintenant + 3600 })}`
+              return poserSession({
+                ...session,
+                access_token: `${debut}.${createHmac('sha256', 'fixture-sans-valeur').update(debut).digest('base64url')}`,
+              })
+            },
           })
         } finally {
           await contexte.close()

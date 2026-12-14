@@ -1,6 +1,12 @@
 import type { NextConfig } from 'next'
 
-import { politiqueStatique, sourcePolitiqueStatique } from './lib/securite/csp'
+import {
+  enteteReportingEndpoints,
+  politiqueHorsPages,
+  politiquePrerendue,
+  sourceHorsPages,
+  sourcePagesPrerendues,
+} from './lib/securite/csp'
 
 /**
  * En-tetes de securite appliques a toutes les reponses.
@@ -8,7 +14,7 @@ import { politiqueStatique, sourcePolitiqueStatique } from './lib/securite/csp'
  * La Content-Security-Policy n'est pas ici mais juste en dessous, parce
  * qu'elle a deux formes : celle du site public, statique, declaree dans ce
  * fichier, et celle de l'applicatif, avec un nonce par requete, posee par le
- * middleware. Le raisonnement est dans `lib/securite/csp.ts`.
+ * proxy. Le raisonnement est dans `lib/securite/csp.ts`.
  */
 const securityHeaders = [
   {
@@ -43,6 +49,12 @@ const securityHeaders = [
     // Isole l'origine des fenetres ouvertes depuis le site.
     key: 'Cross-Origin-Opener-Policy',
     value: 'same-origin',
+  },
+  {
+    // Ou le navigateur envoie les refus de la Content-Security-Policy : le
+    // groupe que ses directives `report-to` nomment.
+    key: 'Reporting-Endpoints',
+    value: enteteReportingEndpoints(),
   },
 ]
 
@@ -204,12 +216,18 @@ const nextConfig: NextConfig = {
         headers: securityHeaders,
       },
       {
-        // Le site public seulement : l'applicatif et `/demarrer` recoivent leur
-        // politique, avec nonce, du proxy. Deux en-tetes CSP sur la meme
-        // reponse s'appliqueraient tous les deux. Le reste du marketing reste
-        // prerendu, donc avec `'unsafe-inline'` : voir `lib/securite/csp.ts`.
-        source: sourcePolitiqueStatique(),
-        headers: [{ key: 'Content-Security-Policy', value: politiqueStatique() }],
+        // Ce qui n'est pas une page, hors applicatif. Toute page rendue a la
+        // requete recoit sa politique, avec nonce, du proxy : deux en-tetes
+        // CSP sur la meme reponse s'appliqueraient tous les deux. Voir
+        // `lib/securite/csp.ts`.
+        source: sourceHorsPages(),
+        headers: [{ key: 'Content-Security-Policy', value: politiqueHorsPages() }],
+      },
+      {
+        // Les pages prerendues : sans nonce, donc avec `'unsafe-inline'` pour
+        // les scripts que Next y pose. Voir `politiquePrerendue`.
+        source: sourcePagesPrerendues(),
+        headers: [{ key: 'Content-Security-Policy', value: politiquePrerendue() }],
       },
     ]
   },

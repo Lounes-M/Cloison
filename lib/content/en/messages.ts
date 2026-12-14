@@ -21,8 +21,6 @@ export const messagesServeur: Record<string, string> = {
   "Cette adresse e-mail n'est pas valide.": 'This email address is not valid.',
   'Adresse e-mail incomplète.': 'Incomplete email address.',
   'Adresse e-mail trop longue.': 'Email address too long.',
-  'Utilisez votre adresse professionnelle, pas une adresse personnelle.':
-    'Use your work address, not a personal one.',
 
   // Demande d'une agence
   "Le nom de l'agence est trop court.": 'The agency name is too short.',

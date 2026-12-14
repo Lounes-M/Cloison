@@ -7,6 +7,7 @@ export const interfaceEspace = {
   navigation: 'Navigation de votre espace',
   tableau: 'Mes dossiers',
   principal: 'Aller au contenu',
+  chargement: 'Chargement en cours',
   langue: 'Langue',
   langueTitre: 'Votre langue',
   langueAide:

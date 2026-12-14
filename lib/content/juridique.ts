@@ -24,6 +24,7 @@ export const juridique = {
     mentions: { label: 'Mentions légales', href: '/mentions-legales' },
     confidentialite: { label: 'Confidentialité', href: '/confidentialite' },
     conditions: { label: 'Conditions', href: '/conditions' },
+    accessibilite: { label: 'Accessibilité', href: '/accessibilite' },
   },
 } as const
 
@@ -259,4 +260,47 @@ export const conditions = {
     'Si vous êtes consommateur et que votre réclamation écrite n’a pas abouti dans un délai de deux mois, vous pouvez recourir gratuitement à un médiateur de la consommation, conformément à l’article L. 612-1 du code de la consommation. Ses coordonnées vous sont communiquées avec la réponse à votre réclamation, et à tout moment sur simple demande à l’adresse de contact.',
   tribunaux:
     'Vous pouvez aussi saisir les tribunaux compétents ; un consommateur peut saisir celui de son domicile.',
+} as const
+
+/**
+ * La declaration d’accessibilite.
+ *
+ * Elle ne dit que ce que le depot verifie reellement : les regles viennent de
+ * `scripts/audit-accessibilite.mjs` et de ses complements, executes par la CI
+ * dans trois moteurs. Elle n’affirme pas une conformite que seul un audit
+ * manuel etablirait ; un controle ajoute ou retire la-bas se reporte ici.
+ */
+export const accessibilite = {
+  titre: 'Accessibilité',
+  description:
+    'Ce que Cloison vérifie pour rester utilisable par tous, ce que ces contrôles ne couvrent pas, et comment signaler une difficulté.',
+  etablie: 'Déclaration établie le 9 décembre 2026.',
+  introduction:
+    'Cloison vise le niveau AA des règles pour l’accessibilité des contenus web (WCAG 2.2), sur le site public comme dans les espaces du locataire, du garant et de l’agence.',
+  sections: [
+    {
+      id: 'controles',
+      titre: 'Ce qui est vérifié',
+      paragraphes: [
+        'Les pages du site public et les principaux écrans des trois espaces passent les contrôles automatiques d’axe-core sur les règles WCAG 2.2 de niveaux A et AA, contrastes compris. Ces contrôles s’exécutent à chaque modification du site, dans trois moteurs de navigateur (Chromium, Firefox et WebKit), en largeur de téléphone et d’ordinateur.',
+        'Des contrôles complémentaires vérifient ce qu’axe-core ne voit pas : la langue annoncée par la page, la hiérarchie des titres, la taille des zones cliquables, le parcours au clavier avec un focus toujours visible, la commande de pause des animations et la lisibilité du texte quand les lignes sont écartées.',
+      ],
+    },
+    {
+      id: 'limites',
+      titre: 'Ce que ces contrôles ne disent pas',
+      paragraphes: [
+        'Un contrôle automatique ne détecte qu’une partie des obstacles. Le site n’a pas encore fait l’objet d’un audit manuel complet, ni d’un audit selon le référentiel français RGAA : cette page n’affirme donc pas une conformité totale.',
+        'Les justificatifs déposés sont montrés à l’agence sous forme d’images filigranées, pour protéger le garant. Le contenu de ces images ne peut pas être lu par une synthèse vocale.',
+      ],
+    },
+    {
+      id: 'contact',
+      titre: 'Signaler une difficulté',
+      paragraphes: [
+        'Si une page, un formulaire ou une étape vous est inaccessible, écrivez-nous en indiquant la page concernée et l’outil que vous utilisez. Nous vous répondrons et chercherons avec vous une autre manière d’accomplir la démarche.',
+      ],
+    },
+  ] satisfies readonly Section[],
+  contact: 'Contact :',
 } as const

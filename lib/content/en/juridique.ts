@@ -17,6 +17,7 @@ export const juridique = {
     mentions: { label: 'Legal notice', href: '/mentions-legales' },
     confidentialite: { label: 'Privacy', href: '/confidentialite' },
     conditions: { label: 'Terms', href: '/conditions' },
+    accessibilite: { label: 'Accessibility', href: '/accessibilite' },
   },
   traduction:
     'This page is a translation provided for convenience. The French version is the one that applies.',
@@ -243,4 +244,40 @@ export const conditions = {
     'If you are a consumer and your written complaint has not been resolved within two months, you can use a consumer mediator free of charge, in accordance with article L. 612-1 of the French Consumer Code. The mediator’s contact details are sent to you with the reply to your complaint, and at any time on request to the contact address.',
   tribunaux:
     'You can also bring the matter before the competent courts; a consumer can use the court of their place of residence.',
+} as const
+
+/** La declaration d’accessibilite : memes affirmations que la version francaise. */
+export const accessibilite = {
+  titre: 'Accessibility',
+  description:
+    'What Cloison checks to remain usable by everyone, what those checks do not cover, and how to report a difficulty.',
+  etablie: 'Statement prepared on 9 December 2026.',
+  introduction:
+    'Cloison aims for level AA of the Web Content Accessibility Guidelines (WCAG 2.2), on the public site as well as in the tenant, guarantor and agency spaces.',
+  sections: [
+    {
+      id: 'controles',
+      titre: 'What is checked',
+      paragraphes: [
+        'The pages of the public site and the main screens of the three spaces pass the automated axe-core checks for the WCAG 2.2 level A and AA rules, colour contrast included. These checks run on every change to the site, in three browser engines (Chromium, Firefox and WebKit), at phone and desktop widths.',
+        'Additional checks cover what axe-core cannot see: the language announced by the page, the heading hierarchy, the size of clickable areas, keyboard navigation with a focus that stays visible, the control that pauses animations, and the readability of text when line spacing is increased.',
+      ],
+    },
+    {
+      id: 'limites',
+      titre: 'What these checks do not tell you',
+      paragraphes: [
+        'An automated check only detects some of the barriers. The site has not yet had a full manual audit, nor an audit against the French RGAA framework: this page therefore does not claim full conformance.',
+        'Uploaded documents are shown to the agency as watermarked images, to protect the guarantor. The content of those images cannot be read by a screen reader.',
+      ],
+    },
+    {
+      id: 'contact',
+      titre: 'Report a difficulty',
+      paragraphes: [
+        'If a page, a form or a step is inaccessible to you, write to us and tell us which page is concerned and which tool you use. We will reply and work with you to find another way to complete the task.',
+      ],
+    },
+  ],
+  contact: 'Contact:',
 } as const

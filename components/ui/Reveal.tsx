@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { cn } from '@/lib/utils'
+import { joindre } from '@/lib/classes'
 
 type RevealProps = {
   children: React.ReactNode
@@ -59,7 +59,7 @@ export function Reveal({ children, className, delay = 0, tilt, variante }: Revea
   return (
     <div
       ref={ref}
-      className={cn('reveal', className)}
+      className={joindre('reveal', className)}
       data-variante={variante}
       style={
         {

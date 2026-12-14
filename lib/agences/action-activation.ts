@@ -5,6 +5,7 @@ import { traducteur } from '@/lib/messages'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
+import { clientServeur } from '@/lib/acces/serveur'
 import { notifierDemandeActivation } from '@/lib/courriels/activation'
 import { surUneLigne } from '@/lib/validation/ligne'
 import { contexteAgence } from './contexte'
@@ -105,6 +106,8 @@ export async function demanderLActivation(
     agenceId: agence.id,
     nom: agence.nom,
     domaine: agence.domaine,
+    adresseIndependante: agence.adresseIndependante,
+    autresAgencesDuSiren: await autresAgencesDuSiren(agence.id),
     siren: analyse.data.siren,
     cartePro: analyse.data.cartePro,
     demandeePar: email,
@@ -118,4 +121,22 @@ export async function demanderLActivation(
 
   revalidatePath('/espace')
   return { statut: 'demandee' }
+}
+
+/**
+ * Combien d'autres agences declarent deja ce SIREN.
+ *
+ * Lu par le serveur et jamais par l'agence : la reponse dirait a n'importe quel
+ * compte si une entreprise donnee est cliente. `null` quand la lecture echoue :
+ * le courriel le signale au lieu de laisser croire que le numero est libre.
+ */
+async function autresAgencesDuSiren(agenceId: string): Promise<number | null> {
+  try {
+    const { data, error } = await (
+      await clientServeur()
+    ).rpc('autres_agences_du_siren', { l_agence: agenceId })
+    return !error && typeof data === 'number' && Number.isInteger(data) && data >= 0 ? data : null
+  } catch {
+    return null
+  }
 }

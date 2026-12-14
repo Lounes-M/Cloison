@@ -92,9 +92,13 @@ describe("modele d'acces des agences", () => {
       ).toBe('membre')
     })
 
-    test('une adresse grand public est refusee', async () => {
+    test('une adresse grand public cree la sienne, et ne voit pas celle des autres', async () => {
+      await devenir(db, 'authenticated', MARIE)
+      await db.query(`select public.rejoindre_ou_creer_agence('Agence Lyon 3')`)
       await devenir(db, 'authenticated', JEAN)
-      await refus(db, `select public.rejoindre_ou_creer_agence('Agence Gmail')`)
+      await db.query(`select public.rejoindre_ou_creer_agence('Agence Gmail')`)
+      expect(await compter(db, 'public.agences')).toBe(1)
+      expect(await compter(db, 'public.membres_agence')).toBe(1)
     })
 
     test('une adresse non confirmee est refusee', async () => {

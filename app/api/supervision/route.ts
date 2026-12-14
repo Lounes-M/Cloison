@@ -13,9 +13,18 @@ export async function GET(requete: Request) {
   }
   try {
     const db = await clientServeur(AbortSignal.any([requete.signal, AbortSignal.timeout(10000)]))
-    const { data, error } = await db.rpc('rapport_exploitation')
-    if (error) throw new Error('Lecture indisponible')
-    return NextResponse.json(lireRapportSupervision(data), {
+    const [rapport, erreurs] = await Promise.all([
+      db.rpc('rapport_exploitation'),
+      db.rpc('erreurs_applicatives_recentes'),
+    ])
+    if (rapport.error || erreurs.error) throw new Error('Lecture indisponible')
+    // Le compteur d'erreurs serveur (instrumentation.ts) rejoint les alertes :
+    // le contrat est valide d'un bloc, apres l'assemblage.
+    const assemble = {
+      ...rapport.data,
+      alertes: { ...rapport.data?.alertes, erreurs_serveur: erreurs.data },
+    }
+    return NextResponse.json(lireRapportSupervision(assemble), {
       headers: { 'Cache-Control': 'no-store' },
     })
   } catch {

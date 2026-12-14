@@ -11,6 +11,7 @@ export const interfaceEspace: Textes<typeof Fr> = {
   navigation: 'Navigation of your space',
   tableau: 'My files',
   principal: 'Skip to content',
+  chargement: 'Loading',
   langue: 'Language',
   langueTitre: 'Your language',
   langueAide:

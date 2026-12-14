@@ -2,11 +2,18 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+import PageAccessibiliteEn from '@/app/(marketing-en)/en/accessibilite/page'
+import PageAccessibilite from '@/app/(marketing)/accessibilite/page'
 import PageConditions from '@/app/(marketing)/conditions/page'
 import PageConfidentialite from '@/app/(marketing)/confidentialite/page'
 import PageMentionsLegales from '@/app/(marketing)/mentions-legales/page'
 import { PageConfidentialite as PageConfidentialiteEn } from '@/components/pages/PageConfidentialite'
+import sitemap from '@/app/sitemap'
+import { footerLinks as footerLinksEn } from '@/lib/content/en/site'
+import { juridique } from '@/lib/content/juridique'
+import { lien } from '@/lib/i18n'
 import { editeur, retentionSauvegardes } from '@/lib/juridique/editeur'
+import { footerLinks } from '@/lib/site'
 
 const COMPLET = {
   MEDIATEUR_NOM: 'Mediateur Fixture',
@@ -188,4 +195,35 @@ test('sans variable posee, les pages nomment la societe qui exploite la marque',
   const conditions = rendre(PageConditions)
   expect(conditions).toContain('article L. 612-1 du code de la consommation')
   expect(conditions).toContain('article 293 B du CGI')
+})
+
+test('la declaration d accessibilite dit ce qui est controle, sa limite et un contact', () => {
+  poser(COMPLET)
+  const html = rendre(PageAccessibilite)
+  expect(html).not.toContain('data-editeur-incomplet')
+  for (const attendu of [
+    'axe-core',
+    'WCAG 2.2',
+    'niveaux A et AA',
+    'n’affirme donc pas une conformité totale',
+    'Déclaration établie le 9 décembre 2026.',
+    'href="mailto:contact@cloison.immo"',
+  ])
+    expect(html).toContain(attendu)
+  // La date est celle de la declaration, pas celle des autres textes juridiques.
+  expect(html).not.toContain('Dernière mise à jour')
+
+  const anglais = rendre(PageAccessibiliteEn)
+  for (const attendu of ['axe-core', 'WCAG 2.2', 'does not claim full conformance', 'mailto:'])
+    expect(anglais).toContain(attendu)
+})
+
+test('le pied de page et le plan du site menent a la declaration dans les deux langues', () => {
+  expect(footerLinks.some((l) => l.href === '/accessibilite')).toBe(true)
+  expect(footerLinksEn.some((l) => l.href === '/accessibilite')).toBe(true)
+  expect(juridique.liens.accessibilite.href).toBe('/accessibilite')
+  expect(lien('en', '/accessibilite')).toBe('/en/accessibilite')
+  const adresses = sitemap().map((e) => e.url)
+  expect(adresses.some((u) => u.endsWith('/accessibilite'))).toBe(true)
+  expect(adresses.some((u) => u.endsWith('/en/accessibilite'))).toBe(true)
 })

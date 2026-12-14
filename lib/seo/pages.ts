@@ -25,6 +25,7 @@ type Cle =
   | 'conditions'
   | 'confidentialite'
   | 'mentions'
+  | 'accessibilite'
 
 type Fiche = { chemin: string; titre?: string; description: string; indexee?: false }
 
@@ -65,6 +66,11 @@ const FICHES: Record<Langue, Record<Cle, Fiche>> = {
       titre: juridiqueFr.mentionsLegales.titre,
       description: juridiqueFr.mentionsLegales.description,
     },
+    accessibilite: {
+      chemin: '/accessibilite',
+      titre: juridiqueFr.accessibilite.titre,
+      description: juridiqueFr.accessibilite.description,
+    },
   },
   en: {
     accueil: { chemin: '/', description: siteEn.description },
@@ -100,6 +106,11 @@ const FICHES: Record<Langue, Record<Cle, Fiche>> = {
       chemin: '/mentions-legales',
       titre: juridiqueEn.mentionsLegales.titre,
       description: juridiqueEn.mentionsLegales.description,
+    },
+    accessibilite: {
+      chemin: '/accessibilite',
+      titre: juridiqueEn.accessibilite.titre,
+      description: juridiqueEn.accessibilite.description,
     },
   },
 }

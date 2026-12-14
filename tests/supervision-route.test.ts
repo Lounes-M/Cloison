@@ -10,6 +10,7 @@ const rapport = {
     dossiers_acces_intensifs: 0,
     purges_en_retard: 0,
     courriels_a_reconcilier: 0,
+    erreurs_serveur: 0,
   },
   pilote: {
     jours: 28,
@@ -21,6 +22,10 @@ const rapport = {
     marques_signes: 0,
   },
 }
+// Ce que la base rend : le rapport agrege d'un cote, le compteur d'erreurs de
+// l'autre. La route les assemble.
+const { erreurs_serveur: erreursRecentes, ...alertesEnBase } = rapport.alertes
+const enBase = { ...rapport, alertes: alertesEnBase }
 function requete(secret = 'fixture-secret') {
   return new Request('https://example.invalid/api/supervision', {
     headers: { Authorization: `Bearer ${secret}` },
@@ -31,7 +36,11 @@ beforeEach(() => {
   vi.stubEnv('CRON_SECRET', 'fixture-secret')
   vi.spyOn(console, 'error').mockImplementation(() => {})
   client.mockResolvedValue({ rpc })
-  rpc.mockResolvedValue({ data: rapport, error: null })
+  rpc.mockImplementation(async (nom: string) =>
+    nom === 'rapport_exploitation'
+      ? { data: enBase, error: null }
+      : { data: erreursRecentes, error: null },
+  )
 })
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -53,9 +62,17 @@ test('la lecture autorisee expose seulement le rapport et interdit le cache', as
   expect(r.status).toBe(200)
   expect(r.headers.get('cache-control')).toBe('no-store')
   expect(await r.json()).toEqual(rapport)
-  expect(rpc).toHaveBeenCalledExactlyOnceWith('rapport_exploitation')
+  expect(rpc.mock.calls).toEqual([['rapport_exploitation'], ['erreurs_applicatives_recentes']])
 })
-for (const panne of ['sql', 'client', 'rpc', 'format'])
+test('le compteur d erreurs serveur rejoint les alertes du rapport', async () => {
+  rpc.mockImplementation(async (nom: string) =>
+    nom === 'rapport_exploitation' ? { data: enBase, error: null } : { data: 3, error: null },
+  )
+  const r = await GET(requete())
+  expect(r.status).toBe(200)
+  expect((await r.json()).alertes.erreurs_serveur).toBe(3)
+})
+for (const panne of ['sql', 'client', 'rpc', 'format', 'compteur', 'compteur absent'])
   test(`une panne ${panne} ne divulgue aucune erreur privee`, async () => {
     const prive = 'prive@example.invalid'
     const erreur = new Error(prive)
@@ -63,7 +80,19 @@ for (const panne of ['sql', 'client', 'rpc', 'format'])
     if (panne === 'client') client.mockRejectedValue(erreur)
     if (panne === 'rpc') rpc.mockRejectedValue(erreur)
     if (panne === 'format')
-      rpc.mockResolvedValue({ data: { ...rapport, email: prive }, error: null })
+      rpc.mockResolvedValue({ data: { ...enBase, email: prive }, error: null })
+    if (panne === 'compteur')
+      rpc.mockImplementation(async (nom: string) =>
+        nom === 'rapport_exploitation'
+          ? { data: enBase, error: null }
+          : { data: null, error: { message: prive } },
+      )
+    if (panne === 'compteur absent')
+      rpc.mockImplementation(async (nom: string) =>
+        nom === 'rapport_exploitation'
+          ? { data: enBase, error: null }
+          : { data: null, error: null },
+      )
     const r = await GET(requete())
     expect(r.status).toBe(503)
     expect(await r.json()).toEqual({ disponible: false })

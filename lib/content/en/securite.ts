@@ -31,5 +31,5 @@ export const securite: Textes<typeof Fr> = {
       'Then add a backup app on a second device, from the settings of your space: it saves you from waiting for a reset if you lose your phone.',
   },
   perte:
-    'Lost your phone? An administrator of your agency can reset your two-factor authentication from the team page. If there is no other administrator, write to support.',
+    'No recovery code? An administrator of your agency can reset your two-factor authentication from the team page. If there is no other administrator, write to support.',
 }

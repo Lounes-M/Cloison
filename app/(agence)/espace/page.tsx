@@ -136,6 +136,7 @@ export default async function PageEspace({
           </p>
           <FormulaireNomAgence
             domaine={email.split('@')[1] ?? textesRattachement.nomRequis.domaineParDefaut}
+            adresse={rattachement.independante ? email : undefined}
           />
         </div>
       )

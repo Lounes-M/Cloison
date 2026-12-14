@@ -17,8 +17,12 @@ const ETAT_INITIAL: EtatNomAgence = { statut: 'inactif' }
  *
  * Celles qui suivront ne verront jamais cet ecran : leur agence existe deja, et
  * son nom ne leur appartient pas.
+ *
+ * Une adresse grand public cree une agence independante : `adresse` est alors
+ * fournie, et le texte parle d'un espace lie a elle plutot que d'un domaine
+ * partage avec des collegues.
  */
-export function FormulaireNomAgence({ domaine }: { domaine: string }) {
+export function FormulaireNomAgence({ domaine, adresse }: { domaine: string; adresse?: string }) {
   const langue = useLangue()
   const rattachement = choisir(langue, rattachementFr, rattachementEn)
 
@@ -54,8 +58,12 @@ export function FormulaireNomAgence({ domaine }: { domaine: string }) {
           )}
         />
         <p id={`${idChamp}-aide`} className="text-muted mt-2 text-[13px] font-medium">
-          <strong className="text-ink">{rattachement.nomRequis.premier(domaine)}</strong>{' '}
-          {rattachement.nomRequis.aide}
+          <strong className="text-ink break-words">
+            {adresse
+              ? rattachement.nomRequis.premierIndependante(adresse)
+              : rattachement.nomRequis.premier(domaine)}
+          </strong>{' '}
+          {adresse ? rattachement.nomRequis.aideIndependante : rattachement.nomRequis.aide}
         </p>
       </div>
 
