@@ -110,6 +110,9 @@ test("le refus du serveur s'annonce et rend adresses et loyer", async () => {
     loyer: '1400',
   })
   const { utilisateur } = rendre(<FormulaireColocation verifiee loyerParDefaut="1200" />)
+  await utilisateur.type(screen.getByLabelText(f.courriels), 'a@exemple.fr')
+  await utilisateur.clear(screen.getByLabelText(f.loyer))
+  await utilisateur.type(screen.getByLabelText(f.loyer), '1400')
   await utilisateur.click(screen.getByRole('button', { name: f.bouton }))
   expect((await screen.findByRole('alert')).textContent).toBe(
     'Une colocation compte au moins deux adresses.',
