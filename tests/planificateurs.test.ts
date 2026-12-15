@@ -71,9 +71,15 @@ test('un passage entièrement ignoré ne compte pas comme un passage', () => {
   expect(etat(passage(2, 'skipped'), passage(2000))).toBe('absente')
 })
 
-test('des passages mais aucune réussite depuis un jour : en échec, avec le passage à examiner', () => {
+test('des passages mais aucune réussite depuis trois jours : en échec, avec le passage à examiner', () => {
   expect(etat(passage(5, 'failure'), passage(20, 'failure'))).toBe('en_echec')
-  expect(etat(passage(5, 'failure'), passage(1500))).toBe('en_echec')
+  expect(etat(passage(5, 'failure'), passage(4321))).toBe('en_echec')
+  // Le 15 décembre 2026 : un seul passage du jour, en 503, après une réussite de la
+  // veille. Le secours existe et réussissait hier : la supervision ne doit pas rougir.
+  expect(etat(passage(575, 'failure'), passage(1850))).toBe('conforme')
+  expect(etat(passage(5, 'failure'), passage(4320))).toBe('conforme')
+  // Un délai de réussite plus court que le retard de passage n'a pas de sens.
+  expect(() => evaluerTache([], { retardMinutes: 1440, reussiteMinutes: 60 }, MAINTENANT)).toThrow()
   for (const conclusion of ['cancelled', 'timed_out', 'startup_failure', 'neutral'])
     expect(etat(passage(5, conclusion))).toBe('en_echec')
   expect(etat(passage(5, null))).toBe('en_echec')
