@@ -9,7 +9,7 @@ import { ouvrirContexteActe } from '@/lib/signature/parcours'
 import { ValidationActe, RepriseActe } from '@/components/forms/FormulaireActe'
 import { signature as tFr } from '@/lib/content/signature'
 import { signature as tEn } from '@/lib/content/en/signature'
-import { choisir, locale } from '@/lib/i18n'
+import { choisir, deuxPoints, locale } from '@/lib/i18n'
 import { langueEspace } from '@/lib/langue-espace'
 export async function DetailActe({ id, partie }: { id: string; partie: 'agence' | 'garant' }) {
   const langue = await langueEspace()
@@ -87,6 +87,34 @@ export async function DetailActe({ id, partie }: { id: string; partie: 'agence' 
           <dd className="mt-2 font-semibold tabular-nums">{contexte.telephone}</dd>
         </div>
       </dl>
+      {contexte.version === 2 ? (
+        <section className="panneau-espace mt-6">
+          <h2 className="text-muted text-xs font-semibold">{t.validite.declarations}</h2>
+          <dl className="mt-3 grid gap-2 text-sm leading-relaxed">
+            {(['bailleur', 'couverture', 'locataire'] as const).map((cle) => (
+              <div key={cle}>
+                <dt className="inline font-semibold">
+                  {t.validite.resume[cle]}
+                  {deuxPoints(langue)}
+                </dt>
+                <dd className="inline">
+                  {(t.validite[cle] as Record<string, string>)[contexte.validite[cle]]}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-muted mt-3 text-sm">
+            {t.validite.declareLe}{' '}
+            {new Date(contexte.declare_le).toLocaleDateString(locale(langue), {
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+              // Un instant, pas une date : il se lit a l'heure de Paris, pas a celle du serveur.
+              timeZone: 'Europe/Paris',
+            })}
+          </p>
+        </section>
+      ) : null}
       <ul aria-label={t.documents} className="mt-6 grid gap-3 sm:grid-cols-2">
         {d.fichiers
           .filter((f) => f.confirme && (f.nature === 'projet' || d.acte.etape === 'archive'))

@@ -1,7 +1,7 @@
 import { z } from 'zod'
+import { declarationsValidite } from '@/lib/acte/validite'
 import { referenceFichierActe } from './archive-format'
-export const contexteActe = z.strictObject({
-  version: z.literal(1),
+const partiesContexte = {
   id: z.uuid(),
   dossier: z.uuid(),
   prenom: z.string().min(1).max(100),
@@ -11,7 +11,22 @@ export const contexteActe = z.strictObject({
   page: z.number().int().min(1).max(1000),
   x: z.number().int().min(0).max(10000),
   y: z.number().int().min(0).max(10000),
-})
+}
+/**
+ * Le contexte scelle avec l'acte. La version 2 ajoute les declarations de
+ * l'agence sur la validite du cautionnement (`lib/acte/validite.ts`) et leur
+ * date : un acte prepare avant elles reste lisible en version 1, sans
+ * declarations.
+ */
+export const contexteActe = z.discriminatedUnion('version', [
+  z.strictObject({ version: z.literal(1), ...partiesContexte }),
+  z.strictObject({
+    version: z.literal(2),
+    ...partiesContexte,
+    validite: declarationsValidite,
+    declare_le: z.iso.datetime(),
+  }),
+])
 export const dossierActe = z.object({
   acte: z.object({
     id: z.uuid(),

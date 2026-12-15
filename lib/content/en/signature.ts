@@ -57,6 +57,45 @@ export const signature: Textes<typeof Fr> = {
   accepter: 'Approve for signature',
   refuser: 'Reject this draft',
   conserve: 'The deed and the proof are kept separately from the supporting documents.',
+  validite: {
+    titre: 'Validity of the guarantee',
+    aide: 'French law forbids asking for a guarantee in some cases (article 22-1 of the Act of 6 July 1989). Your answers are recorded with the deed. Cloison does not check them.',
+    bailleur: {
+      question: 'The landlord is',
+      physique: 'a natural person',
+      societe_familiale:
+        'a civil company formed between relatives by blood or marriage up to the fourth degree',
+      morale: 'another legal entity',
+    },
+    couverture: {
+      question:
+        'For this home, has the landlord taken out unpaid rent insurance or any other guarantee?',
+      aucune: 'No',
+      assurance: 'Yes',
+    },
+    locataire: {
+      question: 'The tenant is',
+      autre: 'neither a student nor an apprentice',
+      etudiant_non_boursier: 'a student without a higher education grant',
+      etudiant_boursier: 'a student with a grant',
+      apprenti: 'an apprentice',
+    },
+    aideLocataire: 'If the tenant is both a student and an apprentice, choose the student status.',
+    refus: {
+      assurance:
+        'A landlord covered by insurance or another guarantee cannot ask for a guarantor, unless the home is let to a student or an apprentice. The deed would be void: it is not prepared.',
+      personne_morale:
+        'A landlord that is a legal entity, other than a family civil company, can only ask for an individual guarantor when the home is let to a student without a grant. The deed would be void: it is not prepared.',
+    },
+    incomplete: 'Answer the three questions on the validity of the guarantee.',
+    declarations: 'Statements made by the agency',
+    declareLe: 'Stated on',
+    resume: {
+      bailleur: 'Landlord',
+      couverture: 'Landlord’s insurance or other guarantee',
+      locataire: 'Tenant',
+    },
+  },
   sandbox: 'Test environment: no agency billing will be created.',
   archives: 'Deeds and archives',
   modele: 'Template',

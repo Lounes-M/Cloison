@@ -1,4 +1,5 @@
 'use client'
+import { DeclarationsValidite } from './DeclarationsValidite'
 import { PlacementActe } from './PlacementActe'
 import { useActionState } from 'react'
 import { preparerActe, validerActe, reprendreDepotActe } from '@/lib/signature/actions'
@@ -16,6 +17,7 @@ export function FormulaireActe({ dossier }: { dossier: string }) {
     <form action={action} className="grid gap-5">
       <input type="hidden" name="dossier" value={dossier} />
       <PlacementActe dossier={dossier} disabled={attente} />
+      <DeclarationsValidite disabled={attente} />
       <label className="text-[14px] font-bold">
         {t.telephone}
         <input

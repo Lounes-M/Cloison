@@ -2,7 +2,7 @@
 import { screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 
-import { rendre, valeur } from './outils'
+import { declaration, declarerValidite, rendre, valeur } from './outils'
 
 const m = vi.hoisted(() => ({
   declarerMonEngagement: vi.fn(),
@@ -124,6 +124,7 @@ test("modele d'acte : un refus a la signature ne vide pas l'acte", async () => {
   await u.type(screen.getByLabelText(c.revisionLe), '2027-07-01')
   await u.selectOptions(screen.getByLabelText(c.irlTrimestre), '2')
   await u.type(screen.getByLabelText(c.faitLieu), 'Lyon')
+  await declarerValidite(u, { bailleur: 'societe_familiale', locataire: 'apprenti' })
   await u.type(screen.getByLabelText(signature.telephone), '+33600000000')
   await u.click(screen.getByLabelText(acte.accord))
   await u.click(screen.getByRole('button', { name: acte.soumettre }))
@@ -161,6 +162,12 @@ test("modele d'acte : un refus a la signature ne vide pas l'acte", async () => {
     '+33600000000',
   ])
   expect(coche('checkbox', acte.accord)).toBe(true)
+  expect(
+    (screen.getAllByRole('radio') as HTMLInputElement[])
+      .filter((radio) => radio.checked)
+      .map((radio) => radio.value),
+  ).toEqual(['societe_familiale', 'aucune', 'apprenti'])
+  expect(declaration('bailleur', 'physique').checked).toBe(false)
 })
 
 test('nouveau logement : un refus garde le libelle et le loyer, un succes repart vide', async () => {

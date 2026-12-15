@@ -246,6 +246,9 @@ export async function parcourirActes(page, site, dossier, moteur, largeur, fixtu
       .getByRole('heading', { name: 'Modèle d’acte de cautionnement', exact: true })
       .waitFor()
     await page.getByRole('button', { name: 'Télécharger le projet PDF', exact: true }).waitFor()
+    // Le modele pose les memes questions de validite avant la soumission au garant.
+    await page.getByRole('group', { name: 'Validité du cautionnement', exact: true }).waitFor()
+    assert.equal(await page.locator('input[type="radio"][name^="validite_"]').count(), 9)
     await visiter(`/espace/dossiers/${dossier}/signature`, 'preparation-acte')
     await page.getByRole('heading', { name: 'Préparer l’acte', exact: true }).waitFor()
     await page.locator('input[name="pdf"]').setInputFiles({
@@ -284,15 +287,58 @@ export async function parcourirActes(page, site, dossier, moteur, largeur, fixtu
       })
     }
     await page.locator('input[name="accord"]').check()
-    await page.getByRole('button', { name: 'Soumettre au garant', exact: true }).focus()
+    const soumettre = page.getByRole('button', { name: 'Soumettre au garant', exact: true })
+    // Sans les trois declarations de validite, rien ne part.
+    await soumettre.focus()
+    await page.keyboard.press('Enter')
+    assert.equal(fixture.lire(), null, 'Un acte sans declarations ne se prepare pas')
+    const declaration = (question, reponse) =>
+      page.locator(`input[name="validite_${question}"][value="${reponse}"]`)
+    const refus = page.getByRole('alert').filter({ hasText: 'L’acte serait nul' })
+    // Une combinaison que la loi interdit se dit tout de suite et bloque l'envoi.
+    await declaration('bailleur', 'morale').check()
+    await declaration('couverture', 'aucune').check()
+    await declaration('locataire', 'autre').check()
+    await refus.waitFor()
+    assert.match(await refus.innerText(), /^Un bailleur personne morale/)
+    assert.match(
+      await declaration('bailleur', 'physique').evaluate((e) => e.validationMessage),
+      /^Un bailleur personne morale/,
+    )
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await auditerAccessibilite(page, `declarations-refusees ${moteur.name()} ${largeur}`)
+    if (process.env.CLOISON_CAPTURE_INTERFACE_DIR)
+      await refus.screenshot({
+        path: join(process.env.CLOISON_CAPTURE_INTERFACE_DIR, `declarations-refus-${largeur}.png`),
+      })
+    await soumettre.focus()
+    await page.keyboard.press('Enter')
+    assert.equal(fixture.lire(), null, 'Une combinaison interdite ne prepare aucun acte')
+    // Au clavier : la fleche remonte d'une reponse, et l'interdiction tombe.
+    await declaration('bailleur', 'morale').focus()
+    await page.keyboard.press('ArrowUp')
+    assert(await declaration('bailleur', 'societe_familiale').isChecked())
+    await refus.waitFor({ state: 'detached' })
+    assert.equal(await declaration('bailleur', 'physique').evaluate((e) => e.validationMessage), '')
+    await soumettre.focus()
     await page.keyboard.press('Enter')
     await page.getByRole('link', { name: 'Ouvrir le suivi de l’acte' }).waitFor()
+    // La reponse du serveur remet le formulaire a zero : les declarations, elles, restent.
+    assert.deepEqual(
+      await page
+        .locator('input[type="radio"][name^="validite_"]:checked')
+        .evaluateAll((radios) => radios.map((r) => r.value)),
+      ['societe_familiale', 'aucune', 'autre'],
+    )
     await visiter(`/espace/actes/${fixture.lire().id}`, 'suivi-acte')
     await page.getByRole('heading', { name: 'Signature de l’acte', exact: true }).waitFor()
+    await verifierDeclarations(page)
     const lien = page.getByRole('link', { name: 'Consulter le projet PDF', exact: true })
     const [telechargement] = await Promise.all([page.waitForEvent('download'), lien.click()])
     assert.equal(telechargement.suggestedFilename(), 'cloison-projet.pdf')
     await visiter(`/garant/actes/${fixture.lire().id}`, 'validation-acte')
+    // Le garant lit, avant de valider, ce que l'agence a declare.
+    await verifierDeclarations(page)
     await page.getByRole('button', { name: 'Valider pour signature', exact: true }).click()
     await page.getByRole('status').filter({ hasText: 'Opération non confirmée' }).waitFor()
     assert.equal(fixture.lire().etape, 'a_valider')
@@ -377,6 +423,22 @@ export async function parcourirActes(page, site, dossier, moteur, largeur, fixtu
   } finally {
     fixture.desactiver()
   }
+}
+
+/** Les declarations scellees avec l'acte, relues par l'espace qui l'affiche. */
+async function verifierDeclarations(page) {
+  const declarations = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Déclarations de l’agence', exact: true }) })
+  await declarations.waitFor()
+  const texte = (await declarations.innerText()).replace(/\s+/g, ' ')
+  for (const attendu of [
+    'Bailleur : une société civile constituée entre parents et alliés jusqu’au quatrième degré',
+    'Assurance ou autre garantie du bailleur : Non',
+    'Locataire : ni étudiant ni apprenti',
+    'Déclaré le ',
+  ])
+    assert(texte.includes(attendu), `Declaration absente du suivi : ${attendu}`)
 }
 
 async function pdfRecette(texte = 'Recette sans engagement') {

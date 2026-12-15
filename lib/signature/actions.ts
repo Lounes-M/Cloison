@@ -3,6 +3,7 @@ import { verifierProjetActe } from './validation-projet'
 import { PAGES_ACTE_MAX, type PositionSignature } from './position'
 import { projetDepuisDossier } from '@/lib/acte/projet'
 import { MODELE_CAUTIONNEMENT } from '@/lib/acte/modele-cautionnement'
+import { interdictionCautionnement, lireDeclarations } from '@/lib/acte/validite'
 import { acte as acteFr } from '@/lib/content/acte'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
@@ -45,6 +46,12 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
   try {
     const config = configurationParcours()
     if (!config) return { message: signature.indisponible }
+    // La loi interdit certains cautionnements : l'acte n'est pas prepare quand
+    // les declarations de l'agence en decrivent un (lib/acte/validite.ts).
+    const validite = lireDeclarations(form)
+    if (!validite) return { message: signature.validite.incomplete }
+    const interdit = interdictionCautionnement(validite)
+    if (interdit) return { message: signature.validite.refus[interdit] }
     // Le projet vient soit du PDF de l'agence, soit du modele Cloison redige depuis le dossier.
     const modele = form.get('source') === 'modele'
     const champs = Object.fromEntries(form)
@@ -101,7 +108,7 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
     }
     const id = randomUUID()
     const contexte = contexteActe.parse({
-      version: 1,
+      version: 2,
       id,
       dossier: p.dossier,
       prenom: e.prenom,
@@ -109,6 +116,8 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
       email: d.email_garant,
       telephone: p.telephone,
       ...position,
+      validite,
+      declare_le: new Date().toISOString(),
     })
     cle = randomBytes(32)
     const expiration = echeanceActe(d.expire_le)

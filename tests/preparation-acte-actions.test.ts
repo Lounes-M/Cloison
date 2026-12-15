@@ -15,6 +15,8 @@ vi.mock('@/lib/coffre/rotation-maitresse', () => ({
   scellerMaitresse: (b: Buffer) => Buffer.from(b),
 }))
 import { preparerActe } from '@/lib/signature/actions'
+import { ouvrir } from '@/lib/coffre/enveloppe'
+import { signature } from '@/lib/content/signature'
 const dossier = '11111111-1111-4111-8111-111111111111'
 beforeEach(() => {
   vi.clearAllMocks()
@@ -52,6 +54,12 @@ beforeEach(() => {
     },
   })
 })
+// Le cas le plus courant : bailleur particulier, sans assurance, locataire ordinaire.
+const VALIDITE = {
+  validite_bailleur: 'physique',
+  validite_couverture: 'aucune',
+  validite_locataire: 'autre',
+}
 function formulaire(pdf: Uint8Array, page = 1) {
   const form = new FormData()
   for (const [k, v] of Object.entries({
@@ -61,6 +69,7 @@ function formulaire(pdf: Uint8Array, page = 1) {
     x: '40',
     y: '40',
     accord: 'on',
+    ...VALIDITE,
   }))
     form.set(k, v)
   form.set('pdf', new File([Uint8Array.from(pdf)], 'recette.pdf', { type: 'application/pdf' }))
@@ -157,6 +166,7 @@ function formulaireModele() {
     co_cautions: '',
     fait_lieu: 'Paris',
     fait_le: '2026-10-26',
+    ...VALIDITE,
   }))
     form.set(k, v)
   return form
@@ -178,4 +188,57 @@ test('une mention qui ne couvre pas le plafond bloque le modele avant toute rese
   expect(etat.id).toBeUndefined()
   expect(etat.message).toContain('plafond')
   expect(mocks.reserver).not.toHaveBeenCalled()
+})
+
+test('sans les trois declarations de validite, rien n’est reserve', async () => {
+  const form = formulaire(await pdfValide())
+  form.delete('validite_locataire')
+  const etat = await preparerActe({ message: '' }, form)
+  expect(etat.message).toBe(signature.validite.incomplete)
+  expect(mocks.reserver).not.toHaveBeenCalled()
+  expect(mocks.archiver).not.toHaveBeenCalled()
+})
+test.each([
+  ['physique', 'assurance', 'autre', signature.validite.refus.assurance],
+  ['morale', 'aucune', 'apprenti', signature.validite.refus.personne_morale],
+  ['morale', 'assurance', 'etudiant_boursier', signature.validite.refus.personne_morale],
+])(
+  'un cautionnement interdit (%s, %s, %s) est refuse avant toute reservation',
+  async (bailleur, couverture, locataire, message) => {
+    for (const form of [formulaire(await pdfValide()), formulaireModele()]) {
+      form.set('validite_bailleur', bailleur)
+      form.set('validite_couverture', couverture)
+      form.set('validite_locataire', locataire)
+      const etat = await preparerActe({ message: '' }, form)
+      expect(etat.message).toBe(message)
+      expect(etat.id).toBeUndefined()
+    }
+    expect(mocks.reserver).not.toHaveBeenCalled()
+    expect(mocks.archiver).not.toHaveBeenCalled()
+  },
+)
+test('les declarations admises sont scellees dans le contexte de l’acte', async () => {
+  const form = formulaire(await pdfValide())
+  form.set('validite_bailleur', 'morale')
+  form.set('validite_couverture', 'assurance')
+  form.set('validite_locataire', 'etudiant_non_boursier')
+  const avant = Date.now()
+  const etat = await preparerActe({ message: '' }, form)
+  expect(etat.id).toBeDefined()
+  const args = mocks.reserver.mock.calls[0]![1] as { cle: string; contexte: string }
+  // La cle maitresse est neutralisee par le mock : la cle de l'acte se lit telle quelle.
+  const contexte = JSON.parse(
+    ouvrir(
+      Buffer.from(args.contexte.slice(2), 'hex'),
+      Buffer.from(args.cle.slice(2), 'hex'),
+    ).toString('utf8'),
+  )
+  expect(contexte.version).toBe(2)
+  expect(contexte.validite).toEqual({
+    bailleur: 'morale',
+    couverture: 'assurance',
+    locataire: 'etudiant_non_boursier',
+  })
+  expect(Date.parse(contexte.declare_le)).toBeGreaterThanOrEqual(avant)
+  expect(Date.parse(contexte.declare_le)).toBeLessThanOrEqual(Date.now())
 })

@@ -60,6 +60,45 @@ export const signature = {
   accepter: 'Valider pour signature',
   refuser: 'Refuser ce projet',
   conserve: 'L’acte et la preuve sont conservés séparément des justificatifs.',
+  validite: {
+    titre: 'Validité du cautionnement',
+    aide: 'La loi interdit de demander un cautionnement dans certains cas (article 22-1 de la loi du 6 juillet 1989). Vos réponses sont enregistrées avec l’acte. Cloison ne les vérifie pas.',
+    bailleur: {
+      question: 'Le bailleur est',
+      physique: 'une personne physique',
+      societe_familiale:
+        'une société civile constituée entre parents et alliés jusqu’au quatrième degré',
+      morale: 'une autre personne morale',
+    },
+    couverture: {
+      question:
+        'Pour ce logement, le bailleur a-t-il souscrit une assurance loyers impayés ou une autre garantie ?',
+      aucune: 'Non',
+      assurance: 'Oui',
+    },
+    locataire: {
+      question: 'Le locataire est',
+      autre: 'ni étudiant ni apprenti',
+      etudiant_non_boursier: 'étudiant, sans bourse de l’enseignement supérieur',
+      etudiant_boursier: 'étudiant boursier',
+      apprenti: 'apprenti',
+    },
+    aideLocataire: 'S’il est à la fois étudiant et apprenti, retenez sa situation d’étudiant.',
+    refus: {
+      assurance:
+        'Un bailleur couvert par une assurance ou une autre garantie ne peut pas demander de cautionnement, sauf si le logement est loué à un étudiant ou à un apprenti. L’acte serait nul : il n’est pas préparé.',
+      personne_morale:
+        'Un bailleur personne morale, hors société civile familiale, ne peut demander le cautionnement d’une personne physique que si le logement est loué à un étudiant non boursier. L’acte serait nul : il n’est pas préparé.',
+    },
+    incomplete: 'Répondez aux trois questions sur la validité du cautionnement.',
+    declarations: 'Déclarations de l’agence',
+    declareLe: 'Déclaré le',
+    resume: {
+      bailleur: 'Bailleur',
+      couverture: 'Assurance ou autre garantie du bailleur',
+      locataire: 'Locataire',
+    },
+  },
   sandbox: 'Environnement de test : aucune facturation agence ne sera créée.',
   archives: 'Actes et archives',
   modele: 'Modèle',

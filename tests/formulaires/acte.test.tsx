@@ -2,7 +2,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 
-import { champsEnvoyes, rendre, valeur } from './outils'
+import { champsEnvoyes, declaration, declarerValidite, rendre, valeur } from './outils'
 
 const { preparerActe, validerActe, reprendreDepotActe, apercevoirActe } = vi.hoisted(() => ({
   preparerActe: vi.fn(),
@@ -14,6 +14,7 @@ vi.mock('@/lib/signature/actions', () => ({ preparerActe, validerActe, reprendre
 vi.mock('@/lib/signature/action-apercu', () => ({ apercevoirActe }))
 
 import { FormulaireActe, RepriseActe, ValidationActe } from '@/components/forms/FormulaireActe'
+import type { DeclarationsValidite, MotifInterdiction } from '@/lib/acte/validite'
 import { signature } from '@/lib/content/signature'
 import { CHAMP_SIGNATURE, PAGES_ACTE_MAX } from '@/lib/signature/position'
 
@@ -76,6 +77,7 @@ test("sans accord coche, l'acte ne part pas ; avec, il part et son suivi s'affic
   preparerActe.mockResolvedValue({ message: 'Acte envoyé au garant.', id: 'acte-7' })
   const { utilisateur } = rendre(<FormulaireActe dossier="d1" />)
   fichier().required = false
+  await declarerValidite(utilisateur)
   await utilisateur.type(screen.getByLabelText(signature.telephone), '+33600000000')
   await utilisateur.click(screen.getByRole('button', { name: signature.envoyer }))
   expect(preparerActe).not.toHaveBeenCalled()
@@ -87,6 +89,9 @@ test("sans accord coche, l'acte ne part pas ; avec, il part et son suivi s'affic
     page: '1',
     x: '40',
     y: '40',
+    validite_bailleur: 'physique',
+    validite_couverture: 'aucune',
+    validite_locataire: 'autre',
     telephone: '+33600000000',
     accord: 'on',
   })
@@ -94,6 +99,91 @@ test("sans accord coche, l'acte ne part pas ; avec, il part et son suivi s'affic
   expect(screen.getByRole('link', { name: signature.suivi }).getAttribute('href')).toBe(
     '/espace/actes/acte-7',
   )
+})
+
+async function pretAEnvoyer() {
+  const rendu = rendre(<FormulaireActe dossier="d1" />)
+  fichier().required = false
+  await rendu.utilisateur.type(screen.getByLabelText(signature.telephone), '+33600000000')
+  await rendu.utilisateur.click(screen.getByLabelText(signature.accordAgence))
+  return rendu
+}
+
+test('les trois declarations de validite sont exigees par le navigateur', async () => {
+  const { utilisateur } = await pretAEnvoyer()
+  const radios = screen.getAllByRole('radio') as HTMLInputElement[]
+  expect(radios.map((r) => [r.name, r.value, r.required])).toEqual([
+    ['validite_bailleur', 'physique', true],
+    ['validite_bailleur', 'societe_familiale', true],
+    ['validite_bailleur', 'morale', true],
+    ['validite_couverture', 'aucune', true],
+    ['validite_couverture', 'assurance', true],
+    ['validite_locataire', 'autre', true],
+    ['validite_locataire', 'etudiant_non_boursier', true],
+    ['validite_locataire', 'etudiant_boursier', true],
+    ['validite_locataire', 'apprenti', true],
+  ])
+  expect(radios.some((r) => r.checked)).toBe(false)
+
+  // Deux reponses sur trois ne suffisent pas.
+  await utilisateur.click(declaration('bailleur', 'physique'))
+  await utilisateur.click(declaration('couverture', 'aucune'))
+  await utilisateur.click(screen.getByRole('button', { name: signature.envoyer }))
+  expect(preparerActe).not.toHaveBeenCalled()
+})
+
+const INTERDITES: [Partial<DeclarationsValidite>, MotifInterdiction, DeclarationsValidite][] = [
+  [
+    { bailleur: 'morale' },
+    'personne_morale',
+    { bailleur: 'morale', couverture: 'aucune', locataire: 'etudiant_non_boursier' },
+  ],
+  [
+    { couverture: 'assurance' },
+    'assurance',
+    { bailleur: 'physique', couverture: 'assurance', locataire: 'apprenti' },
+  ],
+]
+test.each(INTERDITES)(
+  'une combinaison interdite (%o) se dit tout de suite et ne part pas',
+  async (interdite, motif, admise) => {
+    preparerActe.mockResolvedValue({ message: 'Acte envoyé au garant.', id: 'acte-7' })
+    const { utilisateur } = await pretAEnvoyer()
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    await declarerValidite(utilisateur, interdite)
+    expect(screen.getByRole('alert').textContent).toBe(signature.validite.refus[motif])
+    expect(declaration('bailleur', 'physique').validationMessage).toBe(
+      signature.validite.refus[motif],
+    )
+    await utilisateur.click(screen.getByRole('button', { name: signature.envoyer }))
+    expect(preparerActe).not.toHaveBeenCalled()
+
+    // La situation du locataire leve l'interdiction : l'acte part avec les trois reponses.
+    await declarerValidite(utilisateur, admise)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(declaration('bailleur', 'physique').validationMessage).toBe('')
+    await utilisateur.click(screen.getByRole('button', { name: signature.envoyer }))
+    expect(champsEnvoyes(preparerActe)).toMatchObject({
+      validite_bailleur: admise.bailleur,
+      validite_couverture: admise.couverture,
+      validite_locataire: admise.locataire,
+    })
+  },
+)
+
+test('apres la reponse du serveur, les declarations restent cochees', async () => {
+  preparerActe.mockResolvedValue({ message: 'Ce numéro ne peut pas recevoir de code.' })
+  const { utilisateur } = await pretAEnvoyer()
+  await declarerValidite(utilisateur, { bailleur: 'societe_familiale', locataire: 'apprenti' })
+  await utilisateur.click(screen.getByRole('button', { name: signature.envoyer }))
+  await screen.findByText('Ce numéro ne peut pas recevoir de code.')
+
+  // React remet le formulaire a ses valeurs par defaut ; les declarations suivent l'etat du composant.
+  const coches = (screen.getAllByRole('radio') as HTMLInputElement[])
+    .filter((r) => r.checked)
+    .map((r) => r.value)
+  expect(coches).toEqual(['societe_familiale', 'aucune', 'apprenti'])
 })
 
 test("choisir le PDF demande l'apercu de la premiere page et montre le champ de signature", async () => {
