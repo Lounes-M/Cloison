@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { lireRapportSupervision, contientAlertes } from '@/lib/exploitation/supervision.mjs'
 // @ts-expect-error Programme Node autonome egalement execute par GitHub Actions.
-import { executerSupervision } from '../scripts/executer-supervision.mjs'
+import { executerAvecReprise, executerSupervision } from '../scripts/executer-supervision.mjs'
 function fixture() {
   return {
     version: 1 as const,
@@ -82,6 +82,41 @@ test('le transport HTTP refuse une redirection sans lui transmettre le secret', 
     await new Promise<void>((r) => serveur.close(() => r()))
   }
 })
+test('une indisponibilité passagère est relue une fois, un refus ou un rapport invalide jamais', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const suite = (...issues: (Error | object)[]) => {
+    const lire = vi.fn(async () => {
+      const issue = issues.shift()
+      if (issue instanceof Error) throw issue
+      return issue
+    })
+    return {
+      lire,
+      appel: executerAvecReprise('https://fixture.invalid', 's', { attente: 1, lire }),
+    }
+  }
+  // Un 503 isolé, puis le rapport : vert, en deux lectures.
+  for (const motif of ['Supervision : HTTP 503', 'Supervision inaccessible ou redirigee']) {
+    const { lire, appel } = suite(new Error(motif), fixture())
+    await expect(appel).resolves.toEqual(fixture())
+    expect(lire).toHaveBeenCalledTimes(2)
+  }
+  // Une panne qui dure échoue toujours, après deux lectures et pas davantage.
+  const panne = suite(new Error('Supervision : HTTP 503'), new Error('Supervision : HTTP 503'))
+  await expect(panne.appel).rejects.toThrow('HTTP 503')
+  expect(panne.lire).toHaveBeenCalledTimes(2)
+  for (const motif of [
+    'Supervision : HTTP 401',
+    'Supervision : HTTP 404',
+    'Rapport de supervision invalide',
+    'CRON_SECRET absent',
+  ]) {
+    const { lire, appel } = suite(new Error(motif), fixture())
+    await expect(appel).rejects.toThrow(motif)
+    expect(lire).toHaveBeenCalledOnce()
+  }
+  vi.restoreAllMocks()
+})
 for (const cas of ['normal', 'alerte', 'invalide', 'reseau', 'http']) {
   test(`le programme CLI rend le bon code de sortie pour ${cas} sans journal prive`, () => {
     const dir = mkdtempSync(join(tmpdir(), 'cloison-supervision-'))
@@ -100,7 +135,7 @@ for (const cas of ['normal', 'alerte', 'invalide', 'reseau', 'http']) {
         process.execPath,
         ['--import', pathToFileURL(loader).href, resolve('scripts/executer-supervision.mjs')],
         {
-          env: { ...process.env, CRON_SECRET: 'fixture-secrete' },
+          env: { ...process.env, CRON_SECRET: 'fixture-secrete', SUPERVISION_ATTENTE_MS: '20' },
           encoding: 'utf8',
           timeout: 5000,
         },
