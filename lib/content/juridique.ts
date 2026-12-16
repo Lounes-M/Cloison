@@ -108,6 +108,8 @@ export const confidentialite = {
         'Agence : adresse e-mail professionnelle de chaque collaborateur, rôle dans l’agence, et pour la vérification de l’agence, son SIREN et son numéro de carte professionnelle.',
         'Pour tous : la langue choisie, français ou anglais, pour afficher votre espace et vous écrire dans cette langue.',
         'Pour tous : un journal des consultations (qui a ouvert quoi, et quand) et, contre les abus, des empreintes d’adresse IP et d’adresse e-mail calculées avec une clé secrète, sans l’adresse elle-même.',
+        // La mesure du parcours (migration 0109) : ce que le journal porte, et rien de plus.
+        'Pour mesurer comment le service fonctionne, Cloison tient un journal des étapes franchies par chaque dossier : création, garant désigné, premier dépôt, dossier complet, décision de l’agence, acte préparé, validé, signé. Chaque ligne porte un identifiant tiré au hasard, l’agence et l’heure, sans les minutes : ni nom, ni adresse, ni montant, ni identifiant du dossier.',
         'Aucune donnée de santé, d’opinion ou biométrique n’est demandée. La pièce d’identité n’est ni lue automatiquement ni comparée à un visage.',
       ],
     },
@@ -119,6 +121,7 @@ export const confidentialite = {
         'Fournir l’espace agence et facturer le service : exécution du contrat avec l’agence.',
         'Encaisser le paiement du locataire et tenir la comptabilité : exécution du contrat et obligations légales.',
         'Sécuriser le service, limiter les abus et garder la trace des consultations : intérêt légitime de Cloison et des personnes dont les pièces sont protégées.',
+        'Mesurer le parcours des dossiers, c’est-à-dire combien franchissent chaque étape et en combien de temps, pour améliorer le service : intérêt légitime de Cloison. Seule l’équipe de Cloison lit ces mesures, sous forme de nombres, et elles ne servent à aucune décision sur une personne.',
       ],
     },
     {
@@ -138,6 +141,7 @@ export const confidentialite = {
         'Un dossier sans pièce est effacé 30 jours après son ouverture. Un dossier avec pièces est effacé trois mois après son ouverture : pièces, clés de chiffrement, engagements et journal des consultations disparaissent ensemble.',
         'Un lien d’accès au dossier vaut sept jours au plus, dans la limite de la durée du dossier, et le renvoyer révoque le précédent. Un brouillon d’engagement est conservé sept jours au plus.',
         'L’historique des changements d’accès dans une agence est conservé 90 jours. Les empreintes utilisées contre les abus ne durent que le temps de leur fenêtre, d’une heure au plus. Une demande de démonstration envoyée par une agence est effacée douze mois au plus après son envoi.',
+        'Le journal des étapes est détaché du dossier quand celui-ci est effacé : il ne reste que l’étape, l’agence et l’heure. Ces lignes sont effacées au bout de vingt-quatre mois.',
         'Les écritures comptables liées à un paiement sont conservées dix ans, comme l’exige la loi.',
       ],
     },

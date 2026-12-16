@@ -93,6 +93,7 @@ export const confidentialite = {
         'Agency: work email address of each team member, role in the agency and, to verify the agency, its SIREN number and its professional licence number.',
         'For everyone: the language chosen, French or English, to display your space and to write to you in that language.',
         'For everyone: a log of viewings (who opened what, and when) and, against abuse, fingerprints of the IP address and email address calculated with a secret key, without the address itself.',
+        'To measure how the service works, Cloison keeps a log of the steps each file goes through: creation, guarantor named, first upload, complete file, agency decision, deed prepared, approved, signed. Each line carries a random identifier, the agency and the hour, without the minutes: no name, no address, no amount and no file identifier.',
         'No health, opinion or biometric data is requested. The identity document is neither read automatically nor compared with a face.',
       ],
     },
@@ -104,6 +105,7 @@ export const confidentialite = {
         'Providing the agency space and billing the service: performance of the contract with the agency.',
         'Collecting the tenant’s payment and keeping the accounts: performance of the contract and legal obligations.',
         'Securing the service, limiting abuse and keeping a trace of viewings: legitimate interest of Cloison and of the people whose documents are protected.',
+        'Measuring the journey of files, meaning how many reach each step and how long it takes, to improve the service: legitimate interest of Cloison. Only the Cloison team reads these measurements, as numbers, and they are never used to make a decision about a person.',
       ],
     },
     {
@@ -123,6 +125,7 @@ export const confidentialite = {
         'A file with no document is deleted 30 days after it is opened. A file with documents is deleted three months after it is opened: documents, encryption keys, commitments and the log of viewings disappear together.',
         'An access link to the file is valid for seven days at most, within the life of the file, and sending it again revokes the previous one. A draft commitment is kept for seven days at most.',
         'The history of access changes within an agency is kept for 90 days. The fingerprints used against abuse only last for their window, one hour at most. A demonstration request sent by an agency is deleted twelve months at most after it is sent.',
+        'The log of steps is detached from the file when the file is deleted: only the step, the agency and the hour remain. These lines are deleted after twenty-four months.',
         'Accounting entries linked to a payment are kept for ten years, as the law requires.',
       ],
     },

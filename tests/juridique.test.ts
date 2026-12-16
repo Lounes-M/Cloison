@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -135,6 +136,28 @@ test('la politique annonce l acces durable du garant a son acte avec la signatur
     expect(page).toContain('celui qui porte le lien d’un garant vers son acte signé')
   // La purge des empreintes de debit tient toujours dans l'heure annoncee.
   expect(ouvert).toContain('d’une heure au plus')
+})
+
+test('la politique decrit le journal des etapes : ce qu il porte, pourquoi, et vingt-quatre mois', () => {
+  // La mesure du parcours (0109) s'ecrit pour tout dossier reel, signature
+  // ouverte ou non : la politique le dit sans condition.
+  poser({ ...COMPLET, SIGNATURE_PARCOURS_ENABLED: '' })
+  const page = rendre(PageConfidentialite)
+  expect(page).toContain('un journal des étapes franchies par chaque dossier')
+  expect(page).toContain('un identifiant tiré au hasard, l’agence et l’heure, sans les minutes')
+  expect(page).toContain('ni nom, ni adresse, ni montant, ni identifiant du dossier')
+  expect(page).toContain('pour améliorer le service : intérêt légitime de Cloison')
+  expect(page).toContain('elles ne servent à aucune décision sur une personne')
+  expect(page).toContain('détaché du dossier quand celui-ci est effacé')
+  expect(page).toContain('effacées au bout de vingt-quatre mois')
+  // La duree promise est celle que la purge applique (migration 0109).
+  const migration = readFileSync('supabase/migrations/0109_mesure_du_parcours.sql', 'utf8')
+  expect(migration).toContain("where heure < now()-interval '24 months'")
+  const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
+  expect(anglais).toContain('a log of the steps each file goes through')
+  expect(anglais).toContain('no name, no address, no amount and no file identifier')
+  expect(anglais).toContain('legitimate interest of Cloison')
+  expect(anglais).toContain('deleted after twenty-four months')
 })
 
 test('les conditions annoncent la retractation au prorata, le tarif agence et le mediateur', () => {
