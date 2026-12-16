@@ -545,9 +545,13 @@ export async function parcourirActes(page, site, dossier, moteur, largeur, fixtu
     await soumettre.focus()
     await page.keyboard.press('Enter')
     assert.equal(fixture.lire(), null, 'Un acte sans reponse sur le bail ne se prepare pas')
-    // Au clavier aussi : la fleche passe de « plus tard » a « je le joins ».
-    await choixBail('plus_tard').check()
-    await choixBail('plus_tard').focus()
+    // Au clavier, comme pour les declarations. Le navigateur vient de refuser
+    // l'envoi et pose son message sous la premiere reponse : dans Firefox, il
+    // recouvre la seconde, et un clic a cet endroit tombe sur le message, pas
+    // sur la case. Les fleches, elles, repondent dans les trois moteurs.
+    await choixBail('maintenant').focus()
+    await page.keyboard.press('ArrowDown')
+    assert(await choixBail('plus_tard').isChecked(), 'La fleche descend a « plus tard »')
     await page.keyboard.press('ArrowUp')
     assert(await choixBail('maintenant').isChecked())
     assert.equal(await formulaireValide(), true)
