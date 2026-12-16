@@ -1,6 +1,11 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { PDFDocument } from 'pdf-lib'
-const mocks = vi.hoisted(() => ({ contexte: vi.fn(), reserver: vi.fn(), archiver: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  contexte: vi.fn(),
+  reserver: vi.fn(),
+  archiver: vi.fn(),
+  prevenir: vi.fn(),
+}))
 vi.mock('@/lib/agences/contexte', () => ({ contexteAgence: mocks.contexte }))
 vi.mock('@/lib/signature/configuration-parcours', () => ({
   configurationParcours: () => ({ mode: 'sandbox', modele: 'recette', jours: 30 }),
@@ -11,14 +16,22 @@ vi.mock('@/lib/signature/parcours', () => ({
 }))
 vi.mock('@/lib/acces/serveur', () => ({ clientServeur: async () => ({}) }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
+vi.mock('@/lib/courriels/actes', () => ({ prevenirGarant: mocks.prevenir }))
 vi.mock('@/lib/coffre/rotation-maitresse', () => ({
   scellerMaitresse: (b: Buffer) => Buffer.from(b),
 }))
 import { preparerActe } from '@/lib/signature/actions'
+import { ouvrir } from '@/lib/coffre/enveloppe'
+import { signature } from '@/lib/content/signature'
 const dossier = '11111111-1111-4111-8111-111111111111'
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.reserver.mockImplementation(async (_nom, args) => ({ data: args.le_id, error: null }))
+  // La base : elle reserve l'acte, et note ce que l'agence annonce du bail (0107).
+  mocks.reserver.mockImplementation(async (nom, args) => ({
+    data: nom === 'annoncer_bail_acte' ? true : args.le_id,
+    error: null,
+  }))
+  mocks.prevenir.mockResolvedValue(true)
   mocks.contexte.mockResolvedValue({
     etat: 'rattache',
     agence: { statut: 'verifiee' },
@@ -33,6 +46,7 @@ beforeEach(() => {
                 table === 'dossiers'
                   ? {
                       id: dossier,
+                      reference: 'CLO-RECETTE1',
                       email_garant: 'recette@example.invalid',
                       statut: 'transmis',
                       expire_le: new Date(Date.now() + 86400000 * 7).toISOString(),
@@ -52,6 +66,12 @@ beforeEach(() => {
     },
   })
 })
+// Le cas le plus courant : bailleur particulier, sans assurance, locataire ordinaire.
+const VALIDITE = {
+  validite_bailleur: 'physique',
+  validite_couverture: 'aucune',
+  validite_locataire: 'autre',
+}
 function formulaire(pdf: Uint8Array, page = 1) {
   const form = new FormData()
   for (const [k, v] of Object.entries({
@@ -61,6 +81,8 @@ function formulaire(pdf: Uint8Array, page = 1) {
     x: '40',
     y: '40',
     accord: 'on',
+    bail: 'plus_tard',
+    ...VALIDITE,
   }))
     form.set(k, v)
   form.set('pdf', new File([Uint8Array.from(pdf)], 'recette.pdf', { type: 'application/pdf' }))
@@ -84,7 +106,10 @@ test('la page inexistante est refusee avant toute reservation', async () => {
 test('le PDF valide est reserve puis archive', async () => {
   const etat = await preparerActe({ message: '' }, formulaire(await pdfValide()))
   expect(etat.id).toBeDefined()
-  expect(mocks.reserver).toHaveBeenCalledTimes(1)
+  expect(mocks.reserver.mock.calls.map((appel) => appel[0])).toEqual([
+    'preparer_acte_signature',
+    'annoncer_bail_acte',
+  ])
   expect(mocks.archiver).toHaveBeenCalledTimes(1)
 })
 test('une agence non verifiee ne reserve rien', async () => {
@@ -95,7 +120,7 @@ test('une agence non verifiee ne reserve rien', async () => {
 
 const MENTION =
   'Je m’engage en qualité de caution solidaire à payer au bailleur ce que lui doit le locataire en cas de défaillance de celui-ci, dans la limite de douze mille euros (12 000 €), et je renonce aux bénéfices de discussion et de division.'
-function engagementComplet(montant = 1200000) {
+function engagementComplet(montant = 1200000, jusquAu: string | null = null) {
   mocks.contexte.mockResolvedValue({
     etat: 'rattache',
     agence: { statut: 'verifiee', nom: 'Agence Témoin' },
@@ -110,6 +135,7 @@ function engagementComplet(montant = 1200000) {
                 table === 'dossiers'
                   ? {
                       id: dossier,
+                      reference: 'CLO-RECETTE1',
                       email_garant: 'recette@example.invalid',
                       statut: 'transmis',
                       expire_le: new Date(Date.now() + 86400000 * 7).toISOString(),
@@ -125,7 +151,7 @@ function engagementComplet(montant = 1200000) {
                       solidaire: true,
                       couvre: 'loyer_charges',
                       montant_max_cents: montant,
-                      jusqu_au: null,
+                      jusqu_au: jusquAu,
                     },
             }),
           }),
@@ -157,6 +183,8 @@ function formulaireModele() {
     co_cautions: '',
     fait_lieu: 'Paris',
     fait_le: '2026-10-26',
+    bail: 'plus_tard',
+    ...VALIDITE,
   }))
     form.set(k, v)
   return form
@@ -178,4 +206,156 @@ test('une mention qui ne couvre pas le plafond bloque le modele avant toute rese
   expect(etat.id).toBeUndefined()
   expect(etat.message).toContain('plafond')
   expect(mocks.reserver).not.toHaveBeenCalled()
+})
+
+test('sans les trois declarations de validite, rien n’est reserve', async () => {
+  const form = formulaire(await pdfValide())
+  form.delete('validite_locataire')
+  const etat = await preparerActe({ message: '' }, form)
+  expect(etat.message).toBe(signature.validite.incomplete)
+  expect(mocks.reserver).not.toHaveBeenCalled()
+  expect(mocks.archiver).not.toHaveBeenCalled()
+})
+test.each([
+  ['physique', 'assurance', 'autre', signature.validite.refus.assurance],
+  ['morale', 'aucune', 'apprenti', signature.validite.refus.personne_morale],
+  ['morale', 'assurance', 'etudiant_boursier', signature.validite.refus.personne_morale],
+])(
+  'un cautionnement interdit (%s, %s, %s) est refuse avant toute reservation',
+  async (bailleur, couverture, locataire, message) => {
+    for (const form of [formulaire(await pdfValide()), formulaireModele()]) {
+      form.set('validite_bailleur', bailleur)
+      form.set('validite_couverture', couverture)
+      form.set('validite_locataire', locataire)
+      const etat = await preparerActe({ message: '' }, form)
+      expect(etat.message).toBe(message)
+      expect(etat.id).toBeUndefined()
+    }
+    expect(mocks.reserver).not.toHaveBeenCalled()
+    expect(mocks.archiver).not.toHaveBeenCalled()
+  },
+)
+test('les declarations admises sont scellees dans le contexte de l’acte', async () => {
+  const form = formulaire(await pdfValide())
+  form.set('validite_bailleur', 'morale')
+  form.set('validite_couverture', 'assurance')
+  form.set('validite_locataire', 'etudiant_non_boursier')
+  const avant = Date.now()
+  const etat = await preparerActe({ message: '' }, form)
+  expect(etat.id).toBeDefined()
+  const args = mocks.reserver.mock.calls[0]![1] as { cle: string; contexte: string }
+  // La cle maitresse est neutralisee par le mock : la cle de l'acte se lit telle quelle.
+  const contexte = JSON.parse(
+    ouvrir(
+      Buffer.from(args.contexte.slice(2), 'hex'),
+      Buffer.from(args.cle.slice(2), 'hex'),
+    ).toString('utf8'),
+  )
+  expect(contexte.version).toBe(3)
+  expect(contexte.validite).toEqual({
+    bailleur: 'morale',
+    couverture: 'assurance',
+    locataire: 'etudiant_non_boursier',
+  })
+  expect(Date.parse(contexte.declare_le)).toBeGreaterThanOrEqual(avant)
+  expect(Date.parse(contexte.declare_le)).toBeLessThanOrEqual(Date.now())
+  // Le PDF vient de l'agence : Cloison ne sait pas ce qu'il dit de sa duree.
+  expect(contexte.engagement).toBeNull()
+})
+/** Le contexte scelle a la derniere reservation, relu comme le fera l'espace du garant. */
+function contexteScelle() {
+  const args = mocks.reserver.mock.calls.find(([nom]) => nom === 'preparer_acte_signature')![1] as {
+    cle: string
+    contexte: string
+  }
+  return JSON.parse(
+    ouvrir(
+      Buffer.from(args.contexte.slice(2), 'hex'),
+      Buffer.from(args.cle.slice(2), 'hex'),
+    ).toString('utf8'),
+  )
+}
+test.each([
+  ['indeterminee', null],
+  ['determinee', '2029-06-30'],
+])('le modele Cloison scelle avec l’acte la duree %s qu’il enonce', async (_, jusquAu) => {
+  // C'est ce que le garant relira sous un acces durable, le dossier une fois purge (0108).
+  engagementComplet(1200000, jusquAu)
+  const etat = await preparerActe({ message: '' }, formulaireModele())
+  expect(etat.id).toBeDefined()
+  const contexte = contexteScelle()
+  expect(contexte.version).toBe(3)
+  expect(contexte.engagement).toEqual({ jusqu_au: jusquAu })
+  // L'adresse du garant est celle du dossier : c'est elle qui recevra le lien.
+  expect(contexte.email).toBe('recette@example.invalid')
+})
+
+test('sans dire ce qu’il en est du bail, rien n’est reserve', async () => {
+  for (const valeur of [null, '', 'demain']) {
+    const form = formulaire(await pdfValide())
+    if (valeur === null) form.delete('bail')
+    else form.set('bail', valeur)
+    const etat = await preparerActe({ message: '' }, form)
+    expect(etat.message).toBe(signature.bail.choix.manquant)
+    expect(etat.id).toBeUndefined()
+  }
+  expect(mocks.reserver).not.toHaveBeenCalled()
+  expect(mocks.archiver).not.toHaveBeenCalled()
+})
+test('bail remis plus tard : le choix est note et le garant apprend que l’acte est pret', async () => {
+  const etat = await preparerActe({ message: '' }, formulaire(await pdfValide()))
+  expect(etat).toEqual({ message: signature.succes, id: expect.any(String) })
+  expect(mocks.reserver).toHaveBeenCalledWith('annoncer_bail_acte', {
+    le_id: etat.id,
+    attendu: false,
+  })
+  expect(mocks.prevenir).toHaveBeenCalledTimes(1)
+  expect(mocks.prevenir.mock.calls[0]![1]).toEqual({
+    acte: etat.id,
+    dossier,
+    email: 'recette@example.invalid',
+    nature: 'pret',
+    reference: 'CLO-RECETTE1',
+  })
+})
+test('bail joint : l’annonce precede le depot du projet, et aucun courriel ne part encore', async () => {
+  const form = formulaire(await pdfValide())
+  form.set('bail', 'maintenant')
+  const etat = await preparerActe({ message: '' }, form)
+  expect(etat).toEqual({ message: signature.bail.choix.succes, id: expect.any(String) })
+  expect(mocks.reserver).toHaveBeenCalledWith('annoncer_bail_acte', {
+    le_id: etat.id,
+    attendu: true,
+  })
+  // Le garant ne voit jamais un acte a valider dont le bail ne serait pas encore attendu.
+  expect(mocks.reserver.mock.invocationCallOrder[1]!).toBeLessThan(
+    mocks.archiver.mock.invocationCallOrder[0]!,
+  )
+  expect(mocks.prevenir).not.toHaveBeenCalled()
+})
+test('bail joint sur une base qui ne sait pas le noter : l’agence l’apprend, le garant est prevenu', async () => {
+  // Entre le deploiement et l'application de la 0107, la fonction manque.
+  mocks.reserver.mockImplementation(async (nom, args) =>
+    nom === 'annoncer_bail_acte'
+      ? { data: null, error: { code: 'PGRST202' } }
+      : { data: args.le_id, error: null },
+  )
+  const form = formulaire(await pdfValide())
+  form.set('bail', 'maintenant')
+  const etat = await preparerActe({ message: '' }, form)
+  expect(etat).toEqual({ message: signature.bail.choix.nonAnnonce, id: expect.any(String) })
+  expect(mocks.archiver).toHaveBeenCalledTimes(1)
+  expect(mocks.prevenir.mock.calls[0]![1]).toMatchObject({ nature: 'pret' })
+
+  // Le bail remis plus tard, lui, ne depend de rien : l'acte se prepare comme avant.
+  vi.clearAllMocks()
+  mocks.prevenir.mockResolvedValue(true)
+  const plusTard = await preparerActe({ message: '' }, formulaire(await pdfValide()))
+  expect(plusTard).toEqual({ message: signature.succes, id: expect.any(String) })
+  expect(mocks.archiver).toHaveBeenCalledTimes(1)
+})
+test('un courriel qui ne part pas ne defait pas l’acte', async () => {
+  mocks.prevenir.mockResolvedValue(false)
+  const etat = await preparerActe({ message: '' }, formulaire(await pdfValide()))
+  expect(etat).toEqual({ message: signature.succes, id: expect.any(String) })
 })

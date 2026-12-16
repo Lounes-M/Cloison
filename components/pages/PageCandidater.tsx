@@ -9,47 +9,8 @@ import { candidature as candidatureEn } from '@/lib/content/en/candidature'
 import { euros as eurosEn } from '@/lib/content/en/tarifs'
 import { euros as eurosFr } from '@/lib/content/tarifs'
 import { choisir, type Langue } from '@/lib/i18n'
-
-type Logement = {
-  libelle: string
-  loyer_cents: number | null
-  agence: string
-  ville?: string | null
-  surface_m2?: number | null
-  pieces?: number | null
-  meuble?: boolean | null
-  disponible_le?: string | null
-}
-
-/** Les faits que l'agence a renseignes (0072), dans l'ordre d'une annonce. */
-function details(l: Logement, langue: Langue): { terme: string; valeur: string }[] {
-  const t = choisir(langue, candidatureFr, candidatureEn)
-  const lignes: { terme: string; valeur: string }[] = []
-  if (l.ville) lignes.push({ terme: t.page.ville, valeur: l.ville })
-  if (l.surface_m2 != null) lignes.push({ terme: t.page.surface, valeur: `${l.surface_m2} m²` })
-  if (l.pieces != null) lignes.push({ terme: t.page.pieces, valeur: String(l.pieces) })
-  if (l.meuble != null)
-    lignes.push({ terme: t.page.meuble, valeur: l.meuble ? t.page.meubleOui : t.page.meubleNon })
-  if (l.disponible_le) {
-    const date = new Date(`${l.disponible_le}T12:00:00Z`)
-    lignes.push({
-      terme: t.page.disponible,
-      valeur:
-        date.getTime() <= Date.now()
-          ? t.page.disponibleDes
-          : date
-              .toLocaleDateString(langue === 'en' ? 'en-GB' : 'fr-FR', {
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric',
-                timeZone: 'UTC',
-              })
-              // En francais, le premier du mois s'ecrit « 1er ».
-              .replace(/^1 /, langue === 'fr' ? '1er ' : '1 '),
-    })
-  }
-  return lignes
-}
+import { faitsDuLogement, type LogementPublie as Logement } from '@/lib/locataire/faits-logement'
+import { lireOrigineCandidature } from '@/lib/validation/candidature'
 
 const logementDuCode = cache(async (code: string): Promise<Logement | null> => {
   if (!/^[a-f0-9]{32}$/.test(code)) return null
@@ -93,14 +54,18 @@ export async function metadonneesCandidater(
  */
 export async function PageCandidater({
   params,
+  searchParams,
   langue = 'fr',
 }: {
   params: Promise<{ code: string }>
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
   langue?: Langue
 }) {
   const t = choisir(langue, candidatureFr, candidatureEn)
   const euros = langue === 'en' ? eurosEn : eurosFr
   const { code } = await params
+  // Un QR code marque son adresse (`?via=fiche`) : le formulaire le transmet.
+  const origine = lireOrigineCandidature((await searchParams)?.via)
   const logement = await logementDuCode(code)
 
   if (!logement) notFound()
@@ -124,7 +89,7 @@ export async function PageCandidater({
                 <dl className="grid grid-cols-2 gap-x-4 border-t border-[#4e8478]">
                   {[
                     { terme: t.page.agence, valeur: logement.agence },
-                    ...details(logement, langue),
+                    ...faitsDuLogement(logement, langue),
                     {
                       terme: t.page.loyer,
                       valeur:
@@ -145,7 +110,7 @@ export async function PageCandidater({
             </div>
             <div className="espace-shell bg-cream text-ink rounded-[1.5rem] p-[2.5rem] max-[479px]:p-5">
               <FormulaireOuverture
-                candidature={{ code, agence: logement.agence }}
+                candidature={{ code, agence: logement.agence, origine }}
                 langue={langue}
               />
               <details className="aide-espace mt-6">

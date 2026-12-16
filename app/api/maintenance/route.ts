@@ -6,6 +6,7 @@ import { preparerRappels } from '@/lib/courriels/rappels'
 import { annoncerFinsDeDossier } from '@/lib/courriels/fin-dossier'
 import { alerterDelaisAgence } from '@/lib/courriels/delais-agence'
 import { livrerLiens } from '@/lib/courriels/livraison-liens'
+import { livrerAccesActes } from '@/lib/signature/acces-durable'
 import { distribuerCourriels } from '@/lib/courriels/file'
 import { purgerCoffres } from '@/lib/exploitation/purge'
 import { veillerPlanificateurs } from '@/lib/exploitation/veille-planificateurs'
@@ -50,13 +51,24 @@ export async function GET(request: Request) {
   const purge = await executerLot('purge', () => purgerCoffres(db, budgetPurge))
   let notifications = { echecs: 1 }
   let echecsLiens = 1
+  // Les liens de dossier et ceux d'acces durable a l'acte partagent ce budget.
+  const budgetLiens = AbortSignal.timeout(5_000)
   try {
-    const budget = AbortSignal.timeout(5_000)
     echecsLiens = compteur(
-      (await livrerLiens(await clientServeur(budget), undefined, budget)).echecs,
+      (await livrerLiens(await clientServeur(budgetLiens), undefined, budgetLiens)).echecs,
     )
   } catch {
     console.error('[maintenance] liens indisponibles')
+  }
+  // Un lien d'acces a l'acte part d'ordinaire juste apres la demande (0108).
+  // Ce passage reprend ceux que cet envoi immediat a manques.
+  try {
+    echecsLiens += compteur(
+      (await livrerAccesActes(await clientServeur(budgetLiens), undefined, budgetLiens)).echecs,
+    )
+  } catch {
+    console.error('[maintenance] liens d acte indisponibles')
+    echecsLiens++
   }
   try {
     const budget = AbortSignal.timeout(10_000)

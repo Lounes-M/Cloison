@@ -38,3 +38,20 @@ export function rescellerMaitresse(chiffre: Buffer): Buffer {
   const cles = trousseau()
   return scellerAvecTrousseau(ouvrirAvecTrousseau(chiffre, cles), cles)
 }
+/**
+ * Les cles du trousseau, la preferee d'abord, puis les cles de lecture et la
+ * cle historique. La preferee est celle qui scelle les nouvelles enveloppes :
+ * la cle active si elle existe, la cle historique sinon, meme quand des cles
+ * de lecture sont deja configurees.
+ *
+ * Pour ce qui se marque au lieu de se chiffrer (`lib/acces/empreinte-garant.ts`) :
+ * une empreinte se calcule avec la premiere et se cherche avec toutes, pour
+ * qu'une rotation ne rende pas introuvable ce qui a ete marque avant elle.
+ */
+export function clesDuTrousseau(): Buffer[] {
+  const { historique, active, lecture } = trousseau()
+  const cles: Buffer[] = []
+  for (const cle of [active ?? historique, ...lecture, historique])
+    if (!cles.some((connue) => connue.equals(cle))) cles.push(cle)
+  return cles
+}

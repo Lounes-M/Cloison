@@ -57,6 +57,106 @@ export const signature: Textes<typeof Fr> = {
   accepter: 'Approve for signature',
   refuser: 'Reject this draft',
   conserve: 'The deed and the proof are kept separately from the supporting documents.',
+  validite: {
+    titre: 'Validity of the guarantee',
+    aide: 'French law forbids asking for a guarantee in some cases (article 22-1 of the Act of 6 July 1989). Your answers are recorded with the deed. Cloison does not check them.',
+    bailleur: {
+      question: 'The landlord is',
+      physique: 'a natural person',
+      societe_familiale:
+        'a civil company formed between relatives by blood or marriage up to the fourth degree',
+      morale: 'another legal entity',
+    },
+    couverture: {
+      question:
+        'For this home, has the landlord taken out unpaid rent insurance or any other guarantee?',
+      aucune: 'No',
+      assurance: 'Yes',
+    },
+    locataire: {
+      question: 'The tenant is',
+      autre: 'neither a student nor an apprentice',
+      etudiant_non_boursier: 'a student without a higher education grant',
+      etudiant_boursier: 'a student with a grant',
+      apprenti: 'an apprentice',
+    },
+    aideLocataire: 'If the tenant is both a student and an apprentice, choose the student status.',
+    refus: {
+      assurance:
+        'A landlord covered by insurance or another guarantee cannot ask for a guarantor, unless the home is let to a student or an apprentice. The deed would be void: it is not prepared.',
+      personne_morale:
+        'A landlord that is a legal entity, other than a family civil company, can only ask for an individual guarantor when the home is let to a student without a grant. The deed would be void: it is not prepared.',
+    },
+    incomplete: 'Answer the three questions on the validity of the guarantee.',
+    declarations: 'Statements made by the agency',
+    declareLe: 'Stated on',
+    resume: {
+      bailleur: 'Landlord',
+      couverture: 'Landlord’s insurance or other guarantee',
+      locataire: 'Tenant',
+    },
+  },
+  bail: {
+    choix: {
+      question: 'The lease',
+      aide: 'French law requires the landlord to hand a copy of the lease to the guarantor, failing which the guarantee is void (article 22-1 of the law of 6 July 1989). Cloison records this handover and the date on which the guarantor opens the file.',
+      maintenant:
+        'I attach the lease right after: the guarantor can only approve the deed after opening it',
+      plus_tard: 'The lease will be handed over later',
+      manquant: 'Say whether you attach the lease now or later.',
+      succes:
+        'Draft saved. Now attach the lease from the deed tracking page: the guarantor can only approve after opening it.',
+      nonAnnonce:
+        'Draft saved, but the lease announcement could not be recorded: the guarantor can approve without waiting for it. Announce the lease from the deed tracking page.',
+    },
+    titre: 'Handing the lease to the guarantor',
+    aide: 'Upload the lease as a PDF, 20 MiB at most. The guarantor opens it from their space; Cloison records the date of each opening and the fingerprint of the file.',
+    aucun: 'No lease has been handed to the guarantor through Cloison yet.',
+    rappelLoi:
+      'Handing a copy of the lease to the guarantor is required, failing which the guarantee is void.',
+    attendu: 'Lease announced: the guarantor cannot approve the deed until you have uploaded it.',
+    renoncer: 'Hand the lease over later',
+    annoncer: 'Announce the lease before approval',
+    annonce: 'Noted: the guarantor will approve after opening the lease.',
+    renonce: 'Noted: the guarantor can approve the deed without waiting for the lease.',
+    fichier: 'Lease as a PDF, 20 MiB maximum',
+    deposer: 'Upload the lease',
+    lecture: 'Reading the file…',
+    envoi: (fait: number, total: number) => `Uploading the lease: part ${fait} of ${total}…`,
+    verification: 'Checking the whole file…',
+    succes: 'Lease uploaded. The guarantor is notified by email.',
+    succesSansCourriel:
+      'Lease uploaded. The email to the guarantor could not be scheduled: please tell them yourself.',
+    erreur:
+      'The lease could not be uploaded. Try again with the same file: the upload resumes where it stopped.',
+    refus:
+      'This lease cannot be uploaded: this file was already handed over, three leases already were, or the deed is closed.',
+    pdfInvalide: 'This file is not a PDF.',
+    tropGros: 'This file is larger than 20 MiB.',
+    limite: 'Too many uploads in a short time. Try again in a few minutes.',
+    indisponible: 'Lease handover is not available yet. Try again in a few minutes.',
+    liste: 'Leases handed over',
+    depose: 'Uploaded on',
+    ouvert: 'Opened by the guarantor on',
+    nonOuvert: 'Not opened by the guarantor yet',
+    ouvertures: (nombre: number) =>
+      nombre > 1 ? `${nombre} openings by the guarantor` : `${nombre} opening by the guarantor`,
+    empreinte: 'SHA-256 fingerprint',
+    poids: 'Size',
+    taille: (mio: string) => `${mio} MiB`,
+    consulter: (rang: number, total: number) =>
+      total > 1 ? `Download lease ${rang}` : 'Download the lease',
+    attestation: 'Download the handover certificate (in French)',
+    titreGarant: 'The lease',
+    aideGarant:
+      'Your agency hands you a copy of the lease here. Open it and keep a copy: the date of each opening is recorded.',
+    aucunGarant: 'Your agency has not handed you the lease through Cloison yet.',
+    attenduGarant:
+      'Your agency has announced the lease. You will be able to approve the deed after opening it here.',
+    aOuvrir: 'First open the lease handed over by your agency, then approve the deed.',
+    ouvertGarant: 'You opened it on',
+    nonOuvertGarant: 'You have not opened it yet',
+  },
   sandbox: 'Test environment: no agency billing will be created.',
   archives: 'Deeds and archives',
   modele: 'Template',

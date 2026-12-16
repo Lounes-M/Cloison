@@ -8,7 +8,10 @@ vi.mock('next/navigation', () => ({
   },
 }))
 
-import { generateMetadata } from '@/app/(marketing)/candidater/[code]/page'
+import { renderToStaticMarkup } from 'react-dom/server'
+
+import PageAnglaise from '@/app/(marketing-en)/en/candidater/[code]/page'
+import PageFrancaise, { generateMetadata } from '@/app/(marketing)/candidater/[code]/page'
 import { PageCandidater } from '@/components/pages/PageCandidater'
 
 const CODE = 'c'.repeat(32)
@@ -47,4 +50,58 @@ test('un lien ferme ou mal forme ne dit rien du bien', async () => {
   h.rpc.mockClear()
   expect((await avec('pas-un-code')).openGraph).toBeUndefined()
   expect(h.rpc).not.toHaveBeenCalled()
+})
+
+test('les deux pages passent la requete a la page commune, chacune dans sa langue', () => {
+  const params = Promise.resolve({ code: CODE })
+  const searchParams = Promise.resolve({ via: 'fiche' })
+  for (const [Page, langue] of [
+    [PageFrancaise, 'fr'],
+    [PageAnglaise, 'en'],
+  ] as const) {
+    const element = Page({ params, searchParams })
+    expect(element.type).toBe(PageCandidater)
+    expect(element.props).toEqual({ langue, params, searchParams })
+  }
+})
+
+test('la page d un lien scanne transmet son origine au formulaire, et elle seule', async () => {
+  const logement = { libelle: 'T2 Gerland', loyer_cents: 78000, agence: 'Logis Lyon' }
+  h.rpc.mockResolvedValue({ data: [logement], error: null })
+  const rendre = async (
+    langue: 'fr' | 'en',
+    requete?: Record<string, string | string[] | undefined>,
+  ) =>
+    renderToStaticMarkup(
+      await PageCandidater({
+        params: Promise.resolve({ code: CODE }),
+        searchParams: requete && Promise.resolve(requete),
+        langue,
+      }),
+    )
+  const origine = '<input type="hidden" name="origine" value="fiche"/>'
+  const code = `<input type="hidden" name="candidature" value="${CODE}"/>`
+
+  for (const langue of ['fr', 'en'] as const) {
+    const marquee = await rendre(langue, { via: 'fiche' })
+    expect(marquee).toContain(code)
+    expect(marquee).toContain(origine)
+    // Le lien colle dans une annonce, une marque inconnue ou repetee, ou pas de
+    // requete du tout comme dans les essais d'avant : pas de champ.
+    for (const requete of [
+      undefined,
+      {},
+      { via: 'autre' },
+      { via: ['fiche', 'fiche'] },
+      { VIA: 'fiche' },
+    ]) {
+      const nue = await rendre(langue, requete)
+      expect(nue, JSON.stringify(requete)).toContain(code)
+      expect(nue, JSON.stringify(requete)).not.toContain('name="origine"')
+    }
+  }
+  // La marque ne change rien a ce que la page lit en base.
+  expect(new Set(h.rpc.mock.calls.map((a) => JSON.stringify(a)))).toEqual(
+    new Set([JSON.stringify(['logement_par_code', { le_code: CODE }])]),
+  )
 })

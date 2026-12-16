@@ -8,8 +8,11 @@ const h = vi.hoisted(() => ({
   rapprocher: vi.fn(),
   retirer: vi.fn(),
   config: vi.fn(),
+  index: vi.fn(),
 }))
 vi.mock('@/lib/acces/serveur', () => ({ clientServeur: h.client }))
+// L'index des garants (0108) est eprouve a part : ici, une doublure.
+vi.mock('@/lib/signature/acces-durable', () => ({ rattraperIndexGarants: h.index }))
 vi.mock('@/lib/signature/parcours', () => ({ traiterActe: h.traiter, chargerActe: h.charger }))
 vi.mock('@/lib/paiement/stripe', () => ({ rapprocherSessionActe: h.rapprocher }))
 vi.mock('@/lib/signature/configuration-parcours', () => ({ configurationParcours: h.config }))
@@ -27,6 +30,7 @@ beforeEach(() => {
   vi.stubEnv('CRON_SECRET', 'fictif')
   vi.stubEnv('CRON_ACTES_SECRET', 'dedie')
   h.confirmer.mockResolvedValue({ data: true, error: null })
+  h.index.mockResolvedValue({ indexes: 0, echecs: 0 })
   h.config.mockReturnValue({ mode: 'sandbox' })
   vi.stubEnv('SIGNATURE_PARCOURS_ENABLED', 'false')
   vi.stubEnv('FACTURATION_ACTES_ENABLED', 'false')
@@ -64,6 +68,39 @@ test('la conservation continue quand les nouveaux parcours sont fermes', async (
   })
   expect(h.rpc).toHaveBeenCalledWith('expirer_archives_signature')
   expect(h.traiter).not.toHaveBeenCalled()
+})
+test('l index des garants se rattrape meme quand les parcours sont fermes', async () => {
+  expect((await signature(requete())).status).toBe(200)
+  expect(h.index).toHaveBeenCalledTimes(1)
+  // Le client serveur et le budget de l'entretien, partage avec la conservation.
+  const [db, signal] = h.index.mock.calls[0]!
+  expect(typeof db.rpc).toBe('function')
+  expect(signal).toBeInstanceOf(AbortSignal)
+  // Par identite : deux signaux distincts se ressemblent trop pour une comparaison de forme.
+  expect(h.client.mock.calls[0]![0]).toBe(signal)
+  expect(h.client.mock.calls[1]![0]).toBe(signal)
+  expect(h.traiter).not.toHaveBeenCalled()
+})
+test.each(['un acte illisible', 'une panne'])(
+  '%s a l index des garants se voit, sans bloquer la conservation ni rien divulguer',
+  async (cas) => {
+    if (cas === 'une panne') h.index.mockRejectedValue(new Error('ADRESSE_PRIVEE'))
+    else h.index.mockResolvedValue({ indexes: 2, echecs: 1 })
+    const r = await signature(requete())
+    expect(r.status).toBe(503)
+    expect(await r.json()).toEqual({ actif: false, traites: 0, effaces: 0, echecs: 1 })
+    expect(h.rpc).toHaveBeenCalledWith('expirer_archives_signature')
+    expect(vi.mocked(console.error).mock.calls).toEqual([['[actes] echec index_garants']])
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('ADRESSE_PRIVEE')
+  },
+)
+test('une panne de conservation n empeche pas de rattraper l index des garants', async () => {
+  h.rpc.mockRejectedValue(new Error('DOCUMENT_PRIVE'))
+  const r = await signature(requete())
+  expect(r.status).toBe(503)
+  expect(h.index).toHaveBeenCalledTimes(1)
+  // Un seul echec : celui de la conservation. L'index, lui, a abouti.
+  expect((await r.json()).echecs).toBe(1)
 })
 test('la fermeture de facturation interdit les appels Stripe', async () => {
   expect(await (await paiement(requete())).json()).toEqual({ actif: false, traites: 0, echecs: 0 })
@@ -247,8 +284,13 @@ test.each([
       throw new Error('CONFIG_PRIVEE')
     })
   if (etape === 'actes_connexion') {
+    // La conservation, puis l'index des garants, puis le parcours : c'est le
+    // troisieme client qui manque.
     const client = await h.client()
-    h.client.mockResolvedValueOnce(client).mockRejectedValueOnce(new Error('CONNEXION_PRIVEE'))
+    h.client
+      .mockResolvedValueOnce(client)
+      .mockResolvedValueOnce(client)
+      .mockRejectedValueOnce(new Error('CONNEXION_PRIVEE'))
   }
   if (etape === 'actes_lecture') h.charger.mockRejectedValue(new Error('DOSSIER_PRIVE'))
   if (etape === 'actes_traitement') h.traiter.mockRejectedValue(new Error('FOURNISSEUR_PRIVE'))
@@ -400,7 +442,8 @@ test('une coupure pendant la lecture interdit tout appel fournisseur', async () 
 test('tous les actes partagent le meme signal de delai et le meme mode', async () => {
   fileActes(actes.slice(0, 3))
   expect((await signature(requete())).status).toBe(200)
-  const signal = h.client.mock.calls[1]![0]
+  // Le troisieme client est celui du parcours, apres la conservation et l'index.
+  const signal = h.client.mock.calls[2]![0]
   for (const appel of h.traiter.mock.calls) {
     expect(appel[2]).toBe('sandbox')
     expect(appel[4]).toBe(signal)

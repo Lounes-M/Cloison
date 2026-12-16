@@ -18,7 +18,7 @@ export const versionConditions = 'conditions-2026-11-23'
 export const juridique = {
   aCompleter: 'À compléter',
   immatriculation: 'En cours d’immatriculation',
-  miseAJour: 'Dernière mise à jour : 26 novembre 2026.',
+  miseAJour: 'Dernière mise à jour : 16 décembre 2026.',
   navigation: 'Informations légales',
   liens: {
     mentions: { label: 'Mentions légales', href: '/mentions-legales' },
@@ -104,9 +104,12 @@ export const confidentialite = {
         'Locataire : adresse e-mail, nom, montant du loyer, statut du dossier, et, si vous réglez le dossier, la trace du paiement transmise par Stripe. Cloison ne reçoit jamais votre numéro de carte.',
         'Garant : adresse e-mail, nom, prénom, adresse postale, revenu net mensuel déclaré, étendue de l’engagement, mention de cautionnement que vous saisissez vous-même, et les justificatifs que vous déposez (bulletins de paie, avis d’imposition, pièce d’identité, justificatif de domicile, contrat de travail).',
         'Pour préparer l’acte de cautionnement, l’agence indique aussi la civilité, la date et le lieu de naissance du garant, le nom du locataire, le nom et l’adresse du bailleur et l’adresse du logement. Ces informations ne figurent que dans l’acte.',
+        'L’agence peut aussi remettre le bail au garant par Cloison, comme la loi le prescrit au bailleur. Ce fichier est chiffré et n’est lu que par l’agence et par le garant : Cloison ne lit pas son contenu, et le locataire n’y accède pas ici. La date de son dépôt et celle de chaque ouverture par le garant sont enregistrées. Il est conservé avec l’acte et effacé avec lui.',
         'Agence : adresse e-mail professionnelle de chaque collaborateur, rôle dans l’agence, et pour la vérification de l’agence, son SIREN et son numéro de carte professionnelle.',
         'Pour tous : la langue choisie, français ou anglais, pour afficher votre espace et vous écrire dans cette langue.',
         'Pour tous : un journal des consultations (qui a ouvert quoi, et quand) et, contre les abus, des empreintes d’adresse IP et d’adresse e-mail calculées avec une clé secrète, sans l’adresse elle-même.',
+        // La mesure du parcours (migrations 0109 et 0110) : ce que le journal porte, et rien de plus.
+        'Pour mesurer comment le service fonctionne, Cloison tient un journal des étapes franchies par chaque dossier : création, garant désigné, premier dépôt, dossier complet, décision de l’agence, acte préparé, validé, signé. Chaque ligne porte un identifiant tiré au hasard, l’agence et l’heure, sans les minutes : ni nom, ni adresse, ni montant, ni identifiant du dossier. Elle dit aussi qui a ouvert le dossier, l’agence ou le locataire, et par où il a rejoint l’agence : son domaine, le lien de candidature d’un logement ou le QR code de ce lien.',
         'Aucune donnée de santé, d’opinion ou biométrique n’est demandée. La pièce d’identité n’est ni lue automatiquement ni comparée à un visage.',
       ],
     },
@@ -118,6 +121,7 @@ export const confidentialite = {
         'Fournir l’espace agence et facturer le service : exécution du contrat avec l’agence.',
         'Encaisser le paiement du locataire et tenir la comptabilité : exécution du contrat et obligations légales.',
         'Sécuriser le service, limiter les abus et garder la trace des consultations : intérêt légitime de Cloison et des personnes dont les pièces sont protégées.',
+        'Mesurer le parcours des dossiers, c’est-à-dire combien franchissent chaque étape et en combien de temps, pour améliorer le service : intérêt légitime de Cloison. Seule l’équipe de Cloison lit ces mesures, sous forme de nombres, et elles ne servent à aucune décision sur une personne.',
       ],
     },
     {
@@ -135,8 +139,9 @@ export const confidentialite = {
       titre: 'Combien de temps',
       paragraphes: [
         'Un dossier sans pièce est effacé 30 jours après son ouverture. Un dossier avec pièces est effacé trois mois après son ouverture : pièces, clés de chiffrement, engagements et journal des consultations disparaissent ensemble.',
-        'Un lien d’accès vaut sept jours au plus, dans la limite de la durée du dossier, et le renvoyer révoque le précédent. Un brouillon d’engagement est conservé sept jours au plus.',
+        'Un lien d’accès au dossier vaut sept jours au plus, dans la limite de la durée du dossier, et le renvoyer révoque le précédent. Un brouillon d’engagement est conservé sept jours au plus.',
         'L’historique des changements d’accès dans une agence est conservé 90 jours. Les empreintes utilisées contre les abus ne durent que le temps de leur fenêtre, d’une heure au plus. Une demande de démonstration envoyée par une agence est effacée douze mois au plus après son envoi.',
+        'Le journal des étapes est détaché du dossier quand celui-ci est effacé : il ne reste que l’étape, l’agence et l’heure. Ces lignes sont effacées au bout de vingt-quatre mois.',
         'Les écritures comptables liées à un paiement sont conservées dix ans, comme l’exige la loi.',
       ],
     },
@@ -152,8 +157,8 @@ export const confidentialite = {
       id: 'cookies',
       titre: 'Cookies et courriels',
       paragraphes: [
-        'Cloison ne dépose aucun cookie publicitaire, aucun cookie de mesure d’audience et aucun traceur tiers. Les seuls cookies utilisés sont strictement nécessaires au service : celui qui porte votre lien d’accès au dossier, celui qui maintient la session d’un collaborateur d’agence, et celui qui retient la langue choisie. Ils sont exemptés de consentement, ce qui explique l’absence de bandeau.',
-        'Le cookie d’accès au dossier dure sept jours au plus, celui de la langue un an. Vous pouvez les supprimer depuis votre navigateur : il faudra alors rouvrir votre lien ou vous reconnecter.',
+        'Cloison ne dépose aucun cookie publicitaire, aucun cookie de mesure d’audience et aucun traceur tiers. Les seuls cookies utilisés sont strictement nécessaires au service : celui qui porte votre lien d’accès au dossier, celui qui porte le lien d’un garant vers son acte signé, celui qui maintient la session d’un collaborateur d’agence, et celui qui retient la langue choisie. Ils sont exemptés de consentement, ce qui explique l’absence de bandeau.',
+        'Les cookies d’accès au dossier et à l’acte signé durent sept jours au plus, celui de la langue un an. Vous pouvez les supprimer depuis votre navigateur : il faudra alors rouvrir votre lien ou vous reconnecter.',
         'Les courriels envoyés par Cloison ne contiennent ni image distante ni pixel de suivi : leur ouverture n’est signalée à personne. Cloison ne demande jamais de pièce ni de mot de passe par courriel.',
       ],
     },
@@ -167,6 +172,9 @@ export const confidentialite = {
       youtrust:
         'La signature électronique de l’acte de cautionnement est confiée à Youtrust, prestataire de signature électronique hébergé en France, qui reçoit aussi le numéro de téléphone du garant, nécessaire à la signature. L’acte signé est conservé selon la durée indiquée au moment de la signature, distincte de celle des justificatifs.',
     },
+    // L’acces durable du garant a son acte (migration 0108) : annonce avec la signature.
+    accesDurable:
+      'Tant que l’acte signé est conservé, le garant peut le retrouver depuis la page « Retrouver mon acte », en saisissant l’adresse e-mail à laquelle il avait été invité. Pour cela, Cloison garde avec l’acte cette adresse, chiffrée, et une empreinte de cette adresse calculée avec une clé secrète : elle permet de retrouver l’acte sans lire l’adresse. Le lien est envoyé à l’adresse conservée avec l’acte, jamais à celle qui vient d’être saisie. Il vaut sept jours au plus, et son émission comme chaque ouverture de l’acte sont enregistrées. Ce traitement repose sur l’intérêt légitime du garant à garder l’accès à l’acte qui l’engage. L’adresse, son empreinte et ces accès sont effacés avec l’acte.',
     ocr: 'À la demande explicite d’une agence, une pièce autre que la pièce d’identité peut être lue par un service de reconnaissance de texte (OpenRouter) pour faciliter sa relecture. Cette lecture ne prend aucune décision et n’est jamais déclenchée automatiquement.',
     // Le moteur documentaire distant : nomme si l’hebergeur est declare.
     moteurDocumentaire: (hebergeur: string | null) =>

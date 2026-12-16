@@ -374,6 +374,7 @@ export async function parcourirInterface(
     ['/espace/activite', 'en-activite'],
     ['/espace/pilotage', 'en-pilotage'],
     ['/garant', 'en-garant'],
+    ['/mon-acte', 'en-mon-acte'],
     ['/lien-invalide', 'en-lien-invalide'],
   ]) {
     await visiter(chemin, nom)

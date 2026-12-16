@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -106,6 +107,70 @@ test('la politique dit toujours qu OpenRouter n est pas un hebergement europeen'
   const secours = rendre(PageConfidentialite)
   expect(secours).toContain('Youtrust')
   expect(secours).not.toContain('Docage')
+})
+
+test('la politique annonce l acces durable du garant a son acte avec la signature, pas avant', () => {
+  // L'adresse du garant sert a rouvrir un acces a l'acte signe (0108) : la
+  // politique le dit des que la signature tourne, et s'en tait tant qu'aucun
+  // acte ne peut exister.
+  poser({ ...COMPLET, SIGNATURE_PARCOURS_ENABLED: '' })
+  const ferme = rendre(PageConfidentialite)
+  expect(ferme).not.toContain('Retrouver mon acte')
+  expect(ferme).not.toContain('une empreinte de cette adresse')
+
+  poser({ SIGNATURE_PARCOURS_ENABLED: 'true' })
+  const ouvert = rendre(PageConfidentialite)
+  expect(ouvert).toContain('Retrouver mon acte')
+  // Ce qui est garde, pour quoi, pour combien de temps, et sur quelle base.
+  expect(ouvert).toContain('une empreinte de cette adresse calculée avec une clé secrète')
+  expect(ouvert).toContain('jamais à celle qui vient d’être saisie')
+  expect(ouvert).toContain('sept jours au plus')
+  expect(ouvert).toContain('intérêt légitime du garant')
+  expect(ouvert).toContain('sont effacés avec l’acte')
+  const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
+  expect(anglais).toContain('Find my deed')
+  expect(anglais).toContain('a fingerprint of that address computed with a secret key')
+
+  // Le cookie de l'acces est annonce avec les autres, signature ouverte ou non.
+  for (const page of [ferme, ouvert])
+    expect(page).toContain('celui qui porte le lien d’un garant vers son acte signé')
+  // La purge des empreintes de debit tient toujours dans l'heure annoncee.
+  expect(ouvert).toContain('d’une heure au plus')
+})
+
+test('la politique decrit le journal des etapes : ce qu il porte, pourquoi, et vingt-quatre mois', () => {
+  // La mesure du parcours (0109) s'ecrit pour tout dossier reel, signature
+  // ouverte ou non : la politique le dit sans condition.
+  poser({ ...COMPLET, SIGNATURE_PARCOURS_ENABLED: '' })
+  const page = rendre(PageConfidentialite)
+  expect(page).toContain('un journal des étapes franchies par chaque dossier')
+  expect(page).toContain('un identifiant tiré au hasard, l’agence et l’heure, sans les minutes')
+  expect(page).toContain('ni nom, ni adresse, ni montant, ni identifiant du dossier')
+  expect(page).toContain('pour améliorer le service : intérêt légitime de Cloison')
+  expect(page).toContain('elles ne servent à aucune décision sur une personne')
+  expect(page).toContain('détaché du dossier quand celui-ci est effacé')
+  expect(page).toContain('effacées au bout de vingt-quatre mois')
+  // La duree promise est celle que la purge applique (migration 0109).
+  const migration = readFileSync('supabase/migrations/0109_mesure_du_parcours.sql', 'utf8')
+  expect(migration).toContain("where heure < now()-interval '24 months'")
+  // Le seul detail qu'une ligne porte, et la politique le nomme en entier : qui
+  // a ouvert le dossier, et par ou il a rejoint l'agence, QR code compris (0110).
+  expect(migration).toContain("when 'cree' then coalesce(detail in ('agence', 'locataire'), false)")
+  expect(migration).toContain(
+    "when 'rattache' then coalesce(detail in ('candidature', 'fiche', 'domaine'), false)",
+  )
+  expect(migration).toContain('else detail is null end)')
+  expect(page).toContain(
+    'qui a ouvert le dossier, l’agence ou le locataire, et par où il a rejoint l’agence : son domaine, le lien de candidature d’un logement ou le QR code de ce lien',
+  )
+  const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
+  expect(anglais).toContain('a log of the steps each file goes through')
+  expect(anglais).toContain('no name, no address, no amount and no file identifier')
+  expect(anglais).toContain(
+    'its domain, the application link of a property or the QR code of that link',
+  )
+  expect(anglais).toContain('legitimate interest of Cloison')
+  expect(anglais).toContain('deleted after twenty-four months')
 })
 
 test('les conditions annoncent la retractation au prorata, le tarif agence et le mediateur', () => {

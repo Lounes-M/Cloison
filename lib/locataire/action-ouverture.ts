@@ -14,6 +14,8 @@ import { candidature as texteCandidatureEn } from '@/lib/content/en/candidature'
 import { choisir } from '@/lib/i18n'
 import { langueAction } from '@/lib/langue-espace'
 import { reglerLangueDossier } from '@/lib/langue-preferee'
+import { lireOrigineCandidature } from '@/lib/validation/candidature'
+import { appelerCandidature } from './candidater'
 
 /**
  * La porte principale du produit : une adresse, un dossier, un lien.
@@ -109,12 +111,15 @@ export async function ouvrirMonDossier(
     }
 
     if (code !== null) {
-      const { error } = await (
-        await clientServeur()
-      ).rpc('candidater_dossier_neuf', {
-        le_dossier: ouvert.dossierId,
-        le_code: code,
-      })
+      // Un lien venu d'un QR code le dit (0110) : la mesure du parcours le compte a part.
+      const { error } = await appelerCandidature(
+        await clientServeur(),
+        {
+          fonction: 'candidater_dossier_neuf',
+          arguments: { le_dossier: ouvert.dossierId, le_code: code },
+        },
+        lireOrigineCandidature(donnees.get('origine')),
+      )
       rattachement = error ? 'echouee' : 'rattachee'
       if (error) console.error('[porte] candidature non rattachee')
     }

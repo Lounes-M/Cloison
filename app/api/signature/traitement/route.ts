@@ -9,6 +9,7 @@ import {
   mutationsSignatureAutorisees,
 } from '@/lib/signature/configuration-prestataire'
 import { configurationParcours } from '@/lib/signature/configuration-parcours'
+import { rattraperIndexGarants } from '@/lib/signature/acces-durable'
 import { chargerActe, traiterActe } from '@/lib/signature/parcours'
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -23,9 +24,12 @@ async function executer(requete: Request) {
     echecs = 0,
     effaces = 0
   const actif = process.env.SIGNATURE_PARCOURS_ENABLED === 'true'
+  // La retention et l'index des garants partagent dix secondes : la somme des
+  // budgets de la route, confirmation comprise, reste sous sa duree maximale.
+  const budgetEntretien = AbortSignal.any([requete.signal, AbortSignal.timeout(10000)])
   // La retention continue meme quand les nouveaux parcours sont fermes.
   try {
-    const signal = AbortSignal.any([requete.signal, AbortSignal.timeout(10000)])
+    const signal = budgetEntretien
     const db = await clientServeur(signal)
     const entretien = creerEntretienActes(db, signal)
     etape = 'archives_expiration'
@@ -63,6 +67,16 @@ async function executer(requete: Request) {
     }
   } catch {
     signaler(etape)
+    echecs++
+  }
+  // Un acte archive reste retrouvable par l'adresse de son garant (0108) : ce
+  // passage inscrit les empreintes qui manquent, ou qui datent d'une ancienne
+  // cle. Lui aussi continue quand les parcours sont fermes.
+  try {
+    const index = await rattraperIndexGarants(await clientServeur(budgetEntretien), budgetEntretien)
+    if (index.echecs) throw new Error()
+  } catch {
+    signaler('index_garants')
     echecs++
   }
   if (actif) {

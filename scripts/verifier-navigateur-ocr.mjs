@@ -8,6 +8,7 @@ import { parcourirOcrSelectif } from './parcours-ocr-selectif.mjs'
 import { parcourirDepot } from './parcours-depot-navigateur.mjs'
 import { parcourirCalendrier } from './parcours-calendrier-navigateur.mjs'
 import { parcourirPilotage } from './parcours-pilotage-navigateur.mjs'
+import { parcourirQr } from './parcours-qr-navigateur.mjs'
 import { parcourirChargement } from './parcours-chargement-navigateur.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
@@ -681,6 +682,7 @@ try {
           await parcourirOcrSelectif(page, contexte, id, moteur, largeur)
           if (['true', 'chromium'].includes(process.env.PARCOURS_OCR_SEUL)) continue
           await parcourirCalendrier(page, relais.site, id, moteur, largeur)
+          await parcourirQr(page, relais.site, id, moteur, largeur)
           await parcourirConnecteur(page, relais.site, moteur, largeur)
           await parcourirExamen(page, relais.site, id, moteur, largeur, (v) => {
             examenConflit = v
