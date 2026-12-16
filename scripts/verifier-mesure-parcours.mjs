@@ -40,7 +40,12 @@ const COMPTEURS = [
  *   - une decision prise par l'agence a travers PostgREST inscrit son etape ;
  *   - deux depots simultanes sur deux connexions n'inscrivent qu'un premier
  *     depot, sans erreur ni interblocage. Une contre-preuve retire l'index
- *     d'unicite, constate le doublon, puis le remet.
+ *     d'unicite, constate le doublon, puis le remet ;
+ *   - une candidature venue d'un QR code (0110) se compte a part, par les deux
+ *     portes, a travers PostgREST. L'appel d'avant la migration trouve
+ *     toujours sa fonction, et un argument que la base ne connait pas recoit
+ *     la reponse sur laquelle l'application se replie. Une contre-preuve
+ *     neutralise la marque dans la fonction, constate l'ecart, puis la remet.
  */
 export async function verifierMesureParcours(db, connexion, adresse, secret) {
   assert.equal((await db.query('select current_database() nom')).rows[0].nom, 'cloison_audit_test')
@@ -86,6 +91,7 @@ export async function verifierMesureParcours(db, connexion, adresse, secret) {
   const dossiers = []
   const parcours = []
   let definitionIndex = null
+  let definitionCandidature = null
 
   /** Un dossier, le lien de son garant et deux objets reserves, prets a etre inscrits. */
   async function fixture(avecAgence) {
@@ -445,6 +451,167 @@ export async function verifierMesureParcours(db, connexion, adresse, secret) {
     )
     assert.deepEqual(await course(await fixture(false)), attendu, 'Unicite non restauree')
     console.log('OK : contre-preuve du premier depot unique, index retire puis restaure')
+
+    // 6. Le QR code d'un logement (0110) : son lien porte une marque, que les
+    //    deux fonctions de candidature font connaitre au journal.
+    const code = randomUUID().replaceAll('-', '')
+    await db.query(
+      "insert into logements(agence_id,libelle,code_candidature) values ($1,'Logement de mesure',$2)",
+      [agence, code],
+    )
+    const origine = async (f) =>
+      (
+        await db.query(
+          "select detail from journal_parcours where parcours=$1 and etape='rattache'",
+          [f.parcours],
+        )
+      ).rows.map((l) => l.detail)
+    const rattachement = async (f) =>
+      (await db.query('select agence_id from dossiers where id=$1', [f.id])).rows[0].agence_id
+    const jetonServeur = sansConsole.serveur
+    const neuf = { fonction: 'candidater_dossier_neuf', signature: '(uuid,text,text)' }
+    const candidater = async (f, supplement = {}) =>
+      appeler(jetonServeur, neuf.fonction, { le_dossier: f.id, le_code: code, ...supplement })
+
+    // Personne d'autre que la porte de chaque fonction, avec ou sans marque.
+    const libre = await fixture(false)
+    let refusCandidature = 0
+    for (const [role, jwt] of Object.entries({
+      ...sansConsole,
+      agence: jetonAgence,
+      exploitant: jetonExploitant,
+    })) {
+      for (const supplement of [{}, { l_origine: 'fiche' }]) {
+        if (role !== 'serveur') {
+          const r = await appeler(jwt, neuf.fonction, {
+            le_dossier: libre.id,
+            le_code: code,
+            ...supplement,
+          })
+          refuse(r, `candidater_dossier_neuf sous ${role}`)
+          assert.match(r.corps.message, /permission denied/, `candidater_dossier_neuf sous ${role}`)
+          refusCandidature++
+        }
+        const r = await appeler(jwt, 'candidater_au_logement', { le_code: code, ...supplement })
+        refuse(r, `candidater_au_logement sous ${role}`)
+        // Le porteur du lien de `premier` passe les droits : c'est la fonction
+        // qui le refuse, son dossier etant deja decide. Les autres ne
+        // l'atteignent pas.
+        assert.match(
+          r.corps.message,
+          role === 'porteur_lien' ? /^Candidature indisponible\.$/ : /permission denied/,
+          `candidater_au_logement sous ${role}`,
+        )
+        refusCandidature++
+      }
+    }
+    assert.equal(await rattachement(libre), null, 'Un refus a rattache le dossier')
+    assert.deepEqual(await origine(libre), [])
+
+    // Par le serveur, comme a l'ouverture d'un dossier depuis la page du lien.
+    const parCode = await fixture(false)
+    const marque = await candidater(parCode, { l_origine: 'fiche' })
+    assert.equal(
+      marque.status,
+      200,
+      `Candidature marquee refusee : ${JSON.stringify(marque.corps)}`,
+    )
+    assert.equal(marque.corps, 'Agence de mesure')
+    assert.deepEqual(await origine(parCode), ['fiche'])
+    // L'appel d'avant la migration, a deux arguments : la base d'abord, l'application ensuite.
+    const parLien = await fixture(false)
+    const nu = await candidater(parLien)
+    assert.equal(nu.status, 200, `Candidature sans marque refusee : ${JSON.stringify(nu.corps)}`)
+    assert.deepEqual(await origine(parLien), ['candidature'])
+    // Une marque inconnue n'empeche rien, et ne compte pas.
+    const parAilleurs = await fixture(false)
+    assert.equal((await candidater(parAilleurs, { l_origine: 'vitrine' })).status, 200)
+    assert.deepEqual(await origine(parAilleurs), ['candidature'])
+    // Un argument que la base ne connait pas : PostgREST ne trouve pas la
+    // fonction et n'execute rien. C'est la reponse qu'une base d'avant la 0110
+    // fait a l'application nouvelle, qui rappelle alors sans la marque.
+    const inconnu = await candidater(libre, { l_inconnu: 'fiche' })
+    assert.equal(inconnu.status, 404, `Argument inconnu accepte : HTTP ${inconnu.status}`)
+    assert.equal(inconnu.corps?.code, 'PGRST202')
+    assert.equal(await rattachement(libre), null, 'Un appel introuvable a rattache le dossier')
+
+    // La marque n'ouvre rien : un dossier qui n'est plus tout juste ouvert
+    // reste refuse au serveur, par la fonction, avec ou sans elle.
+    const ancien = await fixture(false)
+    await db.query("update dossiers set cree_le=now()-interval '1 hour' where id=$1", [ancien.id])
+    for (const supplement of [{}, { l_origine: 'fiche' }]) {
+      const r = await candidater(ancien, supplement)
+      refuse(r, 'candidater_dossier_neuf sur un dossier ancien')
+      assert.equal(r.corps.message, 'Candidature indisponible.')
+      refusCandidature++
+    }
+    assert.equal(await rattachement(ancien), null, 'Un dossier ancien a ete rattache')
+    assert.deepEqual(await origine(ancien), [])
+
+    // Par le locataire, depuis son espace, avec le lien du QR code colle tel quel.
+    const lienLibre = randomUUID()
+    await db.query(
+      "insert into jetons_actifs(dossier_id,partie,jti,expire_le) values ($1,'locataire',$2,now()+interval '1 hour')",
+      [libre.id, lienLibre],
+    )
+    const jetonLocataire = await signer({
+      role: 'porteur_lien',
+      role_partie: 'locataire',
+      dossier_id: libre.id,
+      jti: lienLibre,
+    })
+    const depuisEspace = await appeler(jetonLocataire, 'candidater_au_logement', {
+      le_code: code,
+      l_origine: 'fiche',
+    })
+    assert.equal(depuisEspace.status, 200, `Refus : ${JSON.stringify(depuisEspace.corps)}`)
+    assert.equal(depuisEspace.corps, 'Agence de mesure')
+    assert.deepEqual(await origine(libre), ['fiche'])
+    for (const f of [parCode, parLien, parAilleurs, libre])
+      assert.equal(await rattachement(f), agence, 'Dossier non rattache')
+
+    // L'exploitant voit les deux canaux, chacun a sa place.
+    const canaux = await appeler(jetonExploitant, 'exploitation_pilote', {
+      les_semaines: 12,
+      l_agence: agence,
+    })
+    assert.equal(canaux.status, 200)
+    assert.equal(canaux.corps.total.origine_fiche, 2)
+    assert.equal(canaux.corps.total.origine_candidature, 2)
+    assert.equal(canaux.corps.total.origine_domaine, 0)
+
+    // Contre-preuve : la meme fonction, marque neutralisee. Le meme appel
+    // n'ecrit plus que le lien, et l'ecart se voit.
+    definitionCandidature = (
+      await db.query('select pg_get_functiondef($1::regprocedure) texte', [
+        `public.${neuf.fonction}${neuf.signature}`,
+      ])
+    ).rows[0].texte
+    const posee = "case when l_origine = 'fiche' then 'fiche' else '' end"
+    assert.equal(definitionCandidature.split(posee).length, 2, 'Fonction de candidature inattendue')
+    await db.query(definitionCandidature.replace(posee, "''"))
+    try {
+      const sabotee = await fixture(false)
+      assert.equal((await candidater(sabotee, { l_origine: 'fiche' })).status, 200)
+      assert.deepEqual(await origine(sabotee), ['candidature'], 'Le sabotage de la marque passe')
+      assert.throws(() => assert.deepEqual(['candidature'], ['fiche']), { code: 'ERR_ASSERTION' })
+    } finally {
+      await db.query(definitionCandidature)
+    }
+    assert.equal(
+      (
+        await db.query('select pg_get_functiondef($1::regprocedure) texte', [
+          `public.${neuf.fonction}${neuf.signature}`,
+        ])
+      ).rows[0].texte,
+      definitionCandidature,
+    )
+    const retablie = await fixture(false)
+    assert.equal((await candidater(retablie, { l_origine: 'fiche' })).status, 200)
+    assert.deepEqual(await origine(retablie), ['fiche'], 'Marque non retablie')
+    console.log(
+      `OK : candidature par QR code comptee a part via HTTP par ses deux portes, ${refusCandidature} refus, appel d avant la 0110 servi, argument inconnu introuvable, contre-preuve retablie`,
+    )
   } finally {
     await db.query('reset role')
     await db.query('delete from journal_parcours where parcours=any($1::uuid[])', [parcours])
@@ -452,6 +619,7 @@ export async function verifierMesureParcours(db, connexion, adresse, secret) {
       await db.query(
         definitionIndex.replace('CREATE UNIQUE INDEX', 'CREATE UNIQUE INDEX IF NOT EXISTS'),
       )
+    if (definitionCandidature) await db.query(definitionCandidature)
     await db.query('delete from dossiers where id=any($1::uuid[])', [dossiers])
     for (const id of dossiers) {
       await db.query("delete from storage.objects where bucket_id='pieces' and name like $1", [

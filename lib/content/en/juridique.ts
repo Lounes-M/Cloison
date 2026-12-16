@@ -11,7 +11,7 @@ import { prixActe, prixLocataire } from './tarifs'
 export const juridique = {
   aCompleter: 'To be completed',
   immatriculation: 'Registration in progress',
-  miseAJour: 'Last updated: 26 November 2026.',
+  miseAJour: 'Last updated: 16 December 2026.',
   navigation: 'Legal information',
   liens: {
     mentions: { label: 'Legal notice', href: '/mentions-legales' },
@@ -93,7 +93,7 @@ export const confidentialite = {
         'Agency: work email address of each team member, role in the agency and, to verify the agency, its SIREN number and its professional licence number.',
         'For everyone: the language chosen, French or English, to display your space and to write to you in that language.',
         'For everyone: a log of viewings (who opened what, and when) and, against abuse, fingerprints of the IP address and email address calculated with a secret key, without the address itself.',
-        'To measure how the service works, Cloison keeps a log of the steps each file goes through: creation, guarantor named, first upload, complete file, agency decision, deed prepared, approved, signed. Each line carries a random identifier, the agency and the hour, without the minutes: no name, no address, no amount and no file identifier.',
+        'To measure how the service works, Cloison keeps a log of the steps each file goes through: creation, guarantor named, first upload, complete file, agency decision, deed prepared, approved, signed. Each line carries a random identifier, the agency and the hour, without the minutes: no name, no address, no amount and no file identifier. It also says who opened the file, the agency or the tenant, and how it reached the agency: its domain, the application link of a property or the QR code of that link.',
         'No health, opinion or biometric data is requested. The identity document is neither read automatically nor compared with a face.',
       ],
     },

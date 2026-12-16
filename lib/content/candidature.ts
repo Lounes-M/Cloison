@@ -27,6 +27,40 @@ export const candidature = {
     copierMessage: 'Copier le message',
     messageCopie: 'Message copié.',
     messageCopieImpossible: 'La copie a échoué. Sélectionnez le message et copiez-le à la main.',
+    qr: {
+      titre: 'QR code et fiche de visite',
+      aide: 'Le même lien, à scanner. Montrez ce code sur votre écran en fin de visite, ou imprimez la fiche pour la remettre au candidat ou l’afficher en vitrine.',
+      alt: (libelle: string) => `QR code du lien de candidature du logement « ${libelle} »`,
+      fiche: 'Télécharger la fiche de visite (PDF)',
+      ficheAutre: 'Fiche en anglais (PDF)',
+      image: 'Télécharger le QR code (PNG)',
+      note: 'Les fiches déjà imprimées portent ce lien : elles cessent de fonctionner si vous le changez ou le fermez.',
+      indisponible: 'Fiche indisponible pour ce logement.',
+    },
+  },
+  /**
+   * La fiche de visite : une page A4 que l’agence remet ou affiche. Elle parle
+   * au candidat avec la voix de l’agence, qui le vouvoie.
+   */
+  fiche: {
+    fichier: 'fiche-visite',
+    fichierQr: 'qr-candidature',
+    titreDocument: (libelle: string) => `Fiche de visite, ${libelle}`,
+    surtitre: 'Dossier de location',
+    titre: 'Candidatez à ce logement',
+    proposePar: (agence: string) => `Proposé par ${agence}`,
+    scanner: 'Scannez ce code avec l’appareil photo de votre téléphone.',
+    etapesTitre: 'Ensuite',
+    etapes: [
+      'Ouvrez votre dossier avec votre adresse e-mail. Vous recevez un lien, sans compte ni mot de passe.',
+      'Invitez votre garant. Il dépose ses justificatifs de son côté, dans un espace que vous ne voyez pas.',
+      'Nous recevons le dossier pour ce logement, avec votre accord.',
+    ],
+    gratuit: 'Gratuit pour vous et pour votre garant.',
+    adresse: 'Sans appareil photo, saisissez cette adresse :',
+    pied: 'Cloison, le coffre à trois clés : le locataire, son garant et l’agence ont chacun leur espace. Vous ne voyez ni les pièces ni les revenus de votre garant.',
+    edition: (jour: string) =>
+      `Fiche éditée le ${jour}. Si le code ne fonctionne plus, demandez-nous le lien à jour.`,
   },
   description: {
     titre: 'Description du bien',

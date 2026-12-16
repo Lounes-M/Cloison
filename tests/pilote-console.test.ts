@@ -347,7 +347,7 @@ describe('la page', () => {
       'Acte validé par le garant',
       'Arrivés à échéance sans issue',
       'Jamais rattachés à une agence',
-      'Arrivés par une fiche de visite',
+      'Arrivés par un QR code',
       '40 %',
       '18 h',
       '2,5 j',

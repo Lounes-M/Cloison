@@ -153,9 +153,22 @@ test('la politique decrit le journal des etapes : ce qu il porte, pourquoi, et v
   // La duree promise est celle que la purge applique (migration 0109).
   const migration = readFileSync('supabase/migrations/0109_mesure_du_parcours.sql', 'utf8')
   expect(migration).toContain("where heure < now()-interval '24 months'")
+  // Le seul detail qu'une ligne porte, et la politique le nomme en entier : qui
+  // a ouvert le dossier, et par ou il a rejoint l'agence, QR code compris (0110).
+  expect(migration).toContain("when 'cree' then coalesce(detail in ('agence', 'locataire'), false)")
+  expect(migration).toContain(
+    "when 'rattache' then coalesce(detail in ('candidature', 'fiche', 'domaine'), false)",
+  )
+  expect(migration).toContain('else detail is null end)')
+  expect(page).toContain(
+    'qui a ouvert le dossier, l’agence ou le locataire, et par où il a rejoint l’agence : son domaine, le lien de candidature d’un logement ou le QR code de ce lien',
+  )
   const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
   expect(anglais).toContain('a log of the steps each file goes through')
   expect(anglais).toContain('no name, no address, no amount and no file identifier')
+  expect(anglais).toContain(
+    'its domain, the application link of a property or the QR code of that link',
+  )
   expect(anglais).toContain('legitimate interest of Cloison')
   expect(anglais).toContain('deleted after twenty-four months')
 })

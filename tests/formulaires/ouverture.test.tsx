@@ -86,6 +86,34 @@ test("depuis une annonce, l'accord nomme l'agence et part avec le code", async (
   expect(await screen.findByText(candidature.page.rattache)).toBeDefined()
 })
 
+test("depuis un QR code, l'origine du lien part avec le code, et seulement alors", async () => {
+  ouvrirMonDossier.mockResolvedValue({ statut: 'envoye', candidature: 'rattachee' })
+  const { utilisateur } = rendre(
+    <FormulaireOuverture candidature={{ ...CANDIDATURE, origine: 'fiche' }} langue="en" />,
+  )
+  const cache = document.querySelector('input[name="origine"]')
+  expect(cache?.getAttribute('type')).toBe('hidden')
+  await utilisateur.type(screen.getByLabelText(en.porte.champ), 'l@exemple.fr')
+  await utilisateur.click(screen.getByRole('checkbox'))
+  await utilisateur.click(screen.getByRole('button', { name: en.porte.bouton }))
+  expect(champsEnvoyes(ouvrirMonDossier)).toEqual({
+    langue: 'en',
+    courriel: 'l@exemple.fr',
+    candidature: 'abc',
+    origine: 'fiche',
+    accord: 'on',
+  })
+})
+
+test("sans origine, ou sans candidature, aucun champ d'origine n'existe", () => {
+  rendre(<FormulaireOuverture candidature={{ ...CANDIDATURE, origine: null }} />)
+  expect(document.querySelector('input[name="origine"]')).toBeNull()
+  expect(document.querySelector('input[name="candidature"]')).not.toBeNull()
+  document.body.innerHTML = ''
+  rendre(<FormulaireOuverture />)
+  expect(document.querySelector('input[name="origine"]')).toBeNull()
+})
+
 test('un accord refuse par le serveur se rattache a la case', async () => {
   ouvrirMonDossier.mockResolvedValue({
     statut: 'erreur',
