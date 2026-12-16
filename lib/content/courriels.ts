@@ -86,4 +86,27 @@ export const cloture = {
   },
 } as const
 
+/**
+ * L’acte de cautionnement et le bail : ce que le garant apprend par courriel,
+ * sans lien. Le projet d’acte pret a relire, le bail remis avant sa
+ * validation, et le bail remis apres.
+ */
+export const actes = {
+  pret: {
+    sujet: 'Votre acte de cautionnement est prêt à relire',
+    texte:
+      'Votre agence a préparé le projet d’acte de cautionnement. Revenez dans votre espace par le lien que vous avez reçu, lisez le projet, puis validez-le ou refusez-le. Rien n’est signé à cette étape.',
+  },
+  bailAvantValidation: {
+    sujet: 'Votre agence vous remet le bail',
+    texte:
+      'Votre agence vous remet un exemplaire du contrat de location, avec le projet d’acte de cautionnement. Revenez dans votre espace par le lien que vous avez reçu : ouvrez le bail, gardez-en une copie, puis relisez le projet d’acte. Vous pourrez le valider ou le refuser.',
+  },
+  bailRemis: {
+    sujet: 'Votre agence vous remet le bail',
+    texte:
+      'Votre agence vous remet un exemplaire du contrat de location. Revenez dans votre espace par le lien que vous avez reçu pour l’ouvrir et en garder une copie.',
+  },
+} as const
+
 export const pied = 'Cloison'

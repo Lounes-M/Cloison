@@ -5,6 +5,8 @@ import { Icone } from '@/components/ui/Icone'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { accesActe } from '@/lib/signature/lecture'
+import { bauxDeLActe } from '@/lib/signature/bail'
+import { RemiseBail } from '@/components/dossiers/RemiseBail'
 import { ouvrirContexteActe } from '@/lib/signature/parcours'
 import { ValidationActe, RepriseActe } from '@/components/forms/FormulaireActe'
 import { signature as tFr } from '@/lib/content/signature'
@@ -20,6 +22,9 @@ export async function DetailActe({ id, partie }: { id: string; partie: 'agence' 
   const { d, dossier } = acces
   const { cle, contexte } = ouvrirContexteActe(d)
   cle.fill(0)
+  // `null` tant que la base ne connait pas la remise du bail (avant la 0107) :
+  // le suivi s'affiche alors sans elle.
+  const baux = await bauxDeLActe(acces.db, id)
   // Quatre grands temps, pour situer l'acte d'un coup d'oeil : les etapes
   // techniques de l'envoi en signature sont regroupees dans le troisieme.
   const rangs: Record<string, number> = { preparation: 0, a_valider: 1, archive: 4 }
@@ -130,6 +135,16 @@ export async function DetailActe({ id, partie }: { id: string; partie: 'agence' 
             </li>
           ))}
       </ul>
+      {baux ? (
+        <RemiseBail
+          id={id}
+          partie={partie}
+          langue={langue}
+          baux={baux}
+          etape={d.acte.etape}
+          attendu={d.acte.bail_attendu === true}
+        />
+      ) : null}
       {partie === 'garant' && dossier && d.acte.etape === 'a_valider' ? (
         <div className="panneau-espace mt-8">
           <p>{t.garant}</p>

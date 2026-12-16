@@ -7,6 +7,7 @@ import { FournisseurLangue } from '@/components/langue/LangueContexte'
 import type { DeclarationsValidite } from '@/lib/acte/validite'
 import { signature } from '@/lib/content/signature'
 import type { Langue } from '@/lib/i18n'
+import type { ChoixBail } from '@/lib/signature/bail-limites'
 
 // Sans les globales de vitest, Testing Library ne demonte rien tout seul : un
 // formulaire du test precedent resterait dans le document du suivant.
@@ -55,4 +56,17 @@ export async function declarerValidite(
   await utilisateur.click(declaration('bailleur', bailleur))
   await utilisateur.click(declaration('couverture', couverture))
   await utilisateur.click(declaration('locataire', locataire))
+}
+
+/** Le bouton radio du choix du bail (0107), retrouve par son libelle. */
+export function choixBail(reponse: ChoixBail) {
+  return screen.getByRole('radio', { name: signature.bail.choix[reponse] }) as HTMLInputElement
+}
+
+/** Dit ce qu'il en est du bail : par defaut, il sera remis plus tard. */
+export async function repondreAuBail(
+  utilisateur: ReturnType<typeof userEvent.setup>,
+  reponse: ChoixBail = 'plus_tard',
+) {
+  await utilisateur.click(choixBail(reponse))
 }

@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { useActionState, useRef, useState } from 'react'
 
+import { ChoixBail } from './ChoixBail'
 import { DeclarationsValidite } from './DeclarationsValidite'
 import { useSaisieRendue } from './saisie-rendue'
 import { telechargerModeleActe } from '@/lib/acte/actions'
@@ -214,6 +215,7 @@ export function ModeleActe({
       {signatureOuverte ? (
         <fieldset data-envoi disabled={occupe} className="grid min-w-0 gap-4 border-t-2 pt-6">
           <DeclarationsValidite disabled={occupe} />
+          <ChoixBail disabled={occupe} />
           <label className="text-[14px] font-bold">
             {ts.telephone}
             <input

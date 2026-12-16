@@ -1,8 +1,16 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 
-import { champsEnvoyes, declaration, declarerValidite, rendre, valeur } from './outils'
+import {
+  champsEnvoyes,
+  choixBail,
+  declaration,
+  declarerValidite,
+  rendre,
+  repondreAuBail,
+  valeur,
+} from './outils'
 
 const { preparerActe, validerActe, reprendreDepotActe, apercevoirActe } = vi.hoisted(() => ({
   preparerActe: vi.fn(),
@@ -78,6 +86,7 @@ test("sans accord coche, l'acte ne part pas ; avec, il part et son suivi s'affic
   const { utilisateur } = rendre(<FormulaireActe dossier="d1" />)
   fichier().required = false
   await declarerValidite(utilisateur)
+  await repondreAuBail(utilisateur)
   await utilisateur.type(screen.getByLabelText(signature.telephone), '+33600000000')
   await utilisateur.click(screen.getByRole('button', { name: signature.envoyer }))
   expect(preparerActe).not.toHaveBeenCalled()
@@ -92,6 +101,7 @@ test("sans accord coche, l'acte ne part pas ; avec, il part et son suivi s'affic
     validite_bailleur: 'physique',
     validite_couverture: 'aucune',
     validite_locataire: 'autre',
+    bail: 'plus_tard',
     telephone: '+33600000000',
     accord: 'on',
   })
@@ -101,17 +111,23 @@ test("sans accord coche, l'acte ne part pas ; avec, il part et son suivi s'affic
   )
 })
 
+/** Tout est rempli, sauf les declarations de validite : elles seules retiennent l'envoi. */
 async function pretAEnvoyer() {
   const rendu = rendre(<FormulaireActe dossier="d1" />)
   fichier().required = false
   await rendu.utilisateur.type(screen.getByLabelText(signature.telephone), '+33600000000')
   await rendu.utilisateur.click(screen.getByLabelText(signature.accordAgence))
+  await repondreAuBail(rendu.utilisateur)
   return rendu
 }
+const declarations = () =>
+  within(screen.getByRole('group', { name: signature.validite.titre })).getAllByRole(
+    'radio',
+  ) as HTMLInputElement[]
 
 test('les trois declarations de validite sont exigees par le navigateur', async () => {
   const { utilisateur } = await pretAEnvoyer()
-  const radios = screen.getAllByRole('radio') as HTMLInputElement[]
+  const radios = declarations()
   expect(radios.map((r) => [r.name, r.value, r.required])).toEqual([
     ['validite_bailleur', 'physique', true],
     ['validite_bailleur', 'societe_familiale', true],
@@ -179,11 +195,40 @@ test('apres la reponse du serveur, les declarations restent cochees', async () =
   await utilisateur.click(screen.getByRole('button', { name: signature.envoyer }))
   await screen.findByText('Ce numéro ne peut pas recevoir de code.')
 
-  // React remet le formulaire a ses valeurs par defaut ; les declarations suivent l'etat du composant.
+  // React remet le formulaire a ses valeurs par defaut ; les declarations et
+  // la reponse sur le bail suivent l'etat de leur composant.
   const coches = (screen.getAllByRole('radio') as HTMLInputElement[])
     .filter((r) => r.checked)
     .map((r) => r.value)
-  expect(coches).toEqual(['societe_familiale', 'aucune', 'apprenti'])
+  expect(coches).toEqual(['societe_familiale', 'aucune', 'apprenti', 'plus_tard'])
+})
+
+test('l agence doit dire ce qu il en est du bail, et sa reponse part avec l acte', async () => {
+  preparerActe.mockResolvedValue({ message: signature.bail.choix.succes, id: 'acte-7' })
+  const { utilisateur } = rendre(<FormulaireActe dossier="d1" />)
+  fichier().required = false
+  const choix = within(
+    screen.getByRole('group', { name: signature.bail.choix.question }),
+  ).getAllByRole('radio') as HTMLInputElement[]
+  expect(choix.map((r) => [r.name, r.value, r.required, r.checked])).toEqual([
+    ['bail', 'maintenant', true, false],
+    ['bail', 'plus_tard', true, false],
+  ])
+  // La loi est rappelee a cote de la question.
+  expect(screen.getByText(signature.bail.choix.aide)).toBeDefined()
+
+  await declarerValidite(utilisateur)
+  await utilisateur.type(screen.getByLabelText(signature.telephone), '+33600000000')
+  await utilisateur.click(screen.getByLabelText(signature.accordAgence))
+  await utilisateur.click(screen.getByRole('button', { name: signature.envoyer }))
+  expect(preparerActe).not.toHaveBeenCalled()
+
+  await utilisateur.click(choixBail('maintenant'))
+  await utilisateur.click(screen.getByRole('button', { name: signature.envoyer }))
+  expect(champsEnvoyes(preparerActe)).toMatchObject({ bail: 'maintenant' })
+  // Le serveur dit la suite : joindre le bail depuis le suivi de l'acte.
+  expect(await screen.findByText(signature.bail.choix.succes)).toBeDefined()
+  expect(choixBail('maintenant').checked).toBe(true)
 })
 
 test("choisir le PDF demande l'apercu de la premiere page et montre le champ de signature", async () => {

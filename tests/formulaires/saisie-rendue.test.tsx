@@ -2,7 +2,7 @@
 import { screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 
-import { declaration, declarerValidite, rendre, valeur } from './outils'
+import { declaration, declarerValidite, rendre, repondreAuBail, valeur } from './outils'
 
 const m = vi.hoisted(() => ({
   declarerMonEngagement: vi.fn(),
@@ -125,6 +125,7 @@ test("modele d'acte : un refus a la signature ne vide pas l'acte", async () => {
   await u.selectOptions(screen.getByLabelText(c.irlTrimestre), '2')
   await u.type(screen.getByLabelText(c.faitLieu), 'Lyon')
   await declarerValidite(u, { bailleur: 'societe_familiale', locataire: 'apprenti' })
+  await repondreAuBail(u, 'maintenant')
   await u.type(screen.getByLabelText(signature.telephone), '+33600000000')
   await u.click(screen.getByLabelText(acte.accord))
   await u.click(screen.getByRole('button', { name: acte.soumettre }))
@@ -166,7 +167,7 @@ test("modele d'acte : un refus a la signature ne vide pas l'acte", async () => {
     (screen.getAllByRole('radio') as HTMLInputElement[])
       .filter((radio) => radio.checked)
       .map((radio) => radio.value),
-  ).toEqual(['societe_familiale', 'aucune', 'apprenti'])
+  ).toEqual(['societe_familiale', 'aucune', 'apprenti', 'maintenant'])
   expect(declaration('bailleur', 'physique').checked).toBe(false)
 })
 

@@ -63,6 +63,7 @@ const BRANCHES_GARANT = [
   'continuite.continuite.garant.',
   'courriels.garant.',
   'courriels.cloture.garant.',
+  'courriels.actes.',
   'frise.frise.garant.',
   'information-collecte.informationCollecte.garant',
   'interface.interfaceEspace.roles[1]',

@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   accesActe: vi.fn(),
   ouvrirContexteActe: vi.fn(),
   langueEspace: vi.fn(),
+  baux: vi.fn(),
 }))
 vi.mock('@/lib/signature/lecture', () => ({ accesActe: m.accesActe }))
 vi.mock('@/lib/signature/parcours', () => ({ ouvrirContexteActe: m.ouvrirContexteActe }))
@@ -18,6 +19,13 @@ vi.mock('@/lib/signature/actions', () => ({
   reprendreDepotActe: vi.fn(),
 }))
 vi.mock('@/lib/signature/action-apercu', () => ({ apercevoirActe: vi.fn() }))
+vi.mock('@/lib/signature/bail', () => ({ bauxDeLActe: m.baux }))
+vi.mock('@/lib/signature/actions-bail', () => ({
+  reserverDepotBail: vi.fn(),
+  deposerMorceauBail: vi.fn(),
+  cloreDepotBail: vi.fn(),
+  annoncerBail: vi.fn(),
+}))
 vi.mock('next/navigation', () => ({
   notFound: () => {
     throw new Error('introuvable')
@@ -25,6 +33,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 import { DetailActe } from '@/components/dossiers/DetailActe'
+import { RemiseBail } from '@/components/dossiers/RemiseBail'
 
 const ID = '11111111-1111-4111-8111-111111111111'
 const parties = {
@@ -53,9 +62,23 @@ function texteVisible(noeud: ReactNode): string {
   return isValidElement<{ children?: ReactNode }>(noeud) ? texteVisible(noeud.props.children) : ''
 }
 
+const DB = { rpc: vi.fn() }
+/** Les elements d'un type donne, ou qu'ils soient dans l'arbre rendu. */
+function elements(noeud: ReactNode, type: unknown): Record<string, unknown>[] {
+  if (Array.isArray(noeud)) return noeud.flatMap((n) => elements(n, type))
+  if (!isValidElement<{ children?: ReactNode }>(noeud)) return []
+  return [
+    ...(noeud.type === type ? [noeud.props as Record<string, unknown>] : []),
+    ...elements(noeud.props.children, type),
+  ]
+}
+
 beforeEach(() => {
   m.langueEspace.mockResolvedValue('fr')
+  // Par defaut, une base d'avant la 0107 : elle ne sait rien de la remise du bail.
+  m.baux.mockResolvedValue(null)
   m.accesActe.mockResolvedValue({
+    db: DB,
     dossier: parties.dossier,
     operationEnCours: false,
     d: {
@@ -109,4 +132,45 @@ test('la cle de l acte est effacee de la memoire apres lecture du contexte', asy
   m.ouvrirContexteActe.mockReturnValue({ cle, contexte: V2 })
   await DetailActe({ id: ID, partie: 'agence' })
   expect(cle.every((octet) => octet === 0)).toBe(true)
+})
+
+test('le suivi lit les baux remis sous la session de qui regarde, et les confie a la remise', async () => {
+  m.ouvrirContexteActe.mockReturnValue({ cle: Buffer.alloc(32, 1), contexte: V2 })
+  const baux = [
+    {
+      id: '33333333-3333-4333-8333-333333333333',
+      empreinte: 'ab'.repeat(32),
+      taille: 4096,
+      confirme_le: '2026-12-15T10:00:00Z',
+      ouvert_le: null,
+      ouvertures: 0,
+    },
+  ]
+  m.baux.mockResolvedValue(baux)
+  for (const partie of ['agence', 'garant'] as const) {
+    const remise = elements(await DetailActe({ id: ID, partie }), RemiseBail)
+    expect(remise).toEqual([
+      { id: ID, partie, langue: 'fr', baux, etape: 'a_valider', attendu: false },
+    ])
+  }
+  expect(m.baux).toHaveBeenCalledWith(DB, ID)
+})
+
+test('le bail annonce par l agence arrive jusqu a la remise', async () => {
+  m.ouvrirContexteActe.mockReturnValue({ cle: Buffer.alloc(32, 1), contexte: V1 })
+  m.baux.mockResolvedValue([])
+  const acces = await m.accesActe()
+  m.accesActe.mockResolvedValue({
+    ...acces,
+    d: { ...acces.d, acte: { ...acces.d.acte, bail_attendu: true } },
+  })
+  const [remise] = elements(await DetailActe({ id: ID, partie: 'garant' }), RemiseBail)
+  expect(remise).toMatchObject({ attendu: true, baux: [], partie: 'garant' })
+})
+
+test('avant la 0107, le suivi s affiche sans la remise du bail', async () => {
+  m.ouvrirContexteActe.mockReturnValue({ cle: Buffer.alloc(32, 1), contexte: V2 })
+  const rendu = await DetailActe({ id: ID, partie: 'agence' })
+  expect(elements(rendu, RemiseBail)).toEqual([])
+  expect(texteVisible(rendu)).toContain('Acte de cautionnement')
 })

@@ -1,4 +1,5 @@
 'use client'
+import { ChoixBail } from './ChoixBail'
 import { DeclarationsValidite } from './DeclarationsValidite'
 import { PlacementActe } from './PlacementActe'
 import { useActionState } from 'react'
@@ -18,6 +19,7 @@ export function FormulaireActe({ dossier }: { dossier: string }) {
       <input type="hidden" name="dossier" value={dossier} />
       <PlacementActe dossier={dossier} disabled={attente} />
       <DeclarationsValidite disabled={attente} />
+      <ChoixBail disabled={attente} />
       <label className="text-[14px] font-bold">
         {t.telephone}
         <input

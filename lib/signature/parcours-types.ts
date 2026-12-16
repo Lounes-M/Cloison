@@ -53,6 +53,12 @@ export const dossierActe = z.object({
     signataire_fournisseur: z.uuid().nullable(),
     operation: z.uuid().nullable(),
     operation_jusqu_au: z.string().nullable().optional(),
+    // Les dates que rapporte l'attestation de remise du bail, et l'annonce de
+    // l'agence (0107). Facultatives : une base d'avant la 0107 ne rend pas
+    // `bail_attendu`, et l'acte se lit quand meme.
+    valide_le: z.string().nullable().optional(),
+    archive_le: z.string().nullable().optional(),
+    bail_attendu: z.boolean().optional(),
   }),
   demande: z.object({
     id: z.uuid(),

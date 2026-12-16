@@ -2,7 +2,7 @@
 import { screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 
-import { champsEnvoyes, declarerValidite, rendre, valeur } from './outils'
+import { champsEnvoyes, declarerValidite, rendre, repondreAuBail, valeur } from './outils'
 
 const { telechargerModeleActe, preparerActe } = vi.hoisted(() => ({
   telechargerModeleActe: vi.fn(),
@@ -130,6 +130,7 @@ test("soumettre a la signature exige en plus le telephone et l'accord", async ()
 
   await remplir(utilisateur)
   await declarerValidite(utilisateur)
+  await repondreAuBail(utilisateur)
   await utilisateur.click(screen.getByRole('button', { name: acte.soumettre }))
   await utilisateur.type(telephone, '0600000000')
   await utilisateur.click(screen.getByLabelText(acte.accord))
@@ -147,6 +148,7 @@ test("soumettre a la signature exige en plus le telephone et l'accord", async ()
     validite_bailleur: 'physique',
     validite_couverture: 'aucune',
     validite_locataire: 'autre',
+    bail: 'plus_tard',
   })
   expect(await screen.findByText('Acte envoyé au garant.')).toBeDefined()
   expect(screen.getByRole('link', { name: signature.suivi }).getAttribute('href')).toBe(
@@ -175,8 +177,13 @@ test('soumettre a la signature exige les declarations de validite, que le telech
 
   await declarerValidite(utilisateur, { couverture: 'assurance', locataire: 'etudiant_boursier' })
   expect(screen.queryByRole('alert')).toBeNull()
+  // Le brouillon s'est telecharge sans rien dire du bail ; la signature, elle, l'exige.
+  await utilisateur.click(screen.getByRole('button', { name: acte.soumettre }))
+  expect(preparerActe).not.toHaveBeenCalled()
+  await repondreAuBail(utilisateur, 'maintenant')
   await utilisateur.click(screen.getByRole('button', { name: acte.soumettre }))
   expect(champsEnvoyes(preparerActe)).toMatchObject({
+    bail: 'maintenant',
     validite_bailleur: 'physique',
     validite_couverture: 'assurance',
     validite_locataire: 'etudiant_boursier',
