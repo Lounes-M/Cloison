@@ -182,6 +182,9 @@ export const confidentialite = {
     // Le moteur documentaire distant : nomme si l’hebergeur est declare.
     moteurDocumentaire: (hebergeur: string | null) =>
       `À leur dépôt, puis à chaque consultation, les pièces sont vérifiées et converties en images sur un serveur dédié à ce seul traitement, ${hebergeur ? `hébergé par ${hebergeur}` : 'chez un hébergeur distinct de ceux cités plus haut'}. Elles y passent en clair le temps du traitement et n’y sont pas conservées.`,
+    // Le code 2D-Doc de l’avis : lu au depot pour le garant (ADR 0031), verifie a la demande de l’agence (ADR 0021).
+    codeAvis:
+      'Quand un avis d’imposition est déposé, Cloison lit le code 2D-Doc que l’administration y imprime, pour dire aussitôt au garant sur quelle année de revenus porte l’avis. À la demande explicite de l’agence, Cloison vérifie aussi la signature de ce code et lui montre les valeurs signées, pour qu’elle les compare à l’avis : cette demande est inscrite au journal du dossier. Aucune IA n’intervient. Pour vérifier la signature, Cloison télécharge le certificat de l’administration auprès de l’organisme qui l’a délivré, en ne lui transmettant que la référence de ce certificat : rien de la personne ni du contenu de l’avis. Le résultat de ces lectures n’est pas enregistré dans le dossier et ne décide de rien.',
     lectureGarant:
       'À votre demande explicite, une IA accessible par OpenRouter peut lire vos bulletins de paie et votre attestation de pension pour vous proposer un revenu net mensuel. Seuls le mois et le montant net payé sont extraits, sans conservation par le fournisseur. La proposition n’est enregistrée que si vous la reportez et l’enregistrez vous-même. La pièce d’identité n’est jamais envoyée.',
     comparaisonAgence:

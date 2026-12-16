@@ -138,6 +138,33 @@ test('la politique annonce l acces durable du garant a son acte avec la signatur
   expect(ouvert).toContain('d’une heure au plus')
 })
 
+test('la politique annonce la lecture du code de l avis d imposition quand elle tourne', () => {
+  // Le depot du garant lit le code 2D-Doc de l'avis (ADR 0031), et l'agence
+  // peut en demander la verification (ADR 0021) : les deux suivent la meme
+  // activation, et la politique n'en dit rien tant qu'elle est eteinte.
+  poser({ ...COMPLET, VERIFICATION_2DDOC_ACTIVE: '' })
+  const eteinte = rendre(PageConfidentialite)
+  expect(eteinte).not.toContain('2D-Doc')
+
+  poser({ VERIFICATION_2DDOC_ACTIVE: 'true' })
+  const active = rendre(PageConfidentialite)
+  // Ce qui est lu, pour qui, a la demande de qui, et ce qu'il en reste.
+  expect(active).toContain('Cloison lit le code 2D-Doc que l’administration y imprime')
+  expect(active).toContain('sur quelle année de revenus porte l’avis')
+  expect(active).toContain('À la demande explicite de l’agence')
+  expect(active).toContain('cette demande est inscrite au journal du dossier')
+  // Ce qui sort : la reference du certificat de l'administration, rien de la personne.
+  expect(active).toContain('en ne lui transmettant que la référence de ce certificat')
+  expect(active).toContain('rien de la personne ni du contenu de l’avis')
+  expect(active).toContain('n’est pas enregistré dans le dossier et ne décide de rien')
+  // Jamais le mot que seule la verification demandee par l'agence peut rendre.
+  expect(active).not.toMatch(/authentique|certifié/)
+  const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
+  expect(anglais).toContain('reads the 2D-Doc code the tax administration prints on it')
+  expect(anglais).toContain('sending only that certificate’s reference')
+  expect(anglais).toContain('is not saved in the file and decides nothing')
+})
+
 test('la politique annonce le registre des cautionnements avec la signature, pas avant', () => {
   // Ce que l'acte dit du locataire et du logement est garde avec lui, chiffre,
   // pour le registre de l'agence (0111) : la politique le dit des que la

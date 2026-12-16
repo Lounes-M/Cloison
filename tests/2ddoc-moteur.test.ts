@@ -6,6 +6,7 @@ import { PDFDocument } from 'pdf-lib'
 import { beforeAll, expect, test, vi } from 'vitest'
 
 import { traiterDocument } from '@/lib/coffre/traitement-document'
+import { reconnaitreAvis } from '@/lib/garant/reconnaissance-avis'
 import { verifierCode2dDoc } from '@/lib/2ddoc/verification'
 import type { Autorite } from '@/lib/2ddoc/autorites'
 import fixture from './fixtures/2ddoc.json'
@@ -104,4 +105,26 @@ test('un document que le moteur refuse reste refuse', async () => {
   await expect(
     traiterDocument(Buffer.from('%PDF-1.7 invalide'), 'application/pdf', '', 'lire_code'),
   ).rejects.toThrow()
+})
+
+test('au depot, le vrai moteur dit au garant l annee de son avis dans le budget prevu', async () => {
+  vi.stubEnv('VERIFICATION_2DDOC_ACTIVE', 'true')
+  try {
+    const debut = Date.now()
+    expect(await reconnaitreAvis(await avis(), 'application/pdf')).toEqual({
+      etat: 'reconnu',
+      annee: 2024,
+    })
+    // Le budget de six secondes n'est pas une formalite : un avis d'une page y tient largement.
+    expect(Date.now() - debut).toBeLessThan(6000)
+    expect(await reconnaitreAvis(png(4), 'image/png')).toEqual({ etat: 'reconnu', annee: 2024 })
+    expect(await reconnaitreAvis(await avis(0), 'application/pdf')).toEqual({ etat: 'sans_code' })
+    // Un document que le moteur refuse : rien a dire, et rien n'est leve.
+    const journal = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await reconnaitreAvis(Buffer.from('%PDF-1.7 invalide'), 'application/pdf')).toBeNull()
+    expect(journal).toHaveBeenCalledExactlyOnceWith('[garant] lecture du code de l avis impossible')
+    journal.mockRestore()
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })

@@ -62,6 +62,65 @@ export const natures: Textes<typeof Fr.natures> = [
   },
 ]
 
+/** Les sites et leurs rubriques sont en francais : leurs noms restent tels quels. */
+export const ouTrouver: Textes<typeof Fr.ouTrouver> = {
+  titre: 'Where to find this document',
+  nouvelOnglet: 'new tab',
+  natures: {
+    bulletin_paie: {
+      texte:
+        'Your employer gives them to you every month, on paper or in the digital safe whose address they gave you: download them from there as PDFs. If you work for the French State, they are filed by year in your ENSAP account.',
+      liens: [{ libelle: 'ensap.gouv.fr', href: 'https://ensap.gouv.fr/' }],
+    },
+    avis_imposition: {
+      texte:
+        'On impots.gouv.fr, sign in to your “espace Finances publiques”, open the “Documents” tab and choose the year: the notice opens as a PDF. Upload that PDF rather than a photo of the paper copy.',
+      liens: [{ libelle: 'impots.gouv.fr', href: 'https://www.impots.gouv.fr/' }],
+    },
+    piece_identite: {
+      texte:
+        'It is the original you hold. Photograph it lying flat, without glare, with all four corners visible: the front then the back of the card, or the double page of the passport that carries your photo.',
+      liens: [],
+    },
+    justificatif_domicile: {
+      texte:
+        'In the online customer account of your energy, water or phone supplier, under bills: download the most recent one as a PDF.',
+      liens: [],
+    },
+    contrat_travail: {
+      texte:
+        'Your employer gave you a copy when you were hired. If you cannot find it, ask your HR department for an employer’s certificate: it replaces the contract.',
+      liens: [],
+    },
+    pension_retraite: {
+      texte:
+        'On info-retraite.fr, sign in to “Mon compte retraite” with FranceConnect: once you are retired, you can download your payment certificates there. The pension notification your fund sent you when your entitlement began is also proof issued by the paying body.',
+      liens: [{ libelle: 'info-retraite.fr', href: 'https://www.info-retraite.fr/' }],
+    },
+    bilan_comptable: {
+      texte:
+        'Your accountant draws them up at the end of each financial year: ask them for the last two as PDFs.',
+      liens: [],
+    },
+    attestation_ressources: {
+      texte:
+        'It is written and signed by your accountant, for the current financial year: they are the one to ask.',
+      liens: [],
+    },
+    activite_independante: {
+      texte:
+        'The “avis de situation au répertoire Sirene” can be downloaded from the INSEE website with your SIREN number. The certificate of registration in the Registre national des entreprises can be downloaded free of charge from the INPI website, from your business’s page. As for your professional card, you already hold it: photograph it.',
+      liens: [
+        {
+          libelle: 'avis-situation-sirene.insee.fr',
+          href: 'https://avis-situation-sirene.insee.fr/',
+        },
+        { libelle: 'data.inpi.fr', href: 'https://data.inpi.fr/' },
+      ],
+    },
+  },
+}
+
 export const profilsRessources: Textes<typeof Fr.profilsRessources> = [
   { valeur: 'salarie', libelle: 'Employee' },
   { valeur: 'retraite', libelle: 'Retired' },
@@ -99,6 +158,12 @@ export const depot: Textes<typeof Fr.depot> = {
   photoIllisible: 'One of these photos cannot be read. Retake it or choose another file.',
   reunionImpossible:
     'This browser cannot combine your photos. Upload the document as a single PDF.',
+  photoFloue:
+    'This photo looks blurred. Check that the text can be read before uploading it; if not, retake it, lying flat and holding still.',
+  pagesFloues: (pages) =>
+    pages.length > 1
+      ? `Pages ${pages.slice(0, -1).join(', ')} and ${pages.at(-1)} look blurred. Check that the text can be read before uploading; if not, retake them, lying flat and holding still.`
+      : `Page ${pages[0]} looks blurred. Check that the text can be read before uploading; if not, retake it, lying flat and holding still.`,
   debit: 'Too many documents have been offered recently. Try again in fifteen minutes.',
   original: 'Download my original',
   titre: 'Your upload',
@@ -112,6 +177,16 @@ export const depot: Textes<typeof Fr.depot> = {
   ajouter: 'Add a file',
   deposer: 'Upload the selected file',
   depose: 'Document uploaded.',
+  avis: {
+    reconnu: (annee) => `Tax notice recognised: it covers income for ${annee}.`,
+    reconnuSansAnnee: 'Tax notice recognised.',
+    ancien: (annee, attendue) =>
+      `This notice covers income for ${annee}. The agency expects the latest one, covering income for ${attendue}: if you have received it, upload it and remove this one.`,
+    sansCode:
+      'The code the tax administration prints on every notice, a square of dots called 2D-Doc, could not be read in this file. This is not a refusal: the agency will review the document. If it is a photo or a screenshot, the PDF from your “espace Finances publiques” will read better.',
+    autre:
+      'The 2D-Doc code read in this file is not that of an income tax notice. Check that you chose the right document.',
+  },
   rappelSelection: 'This file is not uploaded yet. Finish with “Upload the selected file”.',
   envoi: 'Sending…',
   retirer: 'Remove',

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { deplier } from './doublures/deplier'
 import { isValidElement, type ReactNode } from 'react'
 import { FormulaireCandidature } from '@/components/forms/FormulaireCandidature'
@@ -802,6 +802,135 @@ test('le message de depot reste apres la redirection', async () => {
     await PageGarant({ searchParams: Promise.resolve({ deposee: 'inconnue' }) }),
   )
   expect(sans).not.toContain('Pièce déposée.')
+})
+
+describe('ce que le depot de l avis d imposition dit au garant', () => {
+  const page = (avis: unknown, deposee = 'avis_imposition') =>
+    PageGarant({
+      searchParams: Promise.resolve({ deposee, avis } as Record<string, string | string[]>),
+    }).then(texteVisible)
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-16T12:00:00Z'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  test('l annee reconnue suit « Pièce déposée. », sans alerte pour le dernier avis', async () => {
+    const texte = await page('2025')
+    expect(texte).toMatch(
+      /Pièce déposée\.\s+Avis d’impôt reconnu : il porte sur les revenus de 2025\./,
+    )
+    expect(texte).not.toContain('L’agence attend le dernier')
+    expect(await page('sans_annee')).toMatch(/Pièce déposée\.\s+Avis d’impôt reconnu\.\s/)
+  })
+
+  test('un avis ancien est signale avec l annee attendue, qui change au 1er septembre', async () => {
+    const ancien = await page('2023')
+    expect(ancien).toContain(
+      'Cet avis porte sur les revenus de 2023. L’agence attend le dernier, celui des revenus de 2025 : s’il vous est parvenu, déposez-le et retirez celui-ci.',
+    )
+    expect(ancien).toContain('Pièce déposée.')
+    expect(ancien).not.toContain('Avis d’impôt reconnu')
+    expect(await page('2024')).toContain('celui des revenus de 2025')
+    // En juillet, l'avis sur les revenus de 2024 est encore le dernier que chacun a recu.
+    vi.setSystemTime(new Date('2026-07-15T12:00:00Z'))
+    expect(await page('2024')).toContain('Avis d’impôt reconnu : il porte sur les revenus de 2024.')
+    expect(await page('2023')).toContain('celui des revenus de 2024')
+  })
+
+  test('un fichier sans code lisible et un autre document sont dits, sans refus', async () => {
+    const sansCode = await page('sans_code')
+    expect(sansCode).toContain('n’a pas pu être lu sur ce fichier. Ce n’est pas un refus')
+    expect(sansCode).toContain('Pièce déposée.')
+    expect(sansCode).not.toContain('Avis d’impôt reconnu')
+    expect(await page('autre')).toContain(
+      'Le code 2D-Doc lu sur ce fichier n’est pas celui d’un avis d’impôt sur le revenu.',
+    )
+  })
+
+  test('rien n est dit hors de ce depot, ni sur une valeur que le serveur n ecrit pas', async () => {
+    for (const valeur of [undefined, '', 'authentique', '20255', '<b>2025</b>', ['2025', '2023']]) {
+      const texte = await page(valeur)
+      expect(texte).toContain('Pièce déposée.')
+      expect(texte).not.toMatch(/Avis d’impôt reconnu|Cet avis porte|2D-Doc/)
+    }
+    // Le parametre ne vaut que pour l'avis d'imposition qui vient d'etre depose.
+    for (const deposee of ['piece_identite', 'inconnue'])
+      expect(await page('2023', deposee)).not.toMatch(/Avis d’impôt reconnu|Cet avis porte/)
+    expect(texteVisible(await PageGarant())).not.toMatch(/Avis d’impôt reconnu|Cet avis porte/)
+  })
+})
+
+describe('ou trouver chaque piece', () => {
+  function elements(noeud: ReactNode, type: string, trouves: ReactNode[] = []): ReactNode[] {
+    if (Array.isArray(noeud)) noeud.forEach((n) => elements(n, type, trouves))
+    else if (isValidElement<{ children?: ReactNode }>(noeud)) {
+      if (noeud.type === type) trouves.push(noeud)
+      elements(noeud.props.children, type, trouves)
+    }
+    return trouves
+  }
+
+  test('chaque piece demandee a son aide repliee, avec le site officiel en lien', async () => {
+    const aides = elements(await PageGarant(), 'details').map(texteVisible)
+    // Profil salarie par defaut : cinq pieces.
+    expect(aides).toHaveLength(5)
+    for (const aide of aides) expect(aide).toMatch(/^Où trouver ce document  : /)
+    const avis = aides.find((aide) => aide.includes('avis d’imposition'))!
+    expect(avis).toContain('espace Finances publiques')
+    expect(avis).toContain('onglet « Documents »')
+    expect(avis).toContain('impots.gouv.fr')
+    expect(avis).toContain('nouvel onglet')
+
+    const liens = elements(elements(await PageGarant(), 'details'), 'a') as {
+      props: { href: string; target: string; rel: string }
+    }[]
+    expect(liens.map((lien) => lien.props.href)).toEqual([
+      'https://ensap.gouv.fr/',
+      'https://www.impots.gouv.fr/',
+    ])
+    for (const lien of liens) {
+      expect(lien.props.target).toBe('_blank')
+      // Le site officiel n'apprend pas que la personne vient de Cloison.
+      expect(lien.props.rel).toBe('noopener noreferrer')
+    }
+  })
+
+  test('un independant et un retraite ont les aides de leurs propres pieces', async () => {
+    reponses.engagements = {
+      data: { couvre: 'loyer_charges', profil_ressources: 'independant' },
+      error: null,
+    }
+    const independant = elements(await PageGarant(), 'details')
+      .map(texteVisible)
+      .join(' ')
+    expect(independant).toContain('avis-situation-sirene.insee.fr')
+    expect(independant).toContain('data.inpi.fr')
+    expect(independant).toContain('expert-comptable')
+    expect(independant).not.toContain('ensap.gouv.fr')
+
+    reponses.engagements = {
+      data: { couvre: 'loyer_charges', profil_ressources: 'retraite' },
+      error: null,
+    }
+    const retraite = elements(await PageGarant(), 'details')
+      .map(texteVisible)
+      .join(' ')
+    expect(retraite).toContain('info-retraite.fr')
+    expect(retraite).toContain('« Mon compte retraite »')
+  })
+
+  test('une fois le depot clos, l aide n a plus lieu d etre', async () => {
+    reponses.dossiers = {
+      data: { ...(reponses.dossiers!.data as object), statut: 'transmis' },
+      error: null,
+    }
+    expect(elements(await PageGarant(), 'details')).toHaveLength(0)
+    expect(texteVisible(await PageGarant())).not.toContain('Où trouver ce document')
+  })
 })
 
 test('le garant voit ce qu il lui reste a faire tant que le depot est ouvert', async () => {

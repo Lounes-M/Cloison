@@ -11,8 +11,8 @@ import {
 /**
  * L'information des articles 13 et 14 du RGPD, pour les trois espaces.
  *
- * Les traitements facultatifs (moteur documentaire distant, signature, OCR,
- * lecture IA) n'apparaissent que s'ils sont
+ * Les traitements facultatifs (moteur documentaire distant, code 2D-Doc de
+ * l'avis, signature, OCR, lecture IA) n'apparaissent que s'ils sont
  * actives dans cet environnement : la page decrit ce qui tourne vraiment.
  */
 export function PageConfidentialite({ langue = 'fr' }: { langue?: Langue }) {
@@ -48,6 +48,7 @@ export function PageConfidentialite({ langue = 'fr' }: { langue?: Langue }) {
             ...(section.id === 'prestataires'
               ? [
                   ...(moteur ? [textes.facultatifs.moteurDocumentaire(moteur.hebergeur)] : []),
+                  ...(facultatifs.codeAvis ? [textes.facultatifs.codeAvis] : []),
                   openRouter,
                   ...(facultatifs.signature
                     ? [

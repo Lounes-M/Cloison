@@ -4,8 +4,9 @@ import { useActionState, useId, useRef, useState, useSyncExternalStore } from 'r
 
 import { depot as depotFr, documentsDeclares as documentsDeclaresFr } from '@/lib/content/garant'
 import { deposerUnePiece, type EtatDepot } from '@/lib/garant/action-depot'
+import { pagesFloues, photoFloue } from './nettete-photo'
 import { reduireSiPhoto } from './reduire-photo'
-import { estPhoto, reunirPhotos } from './reunir-photos'
+import { estPhoto, pagePreparee, reunirPhotos } from './reunir-photos'
 import { TAILLE_MAX_DEPOT, tailleLisible } from '@/lib/garant/validation'
 import { cn } from '@/lib/utils'
 import { depot as depotEn, documentsDeclares as documentsDeclaresEn } from '@/lib/content/en/garant'
@@ -37,6 +38,8 @@ export function FormulaireDepot({
   const ajout = useRef<HTMLInputElement>(null)
   const [selection, selectionner] = useState<string | null>(null)
   const [erreurLocale, signaler] = useState<string | null>(null)
+  // Les pages qui semblent floues, comptees a partir de 1. Un avis, pas un refus.
+  const [floues, noterFloues] = useState<number[]>([])
   // Un nouveau choix masque la confirmation du fichier precedent.
   const [masquePour, masquer] = useState<EtatDepot | null>(null)
   // Sans JavaScript, le champ natif reste visible et le formulaire part tel
@@ -101,7 +104,8 @@ export function FormulaireDepot({
         if (reduite !== seule || !depuisLeChamp) placer(entree, reduite)
         retenir(suivantes)
         selectionner(entree.files?.[0] ? nomme(entree.files[0]) : null)
-        verifier(entree)
+        // Une photo refusee pour son poids n'a pas besoin d'un second avis.
+        noterFloues(verifier(entree) && (await photoFloue(seule, reduite)) ? [1] : [])
         return
       }
 
@@ -131,7 +135,13 @@ export function FormulaireDepot({
       selectionner(
         depot.reunies(suivantes.length, tailleLisible(entree.files?.[0]?.size ?? 0, langue)),
       )
-      verifier(entree)
+      // La page preparee se relit sans effort. Un ajout refuse plus haut laisse
+      // l'avis des pages deja reunies en place.
+      noterFloues(
+        verifier(entree)
+          ? await pagesFloues(suivantes, (photo) => pagePreparee(photo) ?? photo)
+          : [],
+      )
     } finally {
       preparer(false)
     }
@@ -146,6 +156,7 @@ export function FormulaireDepot({
     signaler(null)
     selectionner(null)
     retenir([])
+    noterFloues([])
     if (fichiers.length === 0) return
     if (fichiers.length > 1 && !fichiers.every(estPhoto)) {
       entree.value = ''
@@ -181,6 +192,7 @@ export function FormulaireDepot({
         retenir([])
         selectionner(null)
         signaler(null)
+        noterFloues([])
         champ.current?.setCustomValidity('')
       }}
       onSubmit={(evenement) => {
@@ -331,6 +343,7 @@ export function FormulaireDepot({
             retenir([])
             selectionner(null)
             signaler(null)
+            noterFloues([])
             champ.current?.focus()
           }}
         >
@@ -341,6 +354,11 @@ export function FormulaireDepot({
       {depose ? (
         <p role="status" className="message-succes">
           {depot.depose}
+        </p>
+      ) : null}
+      {selection && !depose && !preparation && floues.length > 0 ? (
+        <p role="status" className="message-info">
+          {photos.length > 1 ? depot.pagesFloues(floues) : depot.photoFloue}
         </p>
       ) : null}
       {selection && !depose && !preparation ? (

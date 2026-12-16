@@ -6,15 +6,17 @@ import { rendre } from './outils'
 
 import type * as Reunion from '@/components/forms/reunir-photos'
 
-const { deposerUnePiece, reduireSiPhoto, reunirPhotos } = vi.hoisted(() => ({
+const { deposerUnePiece, reduireSiPhoto, reunirPhotos, photoFloue } = vi.hoisted(() => ({
   deposerUnePiece: vi.fn(),
   reduireSiPhoto: vi.fn(),
   reunirPhotos: vi.fn(),
+  photoFloue: vi.fn(),
 }))
 vi.mock('@/lib/garant/action-depot', () => ({ deposerUnePiece }))
 // La reduction et la reunion passent par un canvas, que ce DOM n'a pas. Elles
 // ont leurs propres tests ; ici, seul compte ce que le formulaire en fait.
 vi.mock('@/components/forms/reduire-photo', () => ({ reduireSiPhoto }))
+vi.mock('@/components/forms/nettete-photo', () => ({ photoFloue, pagesFloues: vi.fn() }))
 vi.mock('@/components/forms/reunir-photos', async (importer) => ({
   ...(await importer<typeof Reunion>()),
   reunirPhotos,
@@ -184,4 +186,71 @@ test("le refus du serveur ne s'affiche que sous la piece concernee", async () =>
   await autre.utilisateur.click(screen.getByRole('button', { name: depot.deposer }))
   await waitFor(() => expect(deposerUnePiece).toHaveBeenCalledTimes(2))
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('une photo qui semble floue est signalee, sans empecher le depot', async () => {
+  const reduite = photo('recto-reduit.jpg')
+  reduireSiPhoto.mockResolvedValue(reduite)
+  photoFloue.mockResolvedValue(true)
+  deposerUnePiece.mockResolvedValue({ statut: 'inactif' })
+  const { utilisateur, champ } = monter('piece_identite')
+  const choisie = photo('recto.jpg')
+  await utilisateur.upload(champ, choisie)
+
+  const avis = await screen.findByText(depot.photoFloue)
+  // Un avis, pas une erreur : ni alerte, ni champ invalide, ni bouton bloque.
+  expect(avis.getAttribute('role')).toBe('status')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(champ.validity.customError).toBe(false)
+  expect(champ.hasAttribute('aria-invalid')).toBe(false)
+  // Le jugement suit la photo choisie ; c'est sa version reduite qui est lue.
+  expect(photoFloue).toHaveBeenCalledExactlyOnceWith(choisie, reduite)
+
+  leverObligationNative(champ)
+  const envoyer = screen.getByRole('button', { name: depot.deposer })
+  expect(envoyer).toHaveProperty('disabled', false)
+  await utilisateur.click(envoyer)
+  expect(deposerUnePiece).toHaveBeenCalledOnce()
+})
+
+test('l avis de flou disparait avec la selection, et une photo nette ne dit rien', async () => {
+  reduireSiPhoto.mockImplementation(async (fichier: File) => fichier)
+  photoFloue.mockResolvedValue(true)
+  const { utilisateur, champ } = monter('piece_identite')
+  await utilisateur.upload(champ, photo('floue.jpg'))
+  await screen.findByText(depot.photoFloue)
+  await utilisateur.click(screen.getByRole('button', { name: depot.annulerSelection }))
+  expect(screen.queryByText(depot.photoFloue)).toBeNull()
+
+  photoFloue.mockResolvedValue(false)
+  await utilisateur.upload(champ, photo('nette.jpg'))
+  await waitFor(() => expect(screen.getByText(`${depot.selection} nette.jpg (2 Ko)`)).toBeDefined())
+  expect(photoFloue).toHaveBeenCalledTimes(2)
+  expect(screen.queryByText(depot.photoFloue)).toBeNull()
+})
+
+test('un PDF et une photo trop lourde ne passent pas par la mesure de nettete', async () => {
+  photoFloue.mockResolvedValue(true)
+  const { utilisateur, champ } = monter()
+  await utilisateur.upload(champ, pdf(2048))
+  expect(screen.getByText(`${depot.selection} avis.pdf (2 Ko)`)).toBeDefined()
+  expect(photoFloue).not.toHaveBeenCalled()
+
+  // Une photo que la reduction n'a pas pu ramener sous la borne : le refus suffit.
+  const lourde = new File([new Uint8Array(TAILLE_MAX_DEPOT + 1)], 'lourde.jpg', {
+    type: 'image/jpeg',
+  })
+  reduireSiPhoto.mockResolvedValue(lourde)
+  await utilisateur.upload(champ, lourde)
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(depot.tropLourd))
+  expect(photoFloue).not.toHaveBeenCalled()
+  expect(screen.queryByText(depot.photoFloue)).toBeNull()
+})
+
+test('les pages floues sont nommees par leur numero, au singulier comme au pluriel', () => {
+  expect(depot.pagesFloues([2])).toBe(
+    'La page 2 semble floue. Vérifiez que le texte s’y lit avant de déposer ; sinon, reprenez-la à plat, sans bouger.',
+  )
+  expect(depot.pagesFloues([1, 3])).toMatch(/^Les pages 1 et 3 semblent floues\. /)
+  expect(depot.pagesFloues([1, 2, 5])).toMatch(/^Les pages 1, 2 et 5 semblent floues\. /)
 })

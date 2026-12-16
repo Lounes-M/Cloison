@@ -62,10 +62,15 @@ async function lireBorne(reponse: Response) {
   return Buffer.concat(blocs, taille)
 }
 
-/** Meme demande JSON que le processus local ; rend la reponse brute du moteur. */
+/**
+ * Meme demande JSON que le processus local ; rend la reponse brute du moteur.
+ * `delai` ne peut que raccourcir l'attente : au-dela du budget du moteur, ou
+ * mal forme, il est ignore.
+ */
 export async function executerMoteurDistant(
   entree: Buffer,
   { url, secret }: ConfigurationMoteurDistant,
+  delai: number = DELAI,
 ): Promise<Buffer> {
   if (entree.length > DEMANDE_MAX) throw new Error('Entree trop volumineuse')
   if (actifs >= CONCURRENCE_MAX) throw new Error('Traitement occupe, reessaie dans un instant')
@@ -79,7 +84,7 @@ export async function executerMoteurDistant(
         method: 'POST',
         redirect: 'error',
         cache: 'no-store',
-        signal: AbortSignal.timeout(DELAI),
+        signal: AbortSignal.timeout(delai > 0 && delai < DELAI ? delai : DELAI),
         headers: {
           'Content-Type': 'application/json',
           [ENTETE_HORODATAGE]: horodatage,
