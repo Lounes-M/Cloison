@@ -4,7 +4,6 @@ import type { signature as Fr } from '../signature'
 export const signature: Textes<typeof Fr> = {
   retourDossier: 'Back to the file',
   etiquette: 'Guarantee deed',
-  lienArchives: 'Archives',
   aucunAgence: 'No deed has been prepared for this file yet.',
   aucunGarant:
     'Nothing to sign yet. The agency prepares the deed once your file is accepted; you will get an email as soon as it is ready.',
@@ -156,6 +155,13 @@ export const signature: Textes<typeof Fr> = {
     aOuvrir: 'First open the lease handed over by your agency, then approve the deed.',
     ouvertGarant: 'You opened it on',
     nonOuvertGarant: 'You have not opened it yet',
+  },
+  registre: {
+    titre: 'For your register of guarantees',
+    aide: 'Cloison does not read your PDF. Enter the tenant and the property this deed refers to: they will appear in your register, kept encrypted with the deed and erased with it.',
+    locataire: 'Tenant named in the deed',
+    logement: 'Address of the rented property',
+    incomplet: 'Enter the tenant and the address of the property the deed refers to.',
   },
   sandbox: 'Test environment: no agency billing will be created.',
   archives: 'Deeds and archives',

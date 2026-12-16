@@ -4,7 +4,10 @@ import Link from 'next/link'
 import { EnteteEspace } from '@/components/ui/EnteteEspace'
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
+import { lirePrecedent } from '@/lib/agences/cautionnements'
 import { contexteAgence } from '@/lib/agences/contexte'
+import { cautionnements as cautionnementsFr } from '@/lib/content/cautionnements'
+import { cautionnements as cautionnementsEn } from '@/lib/content/en/cautionnements'
 import { configurationParcours } from '@/lib/signature/configuration-parcours'
 import { ModeleActe } from '@/components/forms/ModeleActe'
 import { acte as tFr } from '@/lib/content/acte'
@@ -58,6 +61,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     enColocation = Boolean(p?.colocation_id)
   }
   const texteColocation = choisir(langue, texteColocationFr, texteColocationEn)
+
+  // Un dossier qui renouvelle un cautionnement (0111) reprend ce que l'acte
+  // precedent disait du locataire et du logement.
+  const precedent = await lirePrecedent(c.supabase, id)
 
   const aujourdHui = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(
     new Date(),
@@ -115,10 +122,16 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         </p>
       ) : null}
       <p className="text-muted mb-6">{t.relecture}</p>
+      {precedent ? (
+        <p className="message-info mb-6">
+          {choisir(langue, cautionnementsFr, cautionnementsEn).preremplissage}
+        </p>
+      ) : null}
       <section className="panneau-espace">
         <ModeleActe
           dossier={id}
-          locataire={d.locataire_nom ? String(d.locataire_nom) : ''}
+          locataire={d.locataire_nom ? String(d.locataire_nom) : (precedent?.locataire ?? '')}
+          logement={precedent?.logement ?? ''}
           aujourdHui={aujourdHui}
           signatureOuverte={configurationParcours() !== null}
           autresGarantis={enColocation ? garantis - 1 : 0}

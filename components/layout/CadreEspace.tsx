@@ -10,11 +10,11 @@ import { logements as logementsFr } from '@/lib/content/logements'
 import { facturation as facturationEn } from '@/lib/content/en/facturation'
 import { interfaceEspace as interfaceEn } from '@/lib/content/en/interface'
 import { juridique as juridiqueEn } from '@/lib/content/en/juridique'
-import { signature as signatureEn } from '@/lib/content/en/signature'
+import { cautionnements as cautionnementsEn } from '@/lib/content/en/cautionnements'
 import { facturation as facturationFr } from '@/lib/content/facturation'
 import { interfaceEspace as interfaceFr } from '@/lib/content/interface'
 import { juridique as juridiqueFr } from '@/lib/content/juridique'
-import { signature as signatureFr } from '@/lib/content/signature'
+import { cautionnements as cautionnementsFr } from '@/lib/content/cautionnements'
 import { choisir, lien as lienLangue } from '@/lib/i18n'
 import { langueEspace } from '@/lib/langue-espace'
 import { cn } from '@/lib/utils'
@@ -40,7 +40,7 @@ export async function CadreEspace({
 }) {
   const langue = await langueEspace()
   const t = choisir(langue, interfaceFr, interfaceEn)
-  const signature = choisir(langue, signatureFr, signatureEn)
+  const cautionnements = choisir(langue, cautionnementsFr, cautionnementsEn)
   const facturation = choisir(langue, facturationFr, facturationEn)
   const juridique = choisir(langue, juridiqueFr, juridiqueEn)
   const logements = choisir(langue, logementsFr, logementsEn)
@@ -82,7 +82,12 @@ export async function CadreEspace({
                     libelle: t.navPilotage,
                     aussi: ['/espace/activite'],
                   },
-                  { href: '/espace/archives', libelle: signature.lienArchives },
+                  {
+                    href: '/espace/cautionnements',
+                    libelle: cautionnements.lien,
+                    // Le registre, les archives et le suivi de chaque acte.
+                    aussi: ['/espace/archives', '/espace/actes'],
+                  },
                   { href: '/espace/facturation', libelle: facturation.lien },
                   {
                     href: '/espace/notifications',

@@ -1,7 +1,6 @@
 export const signature = {
   retourDossier: 'Retour au dossier',
   etiquette: 'Acte de cautionnement',
-  lienArchives: 'Archives',
   aucunAgence: 'Aucun acte n’est encore préparé pour ce dossier.',
   aucunGarant:
     'Aucun acte à signer pour l’instant. L’agence le prépare une fois votre dossier accepté ; vous recevrez un courriel dès qu’il sera prêt.',
@@ -160,6 +159,13 @@ export const signature = {
     aOuvrir: 'Ouvrez d’abord le bail remis par votre agence, puis validez l’acte.',
     ouvertGarant: 'Vous l’avez ouvert le',
     nonOuvertGarant: 'Vous ne l’avez pas encore ouvert',
+  },
+  registre: {
+    titre: 'Pour votre registre des cautionnements',
+    aide: 'Cloison ne lit pas votre PDF. Indiquez le locataire et le logement que cet acte désigne : ils figureront dans votre registre, conservés chiffrés avec l’acte et effacés avec lui.',
+    locataire: 'Locataire désigné dans l’acte',
+    logement: 'Adresse du logement loué',
+    incomplet: 'Indiquez le locataire et l’adresse du logement que l’acte désigne.',
   },
   sandbox: 'Environnement de test : aucune facturation agence ne sera créée.',
   archives: 'Actes et archives',

@@ -27,6 +27,13 @@ import { signature } from '@/lib/content/signature'
 import { CHAMP_SIGNATURE, PAGES_ACTE_MAX } from '@/lib/signature/position'
 
 const A4 = { largeur: 595, hauteur: 842 }
+const LOCATAIRE = 'Camille Durand'
+const LOGEMENT = '12 rue des Lilas, 69003 Lyon'
+/** Le locataire et le logement que l'acte designe, pour le registre (0111). */
+async function remplirRegistre(utilisateur: ReturnType<typeof rendre>['utilisateur']) {
+  await utilisateur.type(screen.getByLabelText(signature.registre.locataire), LOCATAIRE)
+  await utilisateur.type(screen.getByLabelText(signature.registre.logement), LOGEMENT)
+}
 const pdf = () => new File([new Uint8Array(2048)], 'acte.pdf', { type: 'application/pdf' })
 const fichier = () => document.querySelector<HTMLInputElement>('input[name="pdf"]')!
 const nombre = (nom: string) => document.querySelector<HTMLInputElement>(`input[name="${nom}"]`)!
@@ -74,10 +81,17 @@ test.each(['0600000000', '+0600000000', '+336', '+33 6 00 00 00 00'])(
     // jsdom ne voit pas le fichier pose par user-event : son obligation est
     // verifiee plus haut, on la leve ici pour isoler le telephone.
     fichier().required = false
+    await remplirRegistre(utilisateur)
+    await declarerValidite(utilisateur)
+    await repondreAuBail(utilisateur)
     await utilisateur.type(screen.getByLabelText(signature.telephone), saisie)
     await utilisateur.click(screen.getByLabelText(signature.accordAgence))
     await utilisateur.click(screen.getByRole('button', { name: signature.envoyer }))
     expect(preparerActe).not.toHaveBeenCalled()
+    // Tout le reste est en regle : le numero seul retient l'envoi.
+    const telephone = screen.getByLabelText(signature.telephone) as HTMLInputElement
+    expect(telephone.validity.valid).toBe(false)
+    expect(document.querySelectorAll('form input:invalid')).toHaveLength(1)
   },
 )
 
@@ -85,6 +99,7 @@ test("sans accord coche, l'acte ne part pas ; avec, il part et son suivi s'affic
   preparerActe.mockResolvedValue({ message: 'Acte envoyé au garant.', id: 'acte-7' })
   const { utilisateur } = rendre(<FormulaireActe dossier="d1" />)
   fichier().required = false
+  await remplirRegistre(utilisateur)
   await declarerValidite(utilisateur)
   await repondreAuBail(utilisateur)
   await utilisateur.type(screen.getByLabelText(signature.telephone), '+33600000000')
@@ -104,6 +119,8 @@ test("sans accord coche, l'acte ne part pas ; avec, il part et son suivi s'affic
     bail: 'plus_tard',
     telephone: '+33600000000',
     accord: 'on',
+    registre_locataire: LOCATAIRE,
+    registre_logement: LOGEMENT,
   })
   expect(await screen.findByText('Acte envoyé au garant.')).toBeDefined()
   expect(screen.getByRole('link', { name: signature.suivi }).getAttribute('href')).toBe(
@@ -115,6 +132,7 @@ test("sans accord coche, l'acte ne part pas ; avec, il part et son suivi s'affic
 async function pretAEnvoyer() {
   const rendu = rendre(<FormulaireActe dossier="d1" />)
   fichier().required = false
+  await remplirRegistre(rendu.utilisateur)
   await rendu.utilisateur.type(screen.getByLabelText(signature.telephone), '+33600000000')
   await rendu.utilisateur.click(screen.getByLabelText(signature.accordAgence))
   await repondreAuBail(rendu.utilisateur)
@@ -217,6 +235,7 @@ test('l agence doit dire ce qu il en est du bail, et sa reponse part avec l acte
   // La loi est rappelee a cote de la question.
   expect(screen.getByText(signature.bail.choix.aide)).toBeDefined()
 
+  await remplirRegistre(utilisateur)
   await declarerValidite(utilisateur)
   await utilisateur.type(screen.getByLabelText(signature.telephone), '+33600000000')
   await utilisateur.click(screen.getByLabelText(signature.accordAgence))
@@ -229,6 +248,81 @@ test('l agence doit dire ce qu il en est du bail, et sa reponse part avec l acte
   // Le serveur dit la suite : joindre le bail depuis le suivi de l'acte.
   expect(await screen.findByText(signature.bail.choix.succes)).toBeDefined()
   expect(choixBail('maintenant').checked).toBe(true)
+})
+
+test('le locataire et le logement de l acte sont exiges pour le registre, sans rien proposer', () => {
+  rendre(<FormulaireActe dossier="d1" />)
+  const groupe = screen.getByRole('group', { name: signature.registre.titre })
+  // L'agence apprend pourquoi on lui demande ce que son PDF dit deja.
+  expect(within(groupe).getByText(signature.registre.aide)).toBeDefined()
+  const locataire = within(groupe).getByLabelText(signature.registre.locataire) as HTMLInputElement
+  const logement = within(groupe).getByLabelText(signature.registre.logement) as HTMLInputElement
+  expect([locataire.name, locataire.required, locataire.minLength, locataire.maxLength]).toEqual([
+    'registre_locataire',
+    true,
+    2,
+    240,
+  ])
+  expect([logement.name, logement.required, logement.minLength, logement.maxLength]).toEqual([
+    'registre_logement',
+    true,
+    5,
+    400,
+  ])
+  // Des donnees de tiers : le navigateur n'a rien a proposer ni a retenir.
+  expect(locataire.autocomplete).toBe('off')
+  expect(logement.autocomplete).toBe('off')
+  expect(valeur(locataire)).toBe('')
+  expect(valeur(logement)).toBe('')
+})
+
+test.each([
+  ['le locataire', signature.registre.logement, LOGEMENT],
+  ['le logement', signature.registre.locataire, LOCATAIRE],
+])('sans %s, l acte ne part pas', async (_manquant, libelle, saisie) => {
+  const { utilisateur } = rendre(<FormulaireActe dossier="d1" />)
+  fichier().required = false
+  await utilisateur.type(screen.getByLabelText(libelle), saisie)
+  await declarerValidite(utilisateur)
+  await repondreAuBail(utilisateur)
+  await utilisateur.type(screen.getByLabelText(signature.telephone), '+33600000000')
+  await utilisateur.click(screen.getByLabelText(signature.accordAgence))
+  await utilisateur.click(screen.getByRole('button', { name: signature.envoyer }))
+  expect(preparerActe).not.toHaveBeenCalled()
+  expect(document.querySelectorAll('form input:invalid')).toHaveLength(1)
+})
+
+test('le nom du locataire et l adresse d un acte precedent sont proposes, et se corrigent', async () => {
+  preparerActe.mockResolvedValue({ message: 'Acte envoyé au garant.', id: 'acte-7' })
+  const { utilisateur } = rendre(
+    <FormulaireActe dossier="d1" locataire="Camille Durand" logement="3 allée des Modèles" />,
+  )
+  fichier().required = false
+  const locataire = screen.getByLabelText(signature.registre.locataire)
+  const logement = screen.getByLabelText(signature.registre.logement)
+  expect(valeur(locataire)).toBe('Camille Durand')
+  expect(valeur(logement)).toBe('3 allée des Modèles')
+  await utilisateur.clear(logement)
+  await utilisateur.type(logement, LOGEMENT)
+  await declarerValidite(utilisateur)
+  await repondreAuBail(utilisateur)
+  await utilisateur.type(screen.getByLabelText(signature.telephone), '+33600000000')
+  await utilisateur.click(screen.getByLabelText(signature.accordAgence))
+  await utilisateur.click(screen.getByRole('button', { name: signature.envoyer }))
+  expect(champsEnvoyes(preparerActe)).toMatchObject({
+    registre_locataire: 'Camille Durand',
+    registre_logement: LOGEMENT,
+  })
+})
+
+test('apres un refus du serveur, le locataire et le logement saisis restent en place', async () => {
+  preparerActe.mockResolvedValue({ message: signature.registre.incomplet })
+  const { utilisateur } = await pretAEnvoyer()
+  await declarerValidite(utilisateur)
+  await utilisateur.click(screen.getByRole('button', { name: signature.envoyer }))
+  await screen.findByText(signature.registre.incomplet)
+  expect(valeur(screen.getByLabelText(signature.registre.locataire))).toBe(LOCATAIRE)
+  expect(valeur(screen.getByLabelText(signature.registre.logement))).toBe(LOGEMENT)
 })
 
 test("choisir le PDF demande l'apercu de la premiere page et montre le champ de signature", async () => {

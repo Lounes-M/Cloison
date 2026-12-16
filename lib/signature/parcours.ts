@@ -19,28 +19,43 @@ export type BaseActes = Pick<SupabaseClient, 'rpc'>
 type Stockage = typeof stockageActe
 type Fournisseur = PrestataireSignature
 const bytea = (b: Buffer) => `\\x${b.toString('hex')}`
-export function ouvrirContexteActe(dossier: DossierActe) {
-  const cle = ouvrirMaitresse(Buffer.from(dossier.acte.cle_scellee.slice(2), 'hex'))
+/**
+ * Ouvre le contexte d'un acte depuis sa cle scellee et son chiffre, tels que
+ * la base les rend (`\\x` puis de l'hexadecimal). Le contexte doit designer
+ * cet acte. La cle est rendue a l'appelant, qui l'efface.
+ */
+export function ouvrirContexteScelle(id: string, cleScellee: string, contexteChiffre: string) {
+  const cle = ouvrirMaitresse(Buffer.from(cleScellee.slice(2), 'hex'))
   try {
     if (cle.length !== 32) throw new Error('Acte indisponible')
     const contexte = contexteActe.parse(
       JSON.parse(
         new TextDecoder('utf-8', { fatal: true }).decode(
-          ouvrir(Buffer.from(dossier.acte.contexte_chiffre.slice(2), 'hex'), cle),
+          ouvrir(Buffer.from(contexteChiffre.slice(2), 'hex'), cle),
         ),
       ),
     )
-    if (
-      contexte.id !== dossier.acte.id ||
-      dossier.demande.id !== dossier.acte.id ||
-      (dossier.demande.source_dossier && contexte.dossier !== dossier.demande.source_dossier)
-    )
-      throw new Error('Acte indisponible')
+    if (contexte.id !== id) throw new Error('Acte indisponible')
     return { cle, contexte }
   } catch (erreur) {
     cle.fill(0)
     throw erreur
   }
+}
+export function ouvrirContexteActe(dossier: DossierActe) {
+  const ouvert = ouvrirContexteScelle(
+    dossier.acte.id,
+    dossier.acte.cle_scellee,
+    dossier.acte.contexte_chiffre,
+  )
+  if (
+    dossier.demande.id !== dossier.acte.id ||
+    (dossier.demande.source_dossier && ouvert.contexte.dossier !== dossier.demande.source_dossier)
+  ) {
+    ouvert.cle.fill(0)
+    throw new Error('Acte indisponible')
+  }
+  return ouvert
 }
 export async function chargerActe(db: BaseActes, id: string) {
   const r = await db.rpc('charger_acte_signature', { le_id: id })

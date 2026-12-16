@@ -138,6 +138,43 @@ test('la politique annonce l acces durable du garant a son acte avec la signatur
   expect(ouvert).toContain('d’une heure au plus')
 })
 
+test('la politique annonce le registre des cautionnements avec la signature, pas avant', () => {
+  // Ce que l'acte dit du locataire et du logement est garde avec lui, chiffre,
+  // pour le registre de l'agence (0111) : la politique le dit des que la
+  // signature tourne, et s'en tait tant qu'aucun acte ne peut exister.
+  poser({ ...COMPLET, SIGNATURE_PARCOURS_ENABLED: '' })
+  const ferme = rendre(PageConfidentialite)
+  expect(ferme).not.toContain('registre des cautionnements')
+
+  poser({ SIGNATURE_PARCOURS_ENABLED: 'true' })
+  const ouvert = rendre(PageConfidentialite)
+  // Ce qui est garde, qui le lit, ce qui en sort, sur quelle base, et jusqu'a quand.
+  expect(ouvert).toContain('son registre des cautionnements')
+  expect(ouvert).toContain(
+    'le nom du locataire, l’adresse du logement, la nature de l’engagement, son plafond et sa date de fin',
+  )
+  expect(ouvert).toContain('chiffrés avec la même clé')
+  expect(ouvert).toContain('Seule cette agence les lit')
+  expect(ouvert).toContain('chaque export est inscrit au journal de l’acte')
+  expect(ouvert).toContain('un courriel qui ne nomme personne')
+  expect(ouvert).toContain('intérêt légitime de l’agence à suivre les engagements')
+  expect(ouvert).toContain('Ces informations sont effacées avec l’acte')
+  // Il suit l'annonce de l'acces durable, dans la meme section.
+  expect(ouvert.indexOf('son registre des cautionnements')).toBeGreaterThan(
+    ouvert.indexOf('Retrouver mon acte'),
+  )
+  const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
+  expect(anglais).toContain('its register of guarantees')
+  expect(anglais).toContain('Only that agency reads them')
+  expect(anglais).toContain('This information is erased with the deed')
+
+  // La liste des donnees ne promet plus que tout reste dans le seul acte.
+  for (const page of [ferme, ouvert]) {
+    expect(page).toContain('à l’exception du nom du locataire et de l’adresse du logement')
+    expect(page).not.toContain('ne figurent que dans l’acte.')
+  }
+})
+
 test('la politique decrit le journal des etapes : ce qu il porte, pourquoi, et vingt-quatre mois', () => {
   // La mesure du parcours (0109) s'ecrit pour tout dossier reel, signature
   // ouverte ou non : la politique le dit sans condition.

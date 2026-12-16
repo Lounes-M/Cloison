@@ -7,6 +7,8 @@ import { notFound } from 'next/navigation'
 import { accesActe } from '@/lib/signature/lecture'
 import { bauxDeLActe } from '@/lib/signature/bail'
 import { RemiseBail } from '@/components/dossiers/RemiseBail'
+import { SectionCautionnement } from '@/components/dossiers/SectionCautionnement'
+import { lireCautionnement } from '@/lib/agences/cautionnements'
 import { ouvrirContexteActe } from '@/lib/signature/parcours'
 import { ValidationActe, RepriseActe } from '@/components/forms/FormulaireActe'
 import { CHEMIN_ESPACE_ACTE } from '@/lib/acces/acte'
@@ -29,6 +31,13 @@ export async function DetailActe({ id, partie }: { id: string; partie: 'agence' 
   // `null` tant que la base ne connait pas la remise du bail (avant la 0107) :
   // le suivi s'affiche alors sans elle.
   const baux = await bauxDeLActe(acces.db, id)
+  // Le registre (0111) ne regarde que l'agence, une fois l'acte archive. Rien
+  // tant que la base ne le connait pas, et rien non plus s'il est en panne :
+  // le suivi de l'acte reste lisible sans lui.
+  const cautionnement =
+    partie === 'agence' && d.acte.etape === 'archive'
+      ? await lireCautionnement(acces.db, id, contexte).catch(() => null)
+      : null
   // Quatre grands temps, pour situer l'acte d'un coup d'oeil : les etapes
   // techniques de l'envoi en signature sont regroupees dans le troisieme.
   const rangs: Record<string, number> = { preparation: 0, a_valider: 1, archive: 4 }
@@ -149,6 +158,7 @@ export async function DetailActe({ id, partie }: { id: string; partie: 'agence' 
           attendu={d.acte.bail_attendu === true}
         />
       ) : null}
+      {cautionnement ? <SectionCautionnement c={cautionnement} langue={langue} /> : null}
       {partie === 'garant' && dossier && d.acte.etape === 'a_valider' ? (
         <div className="panneau-espace mt-8">
           <p>{t.garant}</p>

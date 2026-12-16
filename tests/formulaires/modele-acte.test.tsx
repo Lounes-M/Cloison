@@ -42,6 +42,21 @@ async function remplir(u: Utilisateur) {
   await u.type(screen.getByLabelText(c.faitLieu), 'Lyon')
 }
 
+test('l adresse d un acte precedent est proposee pour le logement, et se corrige', async () => {
+  // Sans renouvellement, rien n'est propose.
+  const sans = monter()
+  expect(valeur(screen.getByLabelText(c.logement))).toBe('')
+  sans.unmount()
+
+  const { utilisateur } = monter({ logement: '3 allée des Modèles, 75011 Paris' })
+  const logement = screen.getByLabelText(c.logement)
+  expect(valeur(logement)).toBe('3 allée des Modèles, 75011 Paris')
+  expect(logement).toHaveProperty('required', true)
+  await utilisateur.clear(logement)
+  await utilisateur.type(logement, '5 allée des Modèles, 75011 Paris')
+  expect(valeur(logement)).toBe('5 allée des Modèles, 75011 Paris')
+})
+
 test('les champs de l acte portent leurs bornes et leurs valeurs par defaut', () => {
   monter()
   expect(screen.getByLabelText(c.civilite)).toHaveProperty('required', true)

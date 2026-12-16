@@ -89,6 +89,28 @@ async function verifierSurface(page) {
   assert.equal(couleurs.defilement, 'auto', 'Le defilement applicatif doit rester immediat')
 }
 
+/**
+ * A partir de 1 440 px, l'en-tete de l'espace agence montre aussi le nom de
+ * l'espace : la navigation, la langue et la deconnexion doivent encore y tenir
+ * sur une ligne. Un libelle de navigation trop long les fait passer a la ligne.
+ */
+async function verifierEnteteSurUneLigne(page, nom) {
+  const fenetre = page.viewportSize()
+  await page.setViewportSize({ width: 1440, height: fenetre.height })
+  try {
+    const milieux = await page.locator('.entete-agence').evaluate((entete) =>
+      ['.nav-agence-large', '.nav-agence-outils'].map((selecteur) => {
+        const boite = entete.querySelector(selecteur).getBoundingClientRect()
+        return boite.height ? Math.round(boite.top + boite.height / 2) : null
+      }),
+    )
+    assert(milieux[0] !== null && milieux[1] !== null, `En-tete incomplet ${nom}`)
+    assert(Math.abs(milieux[0] - milieux[1]) <= 2, `En-tete sur deux lignes a 1440 px ${nom}`)
+  } finally {
+    await page.setViewportSize(fenetre)
+  }
+}
+
 /** Rendus et acces clavier sur les pages reelles, donnees du faux fournisseur local. */
 export async function parcourirInterface(
   page,
@@ -181,7 +203,24 @@ export async function parcourirInterface(
     await auditerAccessibilite(page, `${nom} ${moteur.name()} ${largeur}`)
     await page.emulateMedia({ reducedMotion: 'no-preference' })
   }
-  await visiter('/espace', 'tableau')
+  // Le tableau de bord, avec le rappel des cautionnements qui prennent fin (0111).
+  actes.annoncerEcheances(2)
+  try {
+    await visiter('/espace', 'tableau')
+  } finally {
+    actes.annoncerEcheances(null)
+  }
+  const rappel = page
+    .getByRole('status')
+    .filter({ hasText: '2 cautionnements prennent fin dans les 90 jours.' })
+  await rappel.waitFor()
+  assert.equal(
+    await rappel
+      .getByRole('link', { name: 'Ouvrir le registre', exact: true })
+      .getAttribute('href'),
+    '/espace/cautionnements?filtre=fin_proche',
+  )
+  if (largeur === 1280) await verifierEnteteSurUneLigne(page, 'tableau')
   if (moteur.name() === 'chromium' && largeur === 390) await verifierDetectionAccessibilite(page)
   const filtresAvances = page.locator('form[method="get"] details')
   assert.equal(
@@ -227,6 +266,8 @@ export async function parcourirInterface(
     await page.keyboard.press('Enter')
     await page.waitForURL((u) => u.pathname === `/espace/dossiers/${id}`)
     await visiter('/espace', 'tableau')
+    // Sans reponse de la base sur les echeances, le rappel ne s'affiche pas.
+    assert.equal(await page.getByText('dans les 90 jours', { exact: false }).count(), 0)
   } else {
     await page.getByRole('table').getByText('OCRFICTIF', { exact: true }).waitFor()
   }
@@ -383,6 +424,7 @@ export async function parcourirInterface(
       'en',
       `Langue annoncee ${nom}`,
     )
+    if (chemin === '/espace' && largeur === 1280) await verifierEnteteSurUneLigne(page, nom)
   }
   const francaisRestant = await page
     .locator('body')

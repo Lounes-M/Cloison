@@ -14,6 +14,7 @@ import { bauxDeLActe } from '@/lib/signature/bail'
 import type { BailSuivi } from '@/lib/signature/bail-format'
 import { accesActe } from '@/lib/signature/lecture'
 import { ouvrirContexteActe } from '@/lib/signature/parcours'
+import { engagementEnonce } from '@/lib/signature/parcours-types'
 import type { ContexteActe, DossierActe } from '@/lib/signature/parcours-types'
 
 type Detail = {
@@ -49,8 +50,7 @@ async function lire(acte: ActeAccessible): Promise<Detail | null> {
 function Engagement({ detail, langue }: { detail: Detail; langue: Langue }) {
   const t = choisir(langue, tFr, tEn).espace.engagement
   const { contexte, d } = detail
-  const enonce =
-    contexte.version === 3 && d.acte.modele === MODELE_CAUTIONNEMENT ? contexte.engagement : null
+  const enonce = d.acte.modele === MODELE_CAUTIONNEMENT ? engagementEnonce(contexte) : null
   // Une date sans heure ne change pas de jour avec le fuseau.
   const jour = (iso: string) =>
     new Date(`${iso}T12:00:00Z`).toLocaleDateString(locale(langue), {

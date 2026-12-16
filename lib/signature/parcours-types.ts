@@ -24,7 +24,35 @@ const declarationsContexte = { validite: declarationsValidite, declare_le: z.iso
  * n'est connue que pour un acte redige depuis le modele Cloison : une date de
  * fin, ou `null` pour une duree indeterminee. Pour un PDF apporte par
  * l'agence, `engagement` est `null` et seul l'acte dit sa duree.
+ *
+ * La version 4 ajoute ce que le registre des cautionnements montre de l'acte
+ * a son agence (0111), longtemps apres la purge du dossier : `registre`.
  */
+const engagementContexte = {
+  engagement: z.strictObject({ jusqu_au: z.iso.date().nullable() }).nullable(),
+}
+
+/**
+ * Ce que le registre montre d'un acte : le locataire, le logement et
+ * l'engagement, scelles avec lui et effaces avec sa cle.
+ *
+ * `source` dit d'ou viennent ces valeurs. `modele` : le modele Cloison les a
+ * ecrites dans l'acte, elles en sont la copie. `saisie` : pour un PDF apporte
+ * par l'agence, le locataire et le logement qu'elle a saisis en le deposant,
+ * et l'engagement tel que le dossier l'enoncait. Cloison n'a pas lu ce PDF :
+ * seul l'acte fait foi.
+ */
+export const registreActe = z.strictObject({
+  source: z.enum(['modele', 'saisie']),
+  locataire: z.string().min(2).max(240),
+  logement: z.string().min(5).max(400),
+  solidaire: z.boolean(),
+  couvre: z.enum(['loyer', 'loyer_charges']),
+  plafond_cents: z.number().int().positive().max(99_999_999_999).nullable(),
+  jusqu_au: z.iso.date().nullable(),
+})
+export type RegistreActe = z.infer<typeof registreActe>
+
 export const contexteActe = z.discriminatedUnion('version', [
   z.strictObject({ version: z.literal(1), ...partiesContexte }),
   z.strictObject({ version: z.literal(2), ...partiesContexte, ...declarationsContexte }),
@@ -32,7 +60,14 @@ export const contexteActe = z.discriminatedUnion('version', [
     version: z.literal(3),
     ...partiesContexte,
     ...declarationsContexte,
-    engagement: z.strictObject({ jusqu_au: z.iso.date().nullable() }).nullable(),
+    ...engagementContexte,
+  }),
+  z.strictObject({
+    version: z.literal(4),
+    ...partiesContexte,
+    ...declarationsContexte,
+    ...engagementContexte,
+    registre: registreActe,
   }),
 ])
 export const dossierActe = z.object({
@@ -82,3 +117,11 @@ export const dossierActe = z.object({
 })
 export type DossierActe = z.infer<typeof dossierActe>
 export type ContexteActe = z.infer<typeof contexteActe>
+
+/**
+ * La duree que l'acte enonce, quand le contexte la porte : depuis la
+ * version 3, et seulement pour un acte redige depuis le modele Cloison.
+ */
+export function engagementEnonce(contexte: ContexteActe) {
+  return contexte.version === 3 || contexte.version === 4 ? contexte.engagement : null
+}

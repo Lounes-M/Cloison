@@ -23,6 +23,8 @@ import {
 } from '@/lib/agences/inactivite'
 import { PastillesSuivi } from '@/components/dossiers/PastillesSuivi'
 import { contexteAgence } from '@/lib/agences/contexte'
+import { cautionnements as cautionnementsFr } from '@/lib/content/cautionnements'
+import { cautionnements as cautionnementsEn } from '@/lib/content/en/cautionnements'
 import { collaborateurs as collaborateursFr } from '@/lib/content/collaborateurs'
 import { rattachement as textesRattachementFr } from '@/lib/content/rattachement'
 import {
@@ -112,6 +114,7 @@ export default async function PageEspace({
   const ratioDe = (ligne: Ligne) => ratioDansLangue(ligne, langue)
   const textesRattachement = choisir(langue, textesRattachementFr, textesRattachementEn)
   const collaborateurs = choisir(langue, collaborateursFr, collaborateursEn)
+  const cautionnements = choisir(langue, cautionnementsFr, cautionnementsEn)
   const statuts = choisir(langue, statutsFr, statutsEn)
   const interfaceEspace = choisir(langue, interfaceEspaceFr, interfaceEspaceEn)
   const tableau = choisir(langue, tableauFr, tableauEn)
@@ -268,6 +271,15 @@ export default async function PageEspace({
   const demandesEnAttente =
     !demandes.error && Number.isSafeInteger(demandes.data) ? Number(demandes.data) : 0
 
+  // Les cautionnements qui prennent fin dans les quatre-vingt-dix jours (0111).
+  // Un signal lui aussi : une base qui ne connait pas encore la fonction, ou
+  // une lecture en panne, et rien ne s'affiche.
+  const aSurveiller = verifiee
+    ? await supabase.rpc('cautionnements_a_surveiller')
+    : { data: 0, error: null }
+  const cautionnementsProches =
+    !aSurveiller.error && Number.isSafeInteger(aSurveiller.data) ? Number(aSurveiller.data) : 0
+
   const seuil = agence.seuilRatio.toLocaleString(locale(langue), { minimumFractionDigits: 2 })
 
   return (
@@ -292,6 +304,21 @@ export default async function PageEspace({
           {collaborateurs.demande.signal(demandesEnAttente)}{' '}
           <Link href="/espace/collaborateurs" className="underline underline-offset-4">
             {collaborateurs.demande.lien}
+          </Link>
+        </p>
+      ) : null}
+
+      {cautionnementsProches > 0 ? (
+        <p
+          role="status"
+          className="bg-sky outlined mt-6 rounded-xl px-4 py-3 text-[14px] font-semibold"
+        >
+          {cautionnements.rappelTableau(cautionnementsProches)}{' '}
+          <Link
+            href="/espace/cautionnements?filtre=fin_proche"
+            className="underline underline-offset-4"
+          >
+            {cautionnements.rappelLien}
           </Link>
         </p>
       ) : null}

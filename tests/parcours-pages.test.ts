@@ -110,6 +110,7 @@ function client() {
       if (nom === 'relances_du_dossier' && reponses.relances) return reponses.relances
       if (nom === 'dossiers_relances_epuisees' && reponses.epuises) return reponses.epuises
       if (nom === 'prochaine_relance_garant' && reponses.prochaine) return reponses.prochaine
+      if (nom === 'cautionnements_a_surveiller' && reponses.surveiller) return reponses.surveiller
       return { data: [], error: null }
     }),
   }
@@ -344,6 +345,67 @@ function elements(noeud: ReactNode): { type: unknown; props: Record<string, unkn
   if (!isValidElement<{ children?: ReactNode }>(noeud)) return []
   return [{ type: noeud.type, props: noeud.props }, ...elements(noeud.props.children)]
 }
+
+describe('le rappel des cautionnements qui prennent fin (0111)', () => {
+  const rappel = async () => {
+    // Le tableau de bord lit une liste de dossiers : ici, une agence qui n'en a aucun.
+    reponses.dossiers = { data: [], error: null }
+    const arbre = elements(await PageEspace())
+    const bandeau = arbre.find(
+      (e) =>
+        e.type === 'p' &&
+        e.props.role === 'status' &&
+        elements(e.props.children as ReactNode).some(
+          (lien) => lien.props.href === '/espace/cautionnements?filtre=fin_proche',
+        ),
+    )
+    const textes = (noeud: ReactNode): string =>
+      typeof noeud === 'string' || typeof noeud === 'number'
+        ? String(noeud)
+        : Array.isArray(noeud)
+          ? noeud.map(textes).join('')
+          : isValidElement<{ children?: ReactNode }>(noeud)
+            ? textes(noeud.props.children)
+            : ''
+    return bandeau ? textes(bandeau.props.children as ReactNode) : null
+  }
+
+  test('une agence verifiee apprend combien d engagements arrivent a terme', async () => {
+    reponses.surveiller = { data: 3, error: null }
+    expect(await rappel()).toBe(
+      '3 cautionnements prennent fin dans les 90 jours. Ouvrir le registre',
+    )
+    // La base compte pour l'agence de la session : aucun argument.
+    expect(doublures.rpc).toHaveBeenCalledWith('cautionnements_a_surveiller', undefined)
+    reponses.surveiller = { data: 1, error: null }
+    expect(await rappel()).toBe('1 cautionnement prend fin dans les 90 jours. Ouvrir le registre')
+  })
+
+  test.each([
+    ['aucun engagement proche', { data: 0, error: null }],
+    ['une lecture en panne', { data: null, error: { message: 'panne' } }],
+    ['la base d avant la 0111', { data: null, error: { code: 'PGRST202', message: 'absente' } }],
+    ['une reponse qui n est pas un nombre', { data: '3', error: null }],
+    ['un nombre impossible', { data: -1, error: null }],
+    ['une erreur, meme accompagnee d un compte', { data: 3, error: { message: 'panne' } }],
+  ])('%s : aucun rappel, et le tableau s affiche', async (_cas, reponse) => {
+    reponses.surveiller = reponse as Reponse
+    expect(await rappel()).toBeNull()
+  })
+
+  test('une agence non verifiee n interroge pas le registre', async () => {
+    reponses.surveiller = { data: 3, error: null }
+    doublures.contexte.mockImplementation(async () => ({
+      etat: 'rattache',
+      agence: { nom: 'Essai', statut: 'decouverte', seuilRatio: 3 },
+      role: 'admin',
+      email: 'agence@example.test',
+      supabase: client(),
+    }))
+    expect(await rappel()).toBeNull()
+    expect(doublures.rpc).not.toHaveBeenCalledWith('cautionnements_a_surveiller', undefined)
+  })
+})
 
 describe('la liste des dossiers reste bornee et navigable', () => {
   test('51 resultats ne rendent que 50 dossiers et annoncent la suite', async () => {

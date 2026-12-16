@@ -53,6 +53,7 @@ export function PageConfidentialite({ langue = 'fr' }: { langue?: Langue }) {
                     ? [
                         textes.facultatifs.signature[facultatifs.signature],
                         textes.facultatifs.accesDurable,
+                        textes.facultatifs.registre,
                       ]
                     : []),
                   ...(facultatifs.ocr ? [textes.facultatifs.ocr] : []),

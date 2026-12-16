@@ -2,7 +2,8 @@ import 'server-only'
 import { contexteAgence } from '@/lib/agences/contexte'
 import { capaciteDepuisCookies, clientPorteurDeLien } from '@/lib/acces/session'
 import { clientPorteurActe, jetonAccesActeDepuisCookies } from '@/lib/acces/acte'
-import { dossierActe } from './parcours-types'
+import { dossierActe, type ContexteActe, type DossierActe } from './parcours-types'
+import type { BailSuivi } from './bail-format'
 import { ouvrirContexteActe } from './parcours'
 import { ouvrirFichierActe } from './archive-format'
 import { stockageActe } from './stockage-actes'
@@ -153,6 +154,42 @@ export async function telechargerBail(
 }
 
 /**
+ * L'attestation de remise du bail d'un acte, telle que ses faits la donnent.
+ * Elle sert seule, et dans le dossier de mise en jeu (0111).
+ */
+export function attestationBailDe(
+  d: DossierActe,
+  contexte: ContexteActe,
+  agence: string,
+  baux: BailSuivi[],
+  maintenant: Date,
+): Promise<Uint8Array> {
+  const iso = (quand: string | null | undefined) => (quand ? new Date(quand).toISOString() : null)
+  return genererAttestationBail({
+    acte: d.acte.id,
+    modele: d.acte.modele,
+    agence,
+    caution: `${contexte.prenom} ${contexte.nom}`,
+    environnement: d.demande.environnement,
+    valide_le: iso(d.acte.valide_le),
+    archive_le: iso(d.acte.archive_le),
+    // Les declarations de l'agence, scellees avec l'acte depuis l'ADR 0025.
+    declarations:
+      contexte.version === 1
+        ? null
+        : { ...contexte.validite, declare_le: new Date(contexte.declare_le).toISOString() },
+    baux: baux.map((b) => ({
+      empreinte: b.empreinte,
+      taille: b.taille,
+      confirme_le: new Date(b.confirme_le).toISOString(),
+      ouvert_le: iso(b.ouvert_le),
+      ouvertures: b.ouvertures,
+    })),
+    etablie_le: maintenant.toISOString(),
+  })
+}
+
+/**
  * L'attestation de remise du bail, pour l'agence de l'acte.
  *
  * Elle ne rend rien que le suivi de l'acte n'affiche deja : les faits viennent
@@ -167,29 +204,7 @@ export async function telechargerAttestationBail(id: string, maintenant = new Da
     if (!agence || !baux?.length) throw new Error()
     const { cle, contexte } = ouvrirContexteActe(d)
     cle.fill(0)
-    const iso = (quand: string | null | undefined) => (quand ? new Date(quand).toISOString() : null)
-    const pdf = await genererAttestationBail({
-      acte: id,
-      modele: d.acte.modele,
-      agence,
-      caution: `${contexte.prenom} ${contexte.nom}`,
-      environnement: d.demande.environnement,
-      valide_le: iso(d.acte.valide_le),
-      archive_le: iso(d.acte.archive_le),
-      // Les declarations de l'agence, scellees avec l'acte depuis l'ADR 0025.
-      declarations:
-        contexte.version === 1
-          ? null
-          : { ...contexte.validite, declare_le: new Date(contexte.declare_le).toISOString() },
-      baux: baux.map((b) => ({
-        empreinte: b.empreinte,
-        taille: b.taille,
-        confirme_le: new Date(b.confirme_le).toISOString(),
-        ouvert_le: iso(b.ouvert_le),
-        ouvertures: b.ouvertures,
-      })),
-      etablie_le: maintenant.toISOString(),
-    })
+    const pdf = await attestationBailDe(d, contexte, agence, baux, maintenant)
     return new Response(Buffer.from(pdf), {
       headers: {
         ...headers,

@@ -51,6 +51,7 @@ function Texte({
 export function ModeleActe({
   dossier,
   locataire,
+  logement = '',
   aujourdHui,
   signatureOuverte,
   autresGarantis = 0,
@@ -59,6 +60,8 @@ export function ModeleActe({
   autresGarantis?: number
   dossier: string
   locataire: string
+  /** L'adresse d'un acte precedent, quand le dossier renouvelle un cautionnement (0111). */
+  logement?: string
   aujourdHui: string
   signatureOuverte: boolean
 }) {
@@ -141,7 +144,7 @@ export function ModeleActe({
         ) : null}
         <Texte nom="bailleur_nom" libelle={t.champs.bailleurNom} maxLength={240} />
         <Texte nom="bailleur_adresse" libelle={t.champs.bailleurAdresse} maxLength={400} />
-        <Texte nom="logement" libelle={t.champs.logement} maxLength={400} />
+        <Texte nom="logement" libelle={t.champs.logement} defaut={logement} maxLength={400} />
         <label className="text-[14px] font-bold">
           {t.champs.coCautions}
           <textarea className={champ} name="co_cautions" rows={2} maxLength={800} />

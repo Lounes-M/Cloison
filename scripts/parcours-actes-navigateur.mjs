@@ -2,6 +2,7 @@ import { PDFDocument } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { parcourirExport } from './parcours-exports-navigateur.mjs'
 import { parcourirAccesActe } from './parcours-acces-acte-navigateur.mjs'
+import { parcourirRegistre } from './parcours-registre-navigateur.mjs'
 import {
   createCipheriv,
   createDecipheriv,
@@ -86,6 +87,16 @@ function empreinteGarant(adresse, cleMaitresse) {
   )
 }
 
+// Le registre des cautionnements (0111) compare des jours de Paris, pas des
+// instants : aujourd'hui a Paris, et un jour decale de `n` jours.
+const jourDeParis = (instant = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(instant)
+const jourPlus = (jour, n) =>
+  new Date(Date.parse(`${jour}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
+// Ce que l'agence saisit du locataire et du logement en deposant son PDF.
+const LOCATAIRE = 'Léa Fictive'
+const LOGEMENT = '3 rue de la Recette, 75011 Paris'
+
 // `secretJwt` est le secret du harnais : celui que recoit l'application sous
 // SUPABASE_JWT_SECRET, et avec lequel PostgREST verifierait chaque jeton.
 export function fixtureActes(dossier, cleMaitresse, secretJwt = 'fixture') {
@@ -106,7 +117,16 @@ export function fixtureActes(dossier, cleMaitresse, secretJwt = 'fixture') {
     demandesAcces = [],
     debits = [],
     lectures = [],
-    jetonsRefuses = 0
+    jetonsRefuses = 0,
+    // Le registre des cautionnements (0111) : l'echeance de l'engagement du
+    // dossier, ce que l'agence note sur l'acte, le journal de l'acte, et le
+    // dossier ouvert pour le renouveler.
+    echeance = null,
+    evenements = [],
+    journal = [],
+    renouvellement = null,
+    // Ce que le tableau de bord lirait des echeances proches, hors de ce parcours.
+    echeancesProches = null
   const morceauxDe = (bail) =>
     morceaux.filter((m) => m.bail_id === bail.id).sort((a, b) => a.rang - b.rang)
   // Un courriel mis en file, ouvert avec la cle maitresse.
@@ -154,6 +174,69 @@ export function fixtureActes(dossier, cleMaitresse, secretJwt = 'fixture') {
   const lisible = (req, id = acte?.id) =>
     roleDeLaRequete(req) !== 'porteur_acte' ||
     (acte?.etape === 'archive' && accesDeLaRequete(req)?.acte_id === id)
+  // Un fait du journal de l'acte, tel que `journal_de_l_acte` (0111) le rend :
+  // qui l'a produit, sans le nommer. Sans requete, le fait vient du serveur.
+  const fait = (action, req) => ({
+    action,
+    quand: new Date().toISOString(),
+    agence: req ? roleDeLaRequete(req) === 'authenticated' : false,
+    acces: req ? Boolean(accesDeLaRequete(req)) : false,
+  })
+  // Comme la 0111 : la ligne du registre nait avec l'archivage et ne se lit
+  // que par l'agence. Sa duree est celle de l'engagement du dossier ; sa fin,
+  // la plus proche entre cette echeance et ce que l'agence a note ; son etat se
+  // compare au jour de Paris. `null` quand le filtre ne la retient pas.
+  const ligneRegistre = (req, filtre, avecContexte) => {
+    assert.equal(roleDeLaRequete(req), 'authenticated', 'Seule l agence lit son registre')
+    if (acte?.etape !== 'archive') return null
+    const enVigueur = evenements.filter((e) => !e.annule)
+    const [fin] = [
+      { le: echeance, motif: 'echeance', rang: 2 },
+      ...enVigueur.map((e) => ({
+        le: e.effet_le,
+        motif: e.nature,
+        rang: e.nature === 'fin_bail' ? 0 : 1,
+      })),
+    ].sort((a, b) => a.le.localeCompare(b.le) || a.rang - b.rang)
+    const jour = jourDeParis()
+    const etat =
+      fin.le < jour ? 'termine' : fin.le <= jourPlus(jour, 90) ? 'fin_proche' : 'en_cours'
+    const retenue = {
+      tous: true,
+      en_cours: etat !== 'termine',
+      fin_proche: etat === 'fin_proche',
+      termines: etat === 'termine',
+    }
+    if (!retenue[filtre]) return null
+    return {
+      id: acte.id,
+      modele: acte.modele,
+      archive_le: acte.archive_le,
+      conserver_jusqu_au: acte.conserver_jusqu_au,
+      environnement: demande.environnement,
+      // La page d'un acte lit deja sa cle : seule la liste la porte.
+      cle_scellee: avecContexte ? acte.cle_scellee : null,
+      contexte_chiffre: avecContexte ? acte.contexte_chiffre : null,
+      duree: 'determinee',
+      jusqu_au: echeance,
+      fin_le: fin.le,
+      motif: fin.motif,
+      etat,
+      logement_id: null,
+      logement: null,
+      colocation_id: null,
+      renouvelle: null,
+      renouvele_par: null,
+      dossier_renouvellement: renouvellement,
+      evenements: enVigueur.map((e) => ({
+        id: e.id,
+        nature: e.nature,
+        effet_le: e.effet_le,
+        recu_le: e.recu_le,
+        saisi_le: e.saisi_le,
+      })),
+    }
+  }
   return {
     activer() {
       active = true
@@ -172,6 +255,11 @@ export function fixtureActes(dossier, cleMaitresse, secretJwt = 'fixture') {
       debits = []
       lectures = []
       jetonsRefuses = 0
+      // L'engagement du dossier prend fin dans soixante jours.
+      echeance = jourPlus(jourDeParis(), 60)
+      evenements = []
+      journal = []
+      renouvellement = null
     },
     desactiver() {
       active = false
@@ -192,6 +280,27 @@ export function fixtureActes(dossier, cleMaitresse, secretJwt = 'fixture') {
     lectures: () => lectures,
     /** Les jetons d'acces que la base aurait refuses : aucun ne doit lui parvenir. */
     jetonsRefuses: () => jetonsRefuses,
+    /** L'echeance de l'engagement du dossier, que le registre (0111) reprend. */
+    echeance: () => echeance,
+    /** Ce que l'agence a note sur le cautionnement, annulations comprises. */
+    evenements: () => evenements,
+    /** Le journal de l'acte, tel que le dossier de mise en jeu le rapporte. */
+    journal: () => journal,
+    /** L'acte passe pour signe en production, ou redevient un acte de test. */
+    environnement(valeur) {
+      demande.environnement = valeur
+    },
+    /** Un dossier ouvert pour renouveler l'acte, ou plus aucun (`null`). */
+    renouveler(dossierOuvert) {
+      renouvellement = dossierOuvert
+    },
+    /**
+     * Ce que le tableau de bord lit des echeances proches quand ce parcours ne
+     * tourne pas ; `null` : la base ne repond pas, et rien ne s'affiche.
+     */
+    annoncerEcheances(nombre) {
+      echeancesProches = nombre
+    },
     /** Ce que le stockage garde d'un bail : ses morceaux chiffres, dans l'ordre. */
     objetsDuBail(id) {
       const bail = baux.find((b) => b.id === id)
@@ -240,6 +349,7 @@ export function fixtureActes(dossier, cleMaitresse, secretJwt = 'fixture') {
       acte.etape = 'archive'
       acte.archive_le = new Date().toISOString()
       demande.etat = 'done'
+      journal.push(fait('archive'))
       // Comme le traitement des actes apres l'archivage (0108) : l'adresse du
       // garant est indexee par son empreinte, calculee ici sans l'application.
       indexGarant = empreinteGarant('garant@example.invalid', cleMaitresse)
@@ -251,6 +361,12 @@ export function fixtureActes(dossier, cleMaitresse, secretJwt = 'fixture') {
         if (chemin.endsWith('/rpc/actes_du_dossier')) {
           res.setHeader('Content-Type', 'application/json')
           res.end('[]')
+          return true
+        }
+        // Le rappel du tableau de bord (0111), quand le parcours l'annonce.
+        if (echeancesProches !== null && chemin.endsWith('/rpc/cautionnements_a_surveiller')) {
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify(echeancesProches))
           return true
         }
         return false
@@ -294,6 +410,11 @@ export function fixtureActes(dossier, cleMaitresse, secretJwt = 'fixture') {
             mention: 'Mention personnelle fictive de recette',
             mention_saisie_le: new Date().toISOString(),
             version_conditions: 1,
+            // Ce que le registre (0111) reprend de l'engagement pour un PDF de l'agence.
+            solidaire: true,
+            couvre: 'loyer_charges',
+            montant_max_cents: 3600000,
+            jusqu_au: echeance,
           },
         ]
       else if (chemin.endsWith('/rpc/preparer_acte_signature')) {
@@ -320,6 +441,7 @@ export function fixtureActes(dossier, cleMaitresse, secretJwt = 'fixture') {
           etat: 'draft',
           empreinte_acte: p.empreinte,
         }
+        journal.push(fait('prepare', req))
         resultat = p.le_id
       } else if (chemin.endsWith('/rpc/reserver_fichier_signature')) {
         resultat = {
@@ -535,6 +657,7 @@ export function fixtureActes(dossier, cleMaitresse, secretJwt = 'fixture') {
         if (resultat) {
           acte.etape = p.accepter ? 'valide' : 'refuse'
           if (p.accepter) acte.valide_le = new Date().toISOString()
+          journal.push(fait(p.accepter ? 'valide' : 'refuse', req))
         }
       } else if (chemin.endsWith('/rpc/reserver_reglement_acte')) {
         resultat = {
@@ -595,7 +718,54 @@ export function fixtureActes(dossier, cleMaitresse, secretJwt = 'fixture') {
               },
             ]
           : []
-      else return false
+      // Le registre des cautionnements (0111), tenu sur l'acte de ce parcours.
+      else if (chemin.endsWith('/rpc/cautionnements_de_mon_agence')) {
+        // Un seul acte : rien ne le precede dans la pagination.
+        const ligne = p.avant ? null : ligneRegistre(req, p.le_filtre, true)
+        resultat = ligne ? [ligne] : []
+      } else if (chemin.endsWith('/rpc/cautionnement_de_l_acte'))
+        resultat = p.le_id === acte?.id ? ligneRegistre(req, 'tous', false) : null
+      else if (chemin.endsWith('/rpc/cautionnements_a_surveiller'))
+        resultat = ligneRegistre(req, 'fin_proche', false) ? 1 : 0
+      else if (chemin.endsWith('/rpc/exporter_cautionnements')) {
+        // Chaque acte exporte est note a son journal avant que sa ligne ne sorte.
+        const ligne = p.avant ? null : ligneRegistre(req, p.le_filtre, true)
+        if (ligne) journal.push(fait('registre_exporte', req))
+        resultat = ligne ? [ligne] : []
+      } else if (chemin.endsWith('/rpc/journal_de_l_acte'))
+        resultat = p.le_id === acte?.id && ligneRegistre(req, 'tous', false) ? journal : null
+      else if (chemin.endsWith('/rpc/journaliser_mise_en_jeu')) {
+        resultat = p.le_id === acte?.id && Boolean(ligneRegistre(req, 'tous', false))
+        if (resultat) journal.push(fait('mise_en_jeu', req))
+      } else if (chemin.endsWith('/rpc/noter_evenement_cautionnement')) {
+        // Comme la 0111 : un engagement a duree determinee ne se resilie pas,
+        // rien ne prend effet avant la signature, et un seul evenement en
+        // vigueur par nature. Refuse, la base ne rend rien.
+        const note =
+          p.le_id === acte?.id &&
+          ligneRegistre(req, 'tous', false) &&
+          p.la_nature === 'fin_bail' &&
+          p.la_reception === null &&
+          p.l_effet >= jourDeParis(new Date(acte.archive_le)) &&
+          !evenements.some((e) => e.nature === p.la_nature && !e.annule)
+        resultat = note ? randomUUID() : null
+        if (note)
+          evenements.push({
+            id: resultat,
+            nature: p.la_nature,
+            effet_le: p.l_effet,
+            recu_le: null,
+            saisi_le: new Date().toISOString(),
+            annule: false,
+          })
+      } else if (chemin.endsWith('/rpc/annuler_evenement_cautionnement')) {
+        // L'annulation reste : la saisie n'est plus en vigueur, elle n'est pas effacee.
+        const note =
+          ligneRegistre(req, 'tous', false) &&
+          evenements.find((e) => e.id === p.l_evenement && !e.annule)
+        resultat = Boolean(note)
+        if (note) note.annule = true
+      } else return false
       res.setHeader('Content-Type', 'application/json')
       if (req.headers.accept?.includes('vnd.pgrst.object') && Array.isArray(resultat))
         resultat = resultat[0] ?? null
@@ -625,6 +795,16 @@ export async function parcourirActes(page, site, dossier, moteur, largeur, fixtu
       buffer: await pdfRecette(),
     })
     await page.locator('input[name="telephone"]').fill('+33600000000')
+    // Ce que le registre montrera de l'acte (0111) : Cloison ne lit pas le PDF
+    // de l'agence, le locataire et le logement viennent donc de cette saisie.
+    for (const [nom, valeur] of [
+      ['registre_locataire', LOCATAIRE],
+      ['registre_logement', LOGEMENT],
+    ]) {
+      const champ = page.locator(`input[name="${nom}"]`)
+      assert(await champ.evaluate((e) => e.validity.valueMissing), `${nom} est obligatoire`)
+      await champ.fill(valeur)
+    }
     await page.getByRole('button', { name: 'Afficher la page', exact: true }).click()
     const apercu = page.getByRole('button', {
       name: 'Page de l’acte : placement du champ de signature',
@@ -725,6 +905,11 @@ export async function parcourirActes(page, site, dossier, moteur, largeur, fixtu
       ['societe_familiale', 'aucune', 'autre'],
     )
     assert(await choixBail('maintenant').isChecked(), 'La reponse sur le bail reste aussi')
+    assert.equal(
+      await page.locator('input[name="registre_locataire"]').inputValue(),
+      LOCATAIRE,
+      'Le locataire saisi pour le registre reste aussi',
+    )
     const id = fixture.lire().id
     assert.equal(fixture.lire().bail_attendu, true, 'Le bail annonce est note avec l acte')
     // Bail annonce : le garant n'est prevenu qu'a la remise, pas avant.
@@ -919,6 +1104,14 @@ export async function parcourirActes(page, site, dossier, moteur, largeur, fixtu
       originaux,
       bail,
       depose,
+      telecharger,
+      sectionTitree,
+    })
+    // Le registre des cautionnements (0111) : l'acte archive y a sa ligne.
+    await parcourirRegistre(page, site, id, moteur, largeur, fixture, visiter, {
+      originaux,
+      locataire: LOCATAIRE,
+      logement: LOGEMENT,
       telecharger,
       sectionTitree,
     })
