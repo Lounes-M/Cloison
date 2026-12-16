@@ -108,6 +108,35 @@ test('la politique dit toujours qu OpenRouter n est pas un hebergement europeen'
   expect(secours).not.toContain('Docage')
 })
 
+test('la politique annonce l acces durable du garant a son acte avec la signature, pas avant', () => {
+  // L'adresse du garant sert a rouvrir un acces a l'acte signe (0108) : la
+  // politique le dit des que la signature tourne, et s'en tait tant qu'aucun
+  // acte ne peut exister.
+  poser({ ...COMPLET, SIGNATURE_PARCOURS_ENABLED: '' })
+  const ferme = rendre(PageConfidentialite)
+  expect(ferme).not.toContain('Retrouver mon acte')
+  expect(ferme).not.toContain('une empreinte de cette adresse')
+
+  poser({ SIGNATURE_PARCOURS_ENABLED: 'true' })
+  const ouvert = rendre(PageConfidentialite)
+  expect(ouvert).toContain('Retrouver mon acte')
+  // Ce qui est garde, pour quoi, pour combien de temps, et sur quelle base.
+  expect(ouvert).toContain('une empreinte de cette adresse calculée avec une clé secrète')
+  expect(ouvert).toContain('jamais à celle qui vient d’être saisie')
+  expect(ouvert).toContain('sept jours au plus')
+  expect(ouvert).toContain('intérêt légitime du garant')
+  expect(ouvert).toContain('sont effacés avec l’acte')
+  const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
+  expect(anglais).toContain('Find my deed')
+  expect(anglais).toContain('a fingerprint of that address computed with a secret key')
+
+  // Le cookie de l'acces est annonce avec les autres, signature ouverte ou non.
+  for (const page of [ferme, ouvert])
+    expect(page).toContain('celui qui porte le lien d’un garant vers son acte signé')
+  // La purge des empreintes de debit tient toujours dans l'heure annoncee.
+  expect(ouvert).toContain('d’une heure au plus')
+})
+
 test('les conditions annoncent la retractation au prorata, le tarif agence et le mediateur', () => {
   poser(COMPLET)
   const html = rendre(PageConditions)

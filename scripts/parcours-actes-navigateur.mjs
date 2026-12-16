@@ -1,10 +1,12 @@
 import { PDFDocument } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { parcourirExport } from './parcours-exports-navigateur.mjs'
+import { parcourirAccesActe } from './parcours-acces-acte-navigateur.mjs'
 import {
   createCipheriv,
   createDecipheriv,
   createHash,
+  createHmac,
   hkdfSync,
   randomBytes,
   randomUUID,
@@ -71,8 +73,22 @@ function roleDeLaRequete(req) {
     return null
   }
 }
+// L'empreinte de l'adresse d'un garant (0108). Meme calcul que
+// lib/acces/empreinte-garant, reecrit ici pour que le harnais retrouve l'acte
+// sans le code qu'il verifie : une cle de marquage derivee de la cle
+// maitresse, son identifiant sur seize caracteres, puis le HMAC de l'adresse.
+function empreinteGarant(adresse, cleMaitresse) {
+  const marquage = createHmac('sha256', cleMaitresse).update('cloison:garant-acte:v1').digest()
+  return (
+    createHash('sha256').update(marquage).digest('hex').slice(0, 16) +
+    ':' +
+    createHmac('sha256', marquage).update(adresse).digest('hex')
+  )
+}
 
-export function fixtureActes(dossier, cleMaitresse) {
+// `secretJwt` est le secret du harnais : celui que recoit l'application sous
+// SUPABASE_JWT_SECRET, et avec lequel PostgREST verifierait chaque jeton.
+export function fixtureActes(dossier, cleMaitresse, secretJwt = 'fixture') {
   let active = false,
     listesRemplies = false,
     acte = null,
@@ -82,9 +98,62 @@ export function fixtureActes(dossier, cleMaitresse) {
     reglements = [],
     baux = [],
     morceaux = [],
-    courriels = []
+    courriels = [],
+    // L'acces durable du garant (0108) : l'empreinte de son adresse, les acces
+    // ouverts, et ce que la base a recu ou journalise a leur sujet.
+    indexGarant = null,
+    acces = [],
+    demandesAcces = [],
+    debits = [],
+    lectures = [],
+    jetonsRefuses = 0
   const morceauxDe = (bail) =>
     morceaux.filter((m) => m.bail_id === bail.id).sort((a, b) => a.rang - b.rang)
+  // Un courriel mis en file, ouvert avec la cle maitresse.
+  const ouvrirCourriel = (p) => {
+    const octets = Buffer.from(p.chiffre, 'base64')
+    const dechiffre = createDecipheriv('aes-256-gcm', cleMaitresse, octets.subarray(0, 12))
+    dechiffre.setAuthTag(octets.subarray(12, 28))
+    return {
+      identifiant: p.identifiant,
+      ...JSON.parse(
+        Buffer.concat([dechiffre.update(octets.subarray(28)), dechiffre.final()]).toString(),
+      ),
+    }
+  }
+  // L'acces durable que porte la requete, s'il vaut encore. Comme PostgREST,
+  // un jeton que le secret n'a pas signe, ou perime, ne prend aucun role.
+  const accesDeLaRequete = (req) => {
+    const [entete, corps, signature] = (req.headers.authorization ?? '')
+      .replace(/^Bearer /, '')
+      .split('.')
+    if (!signature) return null
+    let contenu
+    try {
+      contenu = JSON.parse(Buffer.from(corps, 'base64url').toString())
+    } catch {
+      return null
+    }
+    if (contenu.role !== 'porteur_acte') return null
+    if (
+      signature !==
+        createHmac('sha256', secretJwt).update(`${entete}.${corps}`).digest('base64url') ||
+      !(contenu.exp * 1000 > Date.now())
+    ) {
+      jetonsRefuses++
+      return null
+    }
+    return (
+      acces.find(
+        (a) => a.id === contenu.acces_acte && !a.ferme && Date.parse(a.expire_le) > Date.now(),
+      ) ?? null
+    )
+  }
+  // Comme la 0108 : sous un acces durable, la base n'ouvre que l'acte archive
+  // que cet acces couvre. Les autres roles gardent leurs regles d'avant.
+  const lisible = (req, id = acte?.id) =>
+    roleDeLaRequete(req) !== 'porteur_acte' ||
+    (acte?.etape === 'archive' && accesDeLaRequete(req)?.acte_id === id)
   return {
     activer() {
       active = true
@@ -97,6 +166,12 @@ export function fixtureActes(dossier, cleMaitresse) {
       baux = []
       morceaux = []
       courriels = []
+      indexGarant = null
+      acces = []
+      demandesAcces = []
+      debits = []
+      lectures = []
+      jetonsRefuses = 0
     },
     desactiver() {
       active = false
@@ -107,6 +182,16 @@ export function fixtureActes(dossier, cleMaitresse) {
     baux: () => baux,
     /** Les courriels mis en file, ouverts avec la cle maitresse. */
     courriels: () => courriels,
+    /** Les acces durables ouverts (0108), tels que la base les tiendrait. */
+    acces: () => acces,
+    /** Ce que la base a recu a chaque demande d'acces : des empreintes, jamais une adresse. */
+    demandesAcces: () => demandesAcces,
+    /** Les plafonds consultes, dans l'ordre. */
+    debits: () => debits,
+    /** Les lectures journalisees : l'acte, puis les baux, avec le role et l'acces du lecteur. */
+    lectures: () => lectures,
+    /** Les jetons d'acces que la base aurait refuses : aucun ne doit lui parvenir. */
+    jetonsRefuses: () => jetonsRefuses,
     /** Ce que le stockage garde d'un bail : ses morceaux chiffres, dans l'ordre. */
     objetsDuBail(id) {
       const bail = baux.find((b) => b.id === id)
@@ -155,6 +240,9 @@ export function fixtureActes(dossier, cleMaitresse) {
       acte.etape = 'archive'
       acte.archive_le = new Date().toISOString()
       demande.etat = 'done'
+      // Comme le traitement des actes apres l'archivage (0108) : l'adresse du
+      // garant est indexee par son empreinte, calculee ici sans l'application.
+      indexGarant = empreinteGarant('garant@example.invalid', cleMaitresse)
       return originaux
     },
     traiter(req, res, brut) {
@@ -195,8 +283,10 @@ export function fixtureActes(dossier, cleMaitresse) {
             demonstration: false,
           },
         ]
-      else if (chemin.endsWith('/rpc/consommer_debit')) resultat = true
-      else if (chemin.endsWith('/engagements'))
+      else if (chemin.endsWith('/rpc/consommer_debit')) {
+        debits.push({ sujet: p.le_sujet, empreinte: p.l_empreinte })
+        resultat = true
+      } else if (chemin.endsWith('/engagements'))
         resultat = [
           {
             nom: 'Fictif',
@@ -247,9 +337,70 @@ export function fixtureActes(dossier, cleMaitresse) {
         acte.etape = 'a_valider'
         resultat = true
       } else if (chemin.endsWith('/rpc/lire_acte_signature'))
-        resultat = acte ? { acte, demande, fichiers } : null
-      else if (chemin.endsWith('/rpc/journaliser_lecture_acte')) resultat = true
-      else if (chemin.endsWith('/rpc/annoncer_bail_acte')) {
+        resultat = acte && lisible(req, p.le_id) ? { acte, demande, fichiers } : null
+      else if (chemin.endsWith('/rpc/charger_acte_signature')) {
+        assert.equal(roleDeLaRequete(req), 'serveur', 'Seul le serveur charge un acte entier')
+        resultat = acte?.id === p.le_id ? { acte, demande, fichiers } : null
+      } else if (chemin.endsWith('/rpc/journaliser_lecture_acte')) {
+        resultat = lisible(req, p.le_id)
+        if (resultat)
+          lectures.push({
+            quoi: 'acte',
+            role: roleDeLaRequete(req),
+            acces: accesDeLaRequete(req)?.id ?? null,
+          })
+      } else if (chemin.endsWith('/rpc/ouvrir_acces_acte')) {
+        assert.equal(roleDeLaRequete(req), 'serveur', 'Seul le serveur ouvre un acces')
+        demandesAcces.push(p)
+        // Comme la 0108 : un acces ne s'ouvre que sur un acte archive dont
+        // l'empreinte est connue, et son intention d'envoi nait avec lui.
+        if (acte?.etape === 'archive' && p.les_empreintes.includes(indexGarant)) {
+          const ouvert = {
+            id: randomUUID(),
+            acte_id: acte.id,
+            langue: p.la_langue,
+            expire_le: new Date(Date.now() + 7 * 86400000).toISOString(),
+            a_livrer: true,
+            ferme: false,
+          }
+          acces.push(ouvert)
+          resultat = ouvert.id
+        } else resultat = null
+      } else if (chemin.endsWith('/rpc/acces_actes_a_livrer')) {
+        assert.equal(roleDeLaRequete(req), 'serveur', 'Seul le serveur lit les liens a envoyer')
+        resultat = acces
+          .filter((a) => a.a_livrer && !a.ferme && (!p.le_id || a.id === p.le_id))
+          .map((a) => ({ id: a.id, langue: a.langue, expire_le: a.expire_le, acte_id: a.acte_id }))
+      } else if (chemin.endsWith('/rpc/mettre_acces_acte_en_file')) {
+        assert.equal(roleDeLaRequete(req), 'serveur', 'Seul le serveur met un lien en file')
+        // Le courriel entre en file et l'intention s'efface, d'un seul geste.
+        const attendu = acces.find((a) => a.id === p.identifiant && a.a_livrer && !a.ferme)
+        resultat = Boolean(attendu)
+        if (attendu) {
+          attendu.a_livrer = false
+          courriels.push(ouvrirCourriel(p))
+        }
+      } else if (chemin.endsWith('/rpc/actes_de_mon_acces')) {
+        const ouvert = accesDeLaRequete(req)
+        resultat =
+          ouvert && acte?.etape === 'archive'
+            ? [
+                {
+                  id: acte.id,
+                  modele: acte.modele,
+                  agence: 'Agence fictive',
+                  archive_le: acte.archive_le,
+                  conserver_jusqu_au: acte.conserver_jusqu_au,
+                  environnement: demande.environnement,
+                  expire_le: ouvert.expire_le,
+                },
+              ]
+            : []
+      } else if (chemin.endsWith('/rpc/fermer_mon_acces_acte')) {
+        const ouvert = accesDeLaRequete(req)
+        resultat = Boolean(ouvert)
+        if (ouvert) ouvert.ferme = true
+      } else if (chemin.endsWith('/rpc/annoncer_bail_acte')) {
         // Comme la 0107 : l'annonce ne se change plus une fois l'acte valide.
         resultat = ['preparation', 'a_valider'].includes(acte.etape) && p.attendu !== null
         if (resultat) acte.bail_attendu = p.attendu
@@ -326,9 +477,12 @@ export function fixtureActes(dossier, cleMaitresse) {
         if (resultat) bail.confirme_le ??= new Date().toISOString()
       } else if (chemin.endsWith('/rpc/lire_bail_remis')) {
         const bail = baux.find((b) => b.id === p.le_bail)
-        // Le garant ne lit qu'un bail confirme ; l'agence lit aussi son depot en cours.
+        // Le garant ne lit qu'un bail confirme, sous son lien comme sous un acces
+        // durable ; l'agence lit aussi son depot en cours.
         resultat =
-          bail && (bail.confirme_le || roleDeLaRequete(req) !== 'porteur_lien')
+          bail &&
+          lisible(req, bail.acte_id) &&
+          (bail.confirme_le || !['porteur_lien', 'porteur_acte'].includes(roleDeLaRequete(req)))
             ? {
                 bail: {
                   id: bail.id,
@@ -343,7 +497,7 @@ export function fixtureActes(dossier, cleMaitresse) {
             : null
       } else if (chemin.endsWith('/rpc/baux_de_l_acte'))
         resultat = baux
-          .filter((b) => b.confirme_le)
+          .filter((b) => b.confirme_le && lisible(req, b.acte_id))
           .map((b) => ({
             id: b.id,
             empreinte: b.empreinte,
@@ -353,25 +507,22 @@ export function fixtureActes(dossier, cleMaitresse) {
             ouvertures: b.ouvertures,
           }))
       else if (chemin.endsWith('/rpc/journaliser_ouverture_bail')) {
-        const bail = baux.find((b) => b.id === p.le_bail && b.confirme_le)
+        const role = roleDeLaRequete(req)
+        const bail = baux.find(
+          (b) => b.id === p.le_bail && b.confirme_le && lisible(req, b.acte_id),
+        )
         resultat = Boolean(bail)
-        // Seule l'ouverture sous le lien du garant vaut remise ; l'agence ne fait que consulter.
-        if (bail && roleDeLaRequete(req) === 'porteur_lien') {
+        // Seule l'ouverture par le garant vaut remise, sous son lien ou sous un
+        // acces durable ; l'agence ne fait que consulter.
+        if (bail && ['porteur_lien', 'porteur_acte'].includes(role)) {
           bail.ouvert_le ??= new Date().toISOString()
           bail.ouvertures += 1
         } else if (bail) bail.consultations += 1
+        if (bail) lectures.push({ quoi: 'bail', role, acces: accesDeLaRequete(req)?.id ?? null })
       } else if (chemin.endsWith('/rpc/langues_courriels')) resultat = []
       else if (chemin.endsWith('/rpc/mettre_courriel_en_file')) {
         assert.equal(roleDeLaRequete(req), 'serveur', 'Seul le serveur met un courriel en file')
-        const octets = Buffer.from(p.chiffre, 'base64')
-        const dechiffre = createDecipheriv('aes-256-gcm', cleMaitresse, octets.subarray(0, 12))
-        dechiffre.setAuthTag(octets.subarray(12, 28))
-        courriels.push({
-          identifiant: p.identifiant,
-          ...JSON.parse(
-            Buffer.concat([dechiffre.update(octets.subarray(28)), dechiffre.final()]).toString(),
-          ),
-        })
+        courriels.push(ouvrirCourriel(p))
         resultat = true
       } else if (chemin.endsWith('/rpc/valider_acte_signature')) {
         assert.equal(p.empreinte, demande.empreinte_acte)
@@ -763,6 +914,14 @@ export async function parcourirActes(page, site, dossier, moteur, largeur, fixtu
     // L'acte valide, l'annonce ne se change plus : il ne reste que le depot d'un autre bail.
     assert.equal(await remise.getByRole('button', { name: /^(Remettre|Annoncer)/ }).count(), 0)
     await deposer.waitFor()
+    // Le garant retrouve son acte par son adresse, sans le lien de son dossier (0108).
+    await parcourirAccesActe(page, site, id, moteur, largeur, fixture, visiter, {
+      originaux,
+      bail,
+      depose,
+      telecharger,
+      sectionTitree,
+    })
     for (const chemin of ['/espace/archives', '/espace/facturation']) {
       await visiter(chemin, chemin.endsWith('archives') ? 'archives' : 'facturation')
       await page.locator('h1').waitFor()

@@ -1,6 +1,7 @@
 import 'server-only'
 import { contexteAgence } from '@/lib/agences/contexte'
 import { capaciteDepuisCookies, clientPorteurDeLien } from '@/lib/acces/session'
+import { clientPorteurActe, jetonAccesActeDepuisCookies } from '@/lib/acces/acte'
 import { dossierActe } from './parcours-types'
 import { ouvrirContexteActe } from './parcours'
 import { ouvrirFichierActe } from './archive-format'
@@ -18,7 +19,13 @@ const ENTETES_PDF = {
   'Referrer-Policy': 'no-referrer',
 }
 
-export async function accesActe(id: string, partie: 'agence' | 'garant') {
+/**
+ * Qui lit l'acte : l'agence, le garant sous le lien de son dossier, ou le
+ * garant sous un acces durable (0108), quand le dossier n'existe plus.
+ */
+export type LecteurActe = 'agence' | 'garant' | 'acces'
+
+export async function accesActe(id: string, partie: LecteurActe) {
   z.uuid().parse(id)
   let db
   let dossier: string | undefined
@@ -29,11 +36,17 @@ export async function accesActe(id: string, partie: 'agence' | 'garant') {
       throw new Error('Acte indisponible')
     db = c.supabase
     agence = c.agence.nom
-  } else {
+  } else if (partie === 'garant') {
     const p = await capaciteDepuisCookies()
     if (!p || p.capacite.partie !== 'garant') throw new Error('Acte indisponible')
     db = clientPorteurDeLien(p.jeton)
     dossier = p.capacite.dossierId
+  } else {
+    // La signature est verifiee ici ; que l'acces ouvre encore cet acte,
+    // c'est `lire_acte_signature` qui le dit, sous le role `porteur_acte`.
+    const jeton = await jetonAccesActeDepuisCookies()
+    if (!jeton) throw new Error('Acte indisponible')
+    db = clientPorteurActe(jeton)
   }
   const r = await db.rpc('lire_acte_signature', { le_id: id })
   if (r.error) throw new Error('Acte indisponible')
@@ -52,13 +65,15 @@ export async function telechargerActe(
   requete: Request,
   id: string,
   nature: string,
-  partie: 'agence' | 'garant',
+  partie: LecteurActe,
 ) {
   const headers = ENTETES_PDF
   let cle: Buffer | undefined
   let contenu: Buffer | undefined
   try {
     const type = z.enum(['projet', 'acte', 'preuve']).parse(nature)
+    // L'acces durable rend l'acte signe et sa preuve, pas le projet.
+    if (partie === 'acces' && type === 'projet') throw new Error()
     const { db, d } = await accesActe(id, partie)
     if (type !== 'projet' && d.acte.etape !== 'archive') throw new Error()
     const f = d.fichiers.find((f) => f.nature === type && f.confirme)
@@ -104,7 +119,7 @@ export async function telechargerBail(
   requete: Request,
   id: string,
   bail: string,
-  partie: 'agence' | 'garant',
+  partie: LecteurActe,
 ) {
   const headers = ENTETES_PDF
   let cle: Buffer | undefined
@@ -163,9 +178,9 @@ export async function telechargerAttestationBail(id: string, maintenant = new Da
       archive_le: iso(d.acte.archive_le),
       // Les declarations de l'agence, scellees avec l'acte depuis l'ADR 0025.
       declarations:
-        contexte.version === 2
-          ? { ...contexte.validite, declare_le: new Date(contexte.declare_le).toISOString() }
-          : null,
+        contexte.version === 1
+          ? null
+          : { ...contexte.validite, declare_le: new Date(contexte.declare_le).toISOString() },
       baux: baux.map((b) => ({
         empreinte: b.empreinte,
         taille: b.taille,

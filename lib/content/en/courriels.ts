@@ -98,6 +98,11 @@ export const actes: { [P in keyof typeof Fr.actes]: { sujet: string; texte: stri
     texte:
       'Your agency is handing you a copy of the lease. Come back to your space with the link you received to open it and keep a copy.',
   },
+  bailApresSignature: {
+    sujet: 'Your agency is handing you the lease',
+    texte:
+      'Your agency is handing you a copy of the lease. Come back to your space with the link you received to open it and keep a copy. If that link no longer opens, the page shown in its place offers to find your deed: the lease is there with it.',
+  },
 }
 
 export const pied = 'Cloison'

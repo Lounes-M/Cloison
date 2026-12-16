@@ -62,7 +62,7 @@ test('le projet pret a relire s annonce au garant, en differe et sans lien', asy
   }
 })
 
-test.each(['bailAvantValidation', 'bailRemis'] as const)(
+test.each(['bailAvantValidation', 'bailRemis', 'bailApresSignature'] as const)(
   'la remise du bail (%s) se dit dans la langue du garant',
   async (nature) => {
     langue = 'en'
@@ -84,6 +84,7 @@ test('un avis par acte pour le projet, un par bail pour la remise', () => {
   // Un bail remis avant ou apres la validation reste un seul courriel par bail.
   const remise = identifiantAvis({ acte, nature: 'bailRemis', bail })
   expect(identifiantAvis({ acte, nature: 'bailAvantValidation', bail })).toBe(remise)
+  expect(identifiantAvis({ acte, nature: 'bailApresSignature', bail })).toBe(remise)
   expect(remise).not.toBe(pret)
   expect(
     identifiantAvis({ acte, nature: 'bailRemis', bail: '44444444-4444-4444-8444-444444444444' }),
@@ -115,7 +116,7 @@ test('une panne ne leve jamais : l action qui previent continue', async () => {
   erreur.mockRestore()
 })
 
-test('les trois avis vouvoient et ne promettent aucune signature', () => {
+test('les avis vouvoient et ne promettent aucune signature', () => {
   for (const textes of [fr, en])
     for (const avisDeCeType of Object.values(textes)) {
       expect(avisDeCeType.sujet.length).toBeGreaterThan(10)
@@ -123,4 +124,10 @@ test('les trois avis vouvoient et ne promettent aucune signature', () => {
     }
   expect(fr.pret.texte).toContain('Rien n’est signé à cette étape')
   expect(fr.bailAvantValidation.texte).toContain('le lien que vous avez reçu')
+  // Apres la signature, l'avis dit ou aller si ce lien ne s'ouvre plus, sans
+  // porter lui-meme d'adresse.
+  expect(fr.bailApresSignature.texte).toContain('Si ce lien ne s’ouvre plus')
+  expect(fr.bailApresSignature.texte).toContain('retrouver votre acte')
+  expect(en.bailApresSignature.texte).toContain('find your deed')
+  for (const textes of [fr, en]) expect(textes.bailApresSignature.texte).not.toContain('/mon-acte')
 })

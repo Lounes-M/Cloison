@@ -98,11 +98,14 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
       throw new Error()
     let pdf: Buffer
     let position: PositionSignature
+    // La duree que l'acte enonce n'est connue que pour le modele Cloison.
+    let engagement: { jusqu_au: string | null } | null = null
     if (modele) {
       const projet = await projetDepuisDossier(supabase, p.dossier, form, utilisateur.agence.nom)
       if (!projet.ok) return { message: acte.refus[projet.motif] ?? signature.erreur }
       pdf = Buffer.from(projet.pdf)
       position = projet.signature
+      engagement = { jusqu_au: projet.jusquAu }
     } else {
       const s = saisie.parse(champs)
       pdf = Buffer.from(await (fichier as File).arrayBuffer())
@@ -115,7 +118,7 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
     }
     const id = randomUUID()
     const contexte = contexteActe.parse({
-      version: 2,
+      version: 3,
       id,
       dossier: p.dossier,
       prenom: e.prenom,
@@ -125,6 +128,7 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
       ...position,
       validite,
       declare_le: new Date().toISOString(),
+      engagement,
     })
     cle = randomBytes(32)
     const expiration = echeanceActe(d.expire_le)

@@ -23,6 +23,7 @@ export function RemiseBail({
   baux,
   etape,
   attendu,
+  racine: racineChoisie,
 }: {
   id: string
   partie: 'agence' | 'garant'
@@ -30,10 +31,12 @@ export function RemiseBail({
   baux: BailSuivi[]
   etape: DossierActe['acte']['etape']
   attendu: boolean
+  /** L'adresse de l'acte, quand le garant le lit sous un acces durable (0108). */
+  racine?: string
 }) {
   const t = choisir(langue, tFr, tEn).bail
   const agence = partie === 'agence'
-  const racine = `/${agence ? 'espace' : 'garant'}/actes/${id}`
+  const racine = racineChoisie ?? `/${agence ? 'espace' : 'garant'}/actes/${id}`
   const avantValidation = etape === 'preparation' || etape === 'a_valider'
   const instant = (iso: string) =>
     new Date(iso).toLocaleString(locale(langue), {

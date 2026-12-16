@@ -150,8 +150,14 @@ export async function cloreDepotBail(form: FormData): Promise<EtapeDepot> {
         email: ouvert.contexte.email,
         // Projet a valider : l'avis dit d'ouvrir le bail, puis de relire le
         // projet. Tant que le projet n'est pas depose, ou une fois l'acte
-        // valide, il ne parle que du bail.
-        nature: d.acte.etape === 'a_valider' ? 'bailAvantValidation' : 'bailRemis',
+        // valide, il ne parle que du bail. Acte signe : le lien du garant a
+        // pu s'eteindre avec le dossier, l'avis dit par ou revenir.
+        nature:
+          d.acte.etape === 'a_valider'
+            ? 'bailAvantValidation'
+            : d.acte.etape === 'archive'
+              ? 'bailApresSignature'
+              : 'bailRemis',
         bail: p.bail,
         ...(typeof dossier?.reference === 'string' ? { reference: dossier.reference } : {}),
       },

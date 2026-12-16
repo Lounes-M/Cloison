@@ -120,7 +120,7 @@ test('une agence non verifiee ne reserve rien', async () => {
 
 const MENTION =
   'Je m’engage en qualité de caution solidaire à payer au bailleur ce que lui doit le locataire en cas de défaillance de celui-ci, dans la limite de douze mille euros (12 000 €), et je renonce aux bénéfices de discussion et de division.'
-function engagementComplet(montant = 1200000) {
+function engagementComplet(montant = 1200000, jusquAu: string | null = null) {
   mocks.contexte.mockResolvedValue({
     etat: 'rattache',
     agence: { statut: 'verifiee', nom: 'Agence Témoin' },
@@ -151,7 +151,7 @@ function engagementComplet(montant = 1200000) {
                       solidaire: true,
                       couvre: 'loyer_charges',
                       montant_max_cents: montant,
-                      jusqu_au: null,
+                      jusqu_au: jusquAu,
                     },
             }),
           }),
@@ -251,7 +251,7 @@ test('les declarations admises sont scellees dans le contexte de l’acte', asyn
       Buffer.from(args.cle.slice(2), 'hex'),
     ).toString('utf8'),
   )
-  expect(contexte.version).toBe(2)
+  expect(contexte.version).toBe(3)
   expect(contexte.validite).toEqual({
     bailleur: 'morale',
     couverture: 'assurance',
@@ -259,6 +259,35 @@ test('les declarations admises sont scellees dans le contexte de l’acte', asyn
   })
   expect(Date.parse(contexte.declare_le)).toBeGreaterThanOrEqual(avant)
   expect(Date.parse(contexte.declare_le)).toBeLessThanOrEqual(Date.now())
+  // Le PDF vient de l'agence : Cloison ne sait pas ce qu'il dit de sa duree.
+  expect(contexte.engagement).toBeNull()
+})
+/** Le contexte scelle a la derniere reservation, relu comme le fera l'espace du garant. */
+function contexteScelle() {
+  const args = mocks.reserver.mock.calls.find(([nom]) => nom === 'preparer_acte_signature')![1] as {
+    cle: string
+    contexte: string
+  }
+  return JSON.parse(
+    ouvrir(
+      Buffer.from(args.contexte.slice(2), 'hex'),
+      Buffer.from(args.cle.slice(2), 'hex'),
+    ).toString('utf8'),
+  )
+}
+test.each([
+  ['indeterminee', null],
+  ['determinee', '2029-06-30'],
+])('le modele Cloison scelle avec l’acte la duree %s qu’il enonce', async (_, jusquAu) => {
+  // C'est ce que le garant relira sous un acces durable, le dossier une fois purge (0108).
+  engagementComplet(1200000, jusquAu)
+  const etat = await preparerActe({ message: '' }, formulaireModele())
+  expect(etat.id).toBeDefined()
+  const contexte = contexteScelle()
+  expect(contexte.version).toBe(3)
+  expect(contexte.engagement).toEqual({ jusqu_au: jusquAu })
+  // L'adresse du garant est celle du dossier : c'est elle qui recevra le lien.
+  expect(contexte.email).toBe('recette@example.invalid')
 })
 
 test('sans dire ce qu’il en est du bail, rien n’est reserve', async () => {

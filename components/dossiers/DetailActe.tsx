@@ -9,6 +9,9 @@ import { bauxDeLActe } from '@/lib/signature/bail'
 import { RemiseBail } from '@/components/dossiers/RemiseBail'
 import { ouvrirContexteActe } from '@/lib/signature/parcours'
 import { ValidationActe, RepriseActe } from '@/components/forms/FormulaireActe'
+import { CHEMIN_ESPACE_ACTE } from '@/lib/acces/acte'
+import { accesActe as accesActeFr } from '@/lib/content/acces-acte'
+import { accesActe as accesActeEn } from '@/lib/content/en/acces-acte'
 import { signature as tFr } from '@/lib/content/signature'
 import { signature as tEn } from '@/lib/content/en/signature'
 import { choisir, deuxPoints, locale } from '@/lib/i18n'
@@ -16,6 +19,7 @@ import { langueEspace } from '@/lib/langue-espace'
 export async function DetailActe({ id, partie }: { id: string; partie: 'agence' | 'garant' }) {
   const langue = await langueEspace()
   const t = choisir(langue, tFr, tEn)
+  const { rappel } = choisir(langue, accesActeFr, accesActeEn)
 
   const acces = await accesActe(id, partie).catch(() => null)
   if (!acces) notFound()
@@ -92,7 +96,7 @@ export async function DetailActe({ id, partie }: { id: string; partie: 'agence' 
           <dd className="mt-2 font-semibold tabular-nums">{contexte.telephone}</dd>
         </div>
       </dl>
-      {contexte.version === 2 ? (
+      {contexte.version !== 1 ? (
         <section className="panneau-espace mt-6">
           <h2 className="text-muted text-xs font-semibold">{t.validite.declarations}</h2>
           <dl className="mt-3 grid gap-2 text-sm leading-relaxed">
@@ -162,6 +166,21 @@ export async function DetailActe({ id, partie }: { id: string; partie: 'agence' 
           })}
         </p>
         <p className="mt-2">{t.conserve}</p>
+        {/* Le lien de garant s'eteint avec le dossier, l'acte reste conserve :
+            la porte qui le rouvrira se dit tant que le garant est encore la. */}
+        {partie === 'garant' && d.acte.etape === 'archive' ? (
+          <>
+            <p className="mt-2">{rappel.texte}</p>
+            <p>
+              <Link
+                href={CHEMIN_ESPACE_ACTE}
+                className="text-cobalt inline-flex min-h-[44px] items-center font-bold underline underline-offset-2"
+              >
+                {rappel.lien}
+              </Link>
+            </p>
+          </>
+        ) : null}
       </div>
     </div>
   )

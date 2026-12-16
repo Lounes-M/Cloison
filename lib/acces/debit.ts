@@ -20,7 +20,9 @@ import { cleMaitresse } from '@/lib/coffre/cle-maitresse'
  */
 
 /**
- * Ce qu'on limite. Les plafonds, eux, vivent dans les migrations 0008 et 0009.
+ * Ce qu'on limite. Les plafonds, eux, vivent dans les migrations : 0008 et
+ * 0009 a l'origine, 0063 pour les depots et les remises, 0108 pour l'acces
+ * durable a l'acte.
  *
  * Cette liste doit rester le miroir exact du `case` de `consommer_debit` : un
  * sujet ecrit ici et absent la-bas fait lever la base a l'execution, jamais a
@@ -31,6 +33,8 @@ export const SUJETS = [
   'connexion_agence',
   'lien_locataire',
   'lien_garant',
+  'acces_acte_ip',
+  'acces_acte',
   'ouverture_dossier',
   'depot_dossier',
   'depot_ip',

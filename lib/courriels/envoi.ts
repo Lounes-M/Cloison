@@ -24,7 +24,9 @@ export async function envoyer(
   identifiant?: string,
   repondreA?: string,
   differer = false,
-  contexte?: { db: SupabaseClient; signal?: AbortSignal; lien?: boolean },
+  // `lien` et `acces` choisissent la file atomique de leur intention : le lien
+  // d'un dossier (0037), ou celui d'un acces durable a l'acte (0108).
+  contexte?: { db: SupabaseClient; signal?: AbortSignal; lien?: boolean; acces?: boolean },
 ): Promise<boolean> {
   const destinataires = Array.isArray(a) ? a.filter(Boolean) : [a]
   if (destinataires.length === 0) return false
@@ -39,14 +41,16 @@ export async function envoyer(
       subject: sujet,
       ...(typeof texte === 'string' ? { text: texte } : { text: texte.text, html: texte.html }),
     }
-    const { data, error } = await db.rpc(
-      contexte?.lien ? 'mettre_lien_en_file' : 'mettre_courriel_en_file',
-      {
-        identifiant: id,
-        chiffre: scellerMaitresse(Buffer.from(JSON.stringify(contenu))).toString('base64'),
-      },
-    )
-    if (error || (contexte?.lien && data !== true)) return false
+    const atomique = contexte?.acces
+      ? 'mettre_acces_acte_en_file'
+      : contexte?.lien
+        ? 'mettre_lien_en_file'
+        : null
+    const { data, error } = await db.rpc(atomique ?? 'mettre_courriel_en_file', {
+      identifiant: id,
+      chiffre: scellerMaitresse(Buffer.from(JSON.stringify(contenu))).toString('base64'),
+    })
+    if (error || (atomique && data !== true)) return false
     try {
       if (!differer) await distribuerCourriels(db, id, contexte?.signal)
     } catch {

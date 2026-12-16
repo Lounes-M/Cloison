@@ -12,19 +12,27 @@ const partiesContexte = {
   x: z.number().int().min(0).max(10000),
   y: z.number().int().min(0).max(10000),
 }
+const declarationsContexte = { validite: declarationsValidite, declare_le: z.iso.datetime() }
 /**
  * Le contexte scelle avec l'acte. La version 2 ajoute les declarations de
  * l'agence sur la validite du cautionnement (`lib/acte/validite.ts`) et leur
  * date : un acte prepare avant elles reste lisible en version 1, sans
  * declarations.
+ *
+ * La version 3 ajoute la duree de l'engagement telle que l'acte l'enonce,
+ * pour la rappeler au garant quand le dossier n'existe plus (0108). Elle
+ * n'est connue que pour un acte redige depuis le modele Cloison : une date de
+ * fin, ou `null` pour une duree indeterminee. Pour un PDF apporte par
+ * l'agence, `engagement` est `null` et seul l'acte dit sa duree.
  */
 export const contexteActe = z.discriminatedUnion('version', [
   z.strictObject({ version: z.literal(1), ...partiesContexte }),
+  z.strictObject({ version: z.literal(2), ...partiesContexte, ...declarationsContexte }),
   z.strictObject({
-    version: z.literal(2),
+    version: z.literal(3),
     ...partiesContexte,
-    validite: declarationsValidite,
-    declare_le: z.iso.datetime(),
+    ...declarationsContexte,
+    engagement: z.strictObject({ jusqu_au: z.iso.date().nullable() }).nullable(),
   }),
 ])
 export const dossierActe = z.object({

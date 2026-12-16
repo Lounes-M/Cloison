@@ -121,7 +121,7 @@ export const confidentialite = {
       titre: 'For how long',
       paragraphes: [
         'A file with no document is deleted 30 days after it is opened. A file with documents is deleted three months after it is opened: documents, encryption keys, commitments and the log of viewings disappear together.',
-        'An access link is valid for seven days at most, within the life of the file, and sending it again revokes the previous one. A draft commitment is kept for seven days at most.',
+        'An access link to the file is valid for seven days at most, within the life of the file, and sending it again revokes the previous one. A draft commitment is kept for seven days at most.',
         'The history of access changes within an agency is kept for 90 days. The fingerprints used against abuse only last for their window, one hour at most. A demonstration request sent by an agency is deleted twelve months at most after it is sent.',
         'Accounting entries linked to a payment are kept for ten years, as the law requires.',
       ],
@@ -138,8 +138,8 @@ export const confidentialite = {
       id: 'cookies',
       titre: 'Cookies and emails',
       paragraphes: [
-        'Cloison sets no advertising cookies, no audience measurement cookies and no third-party trackers. The only cookies used are strictly necessary for the service: the one that carries your access link to the file, the one that keeps an agency team member signed in, and the one that remembers the language chosen. They are exempt from consent, which is why there is no banner.',
-        'The file access cookie lasts seven days at most, the language cookie one year. You can delete them from your browser: you will then need to open your link again or sign in again.',
+        'Cloison sets no advertising cookies, no audience measurement cookies and no third-party trackers. The only cookies used are strictly necessary for the service: the one that carries your access link to the file, the one that carries a guarantor’s link to their signed deed, the one that keeps an agency team member signed in, and the one that remembers the language chosen. They are exempt from consent, which is why there is no banner.',
+        'The access cookies for the file and for the signed deed last seven days at most, the language cookie one year. You can delete them from your browser: you will then need to open your link again or sign in again.',
         'Emails sent by Cloison contain no remote image and no tracking pixel: nobody is told when they are opened. Cloison never asks for a document or a password by email.',
       ],
     },
@@ -153,6 +153,8 @@ export const confidentialite = {
       youtrust:
         'Electronic signature of the guarantee deed is entrusted to Youtrust, an electronic signature provider hosted in France, which also receives the guarantor’s phone number, needed for signing. The signed deed is kept for the period stated at the time of signing, separate from that of the supporting documents.',
     },
+    accesDurable:
+      'As long as the signed deed is kept, the guarantor can find it again from the “Find my deed” page, by entering the email address at which they were invited. To that end, Cloison keeps with the deed that address, encrypted, and a fingerprint of that address computed with a secret key: it makes it possible to find the deed without reading the address. The link is sent to the address kept with the deed, never to the one just entered. It is valid for seven days at most, and its issue as well as each opening of the deed are recorded. This processing is based on the guarantor’s legitimate interest in keeping access to the deed that binds them. The address, its fingerprint and these accesses are erased with the deed.',
     ocr: 'At the explicit request of an agency, a document other than the identity document may be read by a text recognition service (OpenRouter) to make it easier to review. This reading makes no decision and is never triggered automatically.',
     moteurDocumentaire: (hebergeur: string | null) =>
       `When they are uploaded, and each time they are viewed, documents are checked and converted into images on a server dedicated to this processing alone, ${hebergeur ? `hosted by ${hebergeur}` : 'with a hosting provider other than those named above'}. They pass through it unencrypted for the time of the processing and are not kept there.`,

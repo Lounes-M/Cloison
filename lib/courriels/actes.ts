@@ -13,11 +13,13 @@ import { composerCourriel } from './gabarit'
 /**
  * Ce que le garant apprend de son acte par courriel (migration 0107).
  *
- * Trois avis : le projet d'acte est pret a relire, le bail lui est remis
- * avant sa validation, le bail lui est remis apres. Aucun ne porte de lien :
- * le garant revient par celui qu'il tient deja. La cle de mise en file est
- * stable par acte et par bail, donc une action rejouee ne double rien, et la
- * distribution revient a la maintenance, comme pour les courriels de statut.
+ * Quatre avis : le projet d'acte est pret a relire, le bail lui est remis
+ * avant sa validation, apres elle, ou une fois l'acte signe. Aucun ne porte de
+ * lien : le garant revient par celui qu'il tient deja, et le dernier avis dit
+ * ou aller quand ce lien s'est eteint avec le dossier (migration 0108). La cle
+ * de mise en file est stable par acte et par bail, donc une action rejouee ne
+ * double rien, et la distribution revient a la maintenance, comme pour les
+ * courriels de statut.
  */
 export type AvisActe = keyof typeof tFr
 
@@ -26,7 +28,7 @@ export type AvisAuGarant = {
   dossier: string
   email: string
   nature: AvisActe
-  /** Le bail remis, pour les deux avis qui en parlent. */
+  /** Le bail remis, pour les trois avis qui en parlent. */
   bail?: string
   /** La reference du dossier, quand il existe encore. */
   reference?: string

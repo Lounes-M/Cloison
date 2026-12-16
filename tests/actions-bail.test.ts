@@ -373,7 +373,7 @@ test('la cloture fait confirmer le bail par le serveur, puis previent le garant'
 test('hors du temps de la validation, le courriel ne parle que du bail', async () => {
   // Avant le depot du projet, il n'y a encore rien a relire ; apres la
   // validation, il n'y a plus rien a valider.
-  for (const etape of ['preparation', 'valide', 'en_cours', 'archive']) {
+  for (const etape of ['preparation', 'valide', 'en_cours']) {
     mocks.prevenir.mockClear()
     reponses.lire_acte_signature = { data: lecture(etape), error: null }
     // Trois mois apres, le dossier est purge : le courriel part sans reference.
@@ -387,6 +387,21 @@ test('hors du temps de la validation, le courriel ne parle que du bail', async (
       bail,
     })
   }
+})
+
+test('une fois l acte signe, le courriel dit par ou revenir si le lien s est eteint', async () => {
+  // Le lien du garant meurt avec le dossier, l'acte reste conserve : un bail
+  // remis apres la signature peut arriver quand ce lien ne s'ouvre plus (0108).
+  reponses.lire_acte_signature = { data: lecture('archive'), error: null }
+  mocks.dossier.mockResolvedValueOnce({ data: null, error: null })
+  expect((await cloreDepotBail(form({ acte, bail }))).ok).toBe(true)
+  expect(mocks.prevenir.mock.calls[0]![1]).toEqual({
+    acte,
+    dossier,
+    email: 'garant@example.invalid',
+    nature: 'bailApresSignature',
+    bail,
+  })
 })
 
 test('un courriel qui ne se programme pas est dit a l agence, le bail reste remis', async () => {

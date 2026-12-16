@@ -50,7 +50,10 @@ export function PageConfidentialite({ langue = 'fr' }: { langue?: Langue }) {
                   ...(moteur ? [textes.facultatifs.moteurDocumentaire(moteur.hebergeur)] : []),
                   openRouter,
                   ...(facultatifs.signature
-                    ? [textes.facultatifs.signature[facultatifs.signature]]
+                    ? [
+                        textes.facultatifs.signature[facultatifs.signature],
+                        textes.facultatifs.accesDurable,
+                      ]
                     : []),
                   ...(facultatifs.ocr ? [textes.facultatifs.ocr] : []),
                   ...(facultatifs.lectureGarant ? [textes.facultatifs.lectureGarant] : []),

@@ -14,6 +14,9 @@ vi.mock('@/lib/courriels/notifications', () => ({
   livrerNotifications: async () => ({ echecs: 0 }),
 }))
 vi.mock('@/lib/courriels/livraison-liens', () => ({ livrerLiens: async () => ({ echecs: 0 }) }))
+vi.mock('@/lib/signature/acces-durable', () => ({
+  livrerAccesActes: async () => ({ echecs: 0 }),
+}))
 vi.mock('@/lib/courriels/rappels', () => ({ preparerRappels: async () => ({ echecs: 0 }) }))
 vi.mock('@/lib/courriels/fin-dossier', () => ({
   annoncerFinsDeDossier: async () => ({ echecs: 0 }),

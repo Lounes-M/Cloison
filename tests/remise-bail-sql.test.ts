@@ -446,9 +446,10 @@ describe('qui peut appeler quoi', () => {
     confirmer_morceau_bail: ['authenticated'],
     annoncer_bail_acte: ['authenticated'],
     confirmer_bail: ['serveur'],
-    lire_bail_remis: ['authenticated', 'porteur_lien'],
-    baux_de_l_acte: ['authenticated', 'porteur_lien'],
-    journaliser_ouverture_bail: ['authenticated', 'porteur_lien'],
+    // Depuis la 0108, le garant lit aussi le bail sous un acces durable.
+    lire_bail_remis: ['authenticated', 'porteur_lien', 'porteur_acte'],
+    baux_de_l_acte: ['authenticated', 'porteur_lien', 'porteur_acte'],
+    journaliser_ouverture_bail: ['authenticated', 'porteur_lien', 'porteur_acte'],
     acces_morceau_bail: ['archive_signature'],
   }
   const roles = [
@@ -459,6 +460,7 @@ describe('qui peut appeler quoi', () => {
     'depot_piece',
     'service_role',
     'archive_signature',
+    'porteur_acte',
   ]
   for (const fonction of Object.keys(appels) as (keyof typeof appels)[])
     test(`${fonction} n est ouverte qu a ${ouverts[fonction].join(' et ')}`, async () => {
