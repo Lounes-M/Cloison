@@ -2,6 +2,7 @@ import { surveillerAudience, verifierDetectionAudience } from './verifier-absenc
 import { parcourirProduit } from './parcours-produit-navigateur.mjs'
 import { parcourirActes } from './parcours-actes-navigateur.mjs'
 import { parcourirCandidature } from './parcours-candidature-navigateur.mjs'
+import { parcourirDeparts } from './parcours-departs-navigateur.mjs'
 import assert from 'node:assert/strict'
 import { mkdir, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -123,6 +124,7 @@ export async function parcourirInterface(
   simulerPanne,
   actes,
   candidature,
+  departs,
 ) {
   const audience = surveillerAudience(page)
   const routesVues = new Set()
@@ -315,6 +317,8 @@ export async function parcourirInterface(
   await visiter(`/espace/colocations/${id}`, 'colocation')
   await page.getByRole('link', { name: 'OCRFICTIF', exact: true }).waitFor()
   await page.getByText('Les parts font', { exact: false }).waitFor()
+  // Le remplacement d'un colocataire (0113), sur une colocation signee.
+  await parcourirDeparts(page, site, id, moteur, largeur, departs, visiter)
   await parcourirConsoleExploitation(page, visiter, id)
   await visiter('/espace/collaborateurs', 'collaborateurs')
   await visiter('/espace/connecteurs', 'connecteurs')

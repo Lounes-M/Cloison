@@ -37,6 +37,8 @@ import { FormulaireRattachementLogement } from '@/components/forms/FormulaireRat
 import { logements as texteLogementsFr } from '@/lib/content/logements'
 import { Icone } from '@/components/ui/Icone'
 import { contexteAgence } from '@/lib/agences/contexte'
+import { lireDeparts, sortantsParRemplacant } from '@/lib/agences/departs'
+import { jourEnLettres } from '@/components/agences/CarteCautionnement'
 import { LienApimoDuDossier } from '@/components/dossiers/RepereApimo'
 import {
   acteurs as acteursFr,
@@ -281,9 +283,18 @@ export default async function PageDossier({
 
   // La colocation du dossier (0092) : son etendue et le nombre de dossiers
   // ouverts, lus avec les droits de l'agence. Une panne ne bloque pas la fiche.
-  let coloc: { id: string; etendue: string; colocataires: number; commune: boolean } | null = null
+  let coloc: {
+    id: string
+    etendue: string
+    colocataires: number
+    commune: boolean
+    /** La date d'effet du conge note pour ce colocataire (0113). */
+    congeLe: string | null
+    /** Vrai quand ce dossier a ete ouvert a la suite du depart d'un colocataire. */
+    remplacant: boolean
+  } | null = null
   if (d.colocation_id) {
-    const [{ data: laColoc }, { data: membres }] = await Promise.all([
+    const [{ data: laColoc }, { data: membres }, departs] = await Promise.all([
       supabase
         .from('colocations')
         .select('id, etendue, solvabilite')
@@ -303,17 +314,23 @@ export default async function PageDossier({
         ])
         .gt('expire_le', new Date().toISOString())
         .limit(200),
+      lireDeparts(supabase, String(d.colocation_id)),
     ])
     if (laColoc) {
+      // Une fois la 0113 en base, le compte est le sien : les colocataires
+      // signes y restent apres la purge de leur coffre, et celui dont le
+      // depart est note n'y est plus. Sinon, le compte d'avant.
+      const lus = departs.etat === 'lu' ? departs.departs : null
       coloc = {
         id: String(laColoc.id),
         etendue: String(laColoc.etendue),
         // Le dossier d'un garant commun compte pour autant de colocataires (0094).
-        colocataires: (membres ?? []).reduce(
-          (n, m) => n + (Number(m.colocataires_garantis) || 1),
-          0,
-        ),
+        colocataires:
+          lus?.colocataires ??
+          (membres ?? []).reduce((n, m) => n + (Number(m.colocataires_garantis) || 1), 0),
         commune: laColoc.solvabilite === 'commune',
+        congeLe: lus?.membres.find((m) => m.dossier === id)?.conge_le ?? null,
+        remplacant: lus ? sortantsParRemplacant(lus).has(id) : false,
       }
     }
   }
@@ -564,6 +581,14 @@ export default async function PageDossier({
           ) : null}
           {coloc.commune ? (
             <p className="mt-1 font-medium">{texteColocation.fiche.commune}</p>
+          ) : null}
+          {coloc.congeLe ? (
+            <p className="mt-1 font-medium">
+              {texteColocation.fiche.depart(jourEnLettres(coloc.congeLe, langue))}
+            </p>
+          ) : null}
+          {coloc.remplacant ? (
+            <p className="mt-1 font-medium">{texteColocation.fiche.remplacant}</p>
           ) : null}
           <Link
             href={`/espace/colocations/${coloc.id}`}

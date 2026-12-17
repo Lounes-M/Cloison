@@ -106,6 +106,7 @@ const ligne = (o: Partial<Cautionnement> = {}): Cautionnement => ({
   motif: 'echeance',
   etat: 'en_cours',
   evenements: [],
+  colocationId: null,
   renouvelle: null,
   renouvelePar: null,
   dossierRenouvellement: null,
@@ -263,6 +264,53 @@ describe('une ligne du registre', () => {
     expect(texte(carte(ligne({ etat: 'termine', finLe: '2027-01-31' })))).toContain('Terminé')
   })
 
+  test('le conge d un colocataire donne un maximum, puis une date une fois le remplacant au bail', () => {
+    const evenement = (nature: 'conge' | 'remplacement', effet_le: string) => ({
+      id: AUTRE,
+      nature,
+      effet_le,
+      recu_le: null,
+      saisi_le: '2027-03-01T09:00:00+00:00',
+    })
+    const conge = evenement('conge', '2027-03-31')
+    const seul = texte(
+      carte(
+        ligne({
+          etat: 'en_cours',
+          finLe: '2027-09-30',
+          motif: 'fin_solidarite',
+          evenements: [conge],
+        }),
+      ),
+    )
+    expect(seul).toContain(
+      'Fin de la solidarité du colocataire sortant au plus tard le 30 septembre 2027',
+    )
+    const remplace = texte(
+      carte(
+        ligne({
+          etat: 'fin_proche',
+          finLe: '2027-04-02',
+          motif: 'fin_solidarite',
+          evenements: [conge, evenement('remplacement', '2027-04-02')],
+        }),
+      ),
+    )
+    expect(remplace).toContain('Fin de la solidarité du colocataire sortant le 2 avril 2027')
+    expect(remplace).not.toContain('au plus tard')
+    // L'echeance, la resiliation et la fin du bail ne deviennent pas des maximums.
+    expect(
+      texte(carte(ligne({ etat: 'fin_proche', finLe: '2027-04-30', motif: 'fin_bail' }))),
+    ).not.toContain('au plus tard')
+    expect(
+      texte(
+        carte(ligne({ finLe: '2027-09-30', motif: 'fin_solidarite', evenements: [conge] }), 'en'),
+      ),
+    ).toContain(
+      'End of the departing flatmate’s joint liability on 30 September 2027 at the latest',
+    )
+  })
+
   test('la duree dit d ou elle vient : de l acte, ou du dossier', () => {
     expect(texte(carte(ligne({ selon: 'dossier' })))).toContain(fr.ligne.selonDossier)
     const inconnue = texte(carte(ligne({ duree: 'inconnue', jusquAu: null, selon: null })))
@@ -367,11 +415,40 @@ describe('le cautionnement dans le suivi d un acte', () => {
       {
         acte: ID,
         evenements: [expect.objectContaining({ id: AUTRE, nature: 'fin_bail' })],
+        colocationId: null,
         duree: 'indeterminee',
         signeLe: '2026-12-16',
         aujourdHui: '2027-03-02',
       },
     ])
+  })
+
+  test('la section dit le depart du colocataire, et confie sa colocation aux saisies', () => {
+    const COLOCATION = '55555555-5555-4555-8555-555555555555'
+    const rendu = section(
+      ligne({
+        colocationId: COLOCATION,
+        etat: 'en_cours',
+        finLe: '2027-09-30',
+        motif: 'fin_solidarite',
+        evenements: [
+          {
+            id: AUTRE,
+            nature: 'conge',
+            effet_le: '2027-03-31',
+            recu_le: null,
+            saisi_le: '2027-03-01T09:00:00+00:00',
+          },
+        ],
+      }),
+    )
+    expect(texteVisible(rendu)).toContain(
+      'Fin de la solidarité du colocataire sortant au plus tard le 30 septembre 2027',
+    )
+    expect(elements(rendu, EvenementsCautionnement)[0]).toMatchObject({
+      colocationId: COLOCATION,
+      evenements: [expect.objectContaining({ nature: 'conge' })],
+    })
   })
 
   test('la section dit d ou viennent les informations de l acte', () => {

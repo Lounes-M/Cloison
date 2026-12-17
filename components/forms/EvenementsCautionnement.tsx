@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useActionState, useId, useState } from 'react'
 
 import { useSaisieRendue } from './saisie-rendue'
@@ -34,18 +35,24 @@ function Message({ etat }: { etat: EtatEvenement }) {
  * resiliation recue du garant, la fin du bail. Un evenement en vigueur par
  * nature ; pour le corriger, l'agence l'annule puis le note a nouveau.
  *
+ * Le conge du colocataire garanti et l'arrivee de son remplacant (0113) se
+ * lisent ici, mais se notent et s'annulent depuis la fiche de la colocation :
+ * ils valent pour tous les actes du colocataire a la fois.
+ *
  * `signeLe` et `aujourdHui` : des jours de Paris, donnes par le serveur, pour
  * borner les dates comme la base les bornera.
  */
 export function EvenementsCautionnement({
   acte,
   evenements,
+  colocationId = null,
   duree,
   signeLe,
   aujourdHui,
 }: {
   acte: string
   evenements: Cautionnement['evenements']
+  colocationId?: string | null
   duree: Cautionnement['duree']
   signeLe: string
   aujourdHui: string
@@ -75,6 +82,14 @@ export function EvenementsCautionnement({
       timeZone: 'UTC',
     })
   const note = (nature: 'resiliation' | 'fin_bail') => evenements.some((e) => e.nature === nature)
+  const enMots = (e: Cautionnement['evenements'][number]) =>
+    e.nature === 'conge'
+      ? t.conge(jour(e.effet_le))
+      : e.nature === 'remplacement'
+        ? t.remplacement(jour(e.effet_le))
+        : e.nature === 'resiliation' && e.recu_le
+          ? t.resiliation(jour(e.recu_le), jour(e.effet_le))
+          : t.finBail(jour(e.effet_le))
   const champ = 'border-ink bg-paper mt-2 block w-full rounded-xl border-2 px-4 py-3 font-normal'
   return (
     <>
@@ -86,18 +101,28 @@ export function EvenementsCautionnement({
               key={e.id}
               className="border-ink/15 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border px-4 py-2 text-sm leading-relaxed"
             >
-              <span className="font-semibold">
-                {e.nature === 'resiliation' && e.recu_le
-                  ? t.resiliation(jour(e.recu_le), jour(e.effet_le))
-                  : t.finBail(jour(e.effet_le))}
-              </span>
-              <form action={annuler} onSubmit={() => retenir('annulation')}>
-                <input type="hidden" name="acte" value={acte} />
-                <input type="hidden" name="evenement" value={e.id} />
-                <button type="submit" className="lien-espace" disabled={envoiAnnulation}>
-                  {envoiAnnulation ? t.annulation : t.annuler}
-                </button>
-              </form>
+              <span className="font-semibold">{enMots(e)}</span>
+              {e.nature === 'conge' || e.nature === 'remplacement' ? (
+                <span className="text-muted">
+                  {t.depuisColocation}
+                  {colocationId ? (
+                    <>
+                      {'. '}
+                      <Link className="lien-espace" href={`/espace/colocations/${colocationId}`}>
+                        {t.voirColocation}
+                      </Link>
+                    </>
+                  ) : null}
+                </span>
+              ) : (
+                <form action={annuler} onSubmit={() => retenir('annulation')}>
+                  <input type="hidden" name="acte" value={acte} />
+                  <input type="hidden" name="evenement" value={e.id} />
+                  <button type="submit" className="lien-espace" disabled={envoiAnnulation}>
+                    {envoiAnnulation ? t.annulation : t.annuler}
+                  </button>
+                </form>
+              )}
             </li>
           ))}
         </ul>

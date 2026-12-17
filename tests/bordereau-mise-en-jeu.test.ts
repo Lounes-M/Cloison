@@ -190,6 +190,37 @@ test('ce que l agence a note depuis la signature est rapporte comme sa saisie', 
   )
 })
 
+test('le depart du colocataire garanti est rapporte tel que l agence l a note, sans date calculee', () => {
+  const titre = 'Ce que l’agence a noté depuis la signature'
+  const d = {
+    ...BASE,
+    evenements: [
+      { nature: 'fin_bail' as const, effet_le: '2028-06-30', recu_le: null },
+      { nature: 'conge' as const, effet_le: '2027-03-31', recu_le: null },
+      { nature: 'remplacement' as const, effet_le: '2027-04-02', recu_le: null },
+    ],
+  }
+  expect(donneesBordereau.safeParse(d).success).toBe(true)
+  expect(rubrique(d, titre)).toEqual([
+    'Fin du bail | Le 30 juin 2028',
+    'Congé du colocataire garanti | À effet le 31 mars 2027',
+    'Nouveau colocataire au bail | Le 2 avril 2027',
+    'Ces mentions ont été saisies par l’agence. Cloison ne les a pas vérifiées.',
+  ])
+  // La fin de la solidarite est une lecture de la loi : le bordereau ne la calcule pas.
+  expect(textes(d).join(' ')).not.toMatch(/solidarité prend fin|au plus tard/u)
+  // Les quatre natures tiennent ensemble.
+  expect(
+    donneesBordereau.safeParse({
+      ...d,
+      evenements: [
+        ...d.evenements,
+        { nature: 'resiliation', effet_le: '2028-08-31', recu_le: '2027-01-10' },
+      ],
+    }).success,
+  ).toBe(true)
+})
+
 test('chaque piece est designee par son nom, sa taille et son empreinte', () => {
   const lu = rubrique(BASE, 'Les pièces de ce dossier')!
   expect(lu[0]).toMatch(
@@ -447,10 +478,10 @@ test('les donnees sont strictes : rien de plus, rien de faux', () => {
     { ...BASE, registre: { ...BASE.registre!, plafond_cents: 10.5 } },
     { ...BASE, registre: { ...BASE.registre!, revenu: 3000 } },
     { ...BASE, registre: undefined },
-    // Deux evenements au plus, d'une nature connue.
+    // Quatre evenements au plus, d'une nature connue.
     {
       ...BASE,
-      evenements: Array(3).fill({ nature: 'fin_bail', effet_le: '2027-06-30', recu_le: null }),
+      evenements: Array(5).fill({ nature: 'fin_bail', effet_le: '2027-06-30', recu_le: null }),
     },
     { ...BASE, evenements: [{ nature: 'impaye', effet_le: '2027-06-30', recu_le: null }] },
     { ...BASE, evenements: [{ nature: 'fin_bail', effet_le: '2027-06-30' }] },

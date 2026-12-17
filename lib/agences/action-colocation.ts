@@ -302,7 +302,10 @@ export async function reglerGarantCommun(
         ? t.erreurs.trop
         : /ne se modifie plus/.test(refus)
           ? t.reglages.garantFige
-          : t.reglages.impossible,
+          : // Le remplacant d'un colocataire sorti (0113) : pas plus que le sortant.
+            /deja remplace/.test(refus)
+            ? t.reglages.garantRemplacant
+            : t.reglages.impossible,
     }
   }
 

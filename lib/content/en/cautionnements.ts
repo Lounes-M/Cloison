@@ -79,8 +79,10 @@ export const cautionnements: Textes<typeof Fr> = {
     echeance: 'End of the commitment',
     resiliation: 'Termination by the guarantor',
     fin_bail: 'End of the lease',
+    fin_solidarite: 'End of the departing flatmate’s joint liability',
   },
   fin: (motif, date) => `${motif} on ${date}`,
+  finAuPlusTard: (motif, date) => `${motif} on ${date} at the latest`,
   termineAide:
     '“Ended” means the period covered by the commitment is over. Sums owed for that period may still be claimed from the guarantor. Cloison does not track payments.',
   export: {
@@ -103,6 +105,8 @@ export const cautionnements: Textes<typeof Fr> = {
       'Termination received on',
       'Termination effective on',
       'Lease ended on',
+      'Flatmate’s notice effective on',
+      'New flatmate on the lease on',
       'Signed on (UTC)',
       'Kept until (UTC)',
       'Source of the details',
@@ -122,6 +126,10 @@ export const cautionnements: Textes<typeof Fr> = {
     resiliation: (recu, effet) =>
       `Termination received from the guarantor on ${recu}, effective on ${effet}`,
     finBail: (date) => `Lease ended on ${date}`,
+    conge: (date) => `Notice of the guaranteed flatmate, effective on ${date}`,
+    remplacement: (date) => `New flatmate on the lease on ${date}`,
+    depuisColocation: 'Recorded from the flat share page',
+    voirColocation: 'Open the flat share',
     annuler: 'Cancel this entry',
     annulation: 'Cancelling…',
     annule: 'Entry cancelled.',

@@ -36,6 +36,23 @@ export function etatEnMots(
   return t.etats[c.etat]
 }
 
+/**
+ * La fin de l'engagement et sa cause, quand elle ne tient pas a la seule
+ * echeance. Le conge d'un colocataire sans remplacant note au bail (0113) ne
+ * donne qu'un maximum : la ligne le dit.
+ */
+export function finEnMots(
+  c: Pick<Cautionnement, 'motif' | 'finLe' | 'evenements'>,
+  langue: Langue,
+): string | null {
+  const t = choisir(langue, tFr, tEn)
+  if (!c.motif || c.motif === 'echeance' || !c.finLe) return null
+  const date = jourEnLettres(c.finLe, langue)
+  return c.motif === 'fin_solidarite' && !c.evenements.some((e) => e.nature === 'remplacement')
+    ? t.finAuPlusTard(t.motifs[c.motif], date)
+    : t.fin(t.motifs[c.motif], date)
+}
+
 /** Ce que l'acte dit de l'engagement : sa nature, ce qu'il couvre, son plafond. */
 export function engagementEnMots(c: Pick<Cautionnement, 'registre'>, langue: Langue): string {
   const t = choisir(langue, tFr, tEn).ligne
@@ -102,10 +119,8 @@ export function CarteCautionnement({ c, langue }: { c: Cautionnement; langue: La
           <Repere as="p" ton={tons[c.etat]} className="mt-2 text-sm">
             {etatEnMots(c, langue)}
           </Repere>
-          {c.motif && c.motif !== 'echeance' && c.finLe ? (
-            <p className="mt-1 text-sm leading-relaxed">
-              {t.fin(t.motifs[c.motif], jourEnLettres(c.finLe, langue))}
-            </p>
+          {finEnMots(c, langue) ? (
+            <p className="mt-1 text-sm leading-relaxed">{finEnMots(c, langue)}</p>
           ) : null}
         </div>
       </div>

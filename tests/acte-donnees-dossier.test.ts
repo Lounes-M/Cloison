@@ -24,6 +24,9 @@ const base = {
   /** Les lectures a faire echouer : « table.colonne=valeur » du premier filtre. */
   pannes: new Set<string>(),
   lectures: [] as string[],
+  /** Ce que rend `departs_de_la_colocation` (0113), et les appels qu'elle a recus. */
+  departs: null as unknown,
+  appels: [] as unknown[][],
 }
 
 /** Une base en memoire qui applique les filtres que le module pose vraiment. */
@@ -52,7 +55,14 @@ function requete(table: 'dossiers' | 'engagements' | 'colocations') {
   }
   return q
 }
-const supabase = { from: requete } as unknown as SupabaseClient
+const supabase = {
+  from: requete,
+  rpc: async (...appel: unknown[]) => {
+    base.appels.push(appel)
+    if (base.departs instanceof Error) throw base.departs
+    return base.departs
+  },
+} as unknown as SupabaseClient
 
 const SAISIE: Record<string, string> = {
   civilite: 'madame',
@@ -115,6 +125,8 @@ beforeEach(() => {
   base.colocations = []
   base.pannes = new Set()
   base.lectures = []
+  base.departs = { data: { colocataires: 2, membres: [] }, error: null }
+  base.appels = []
 })
 
 test('assemble la saisie de l agence et l engagement du garant', async () => {
@@ -366,4 +378,110 @@ test('la colocation propre au dossier prime : le principal n est pas relu', asyn
   base.dossiers[0]!.dossier_principal = principal
   expect(await lire()).toMatchObject({ ok: true })
   expect(base.lectures).not.toContain(`dossiers.id=${principal}`)
+})
+
+/** Un colocataire signe, tel que la base le rend parmi les departs (0113). */
+const signe = (dossier: string, champs: Record<string, unknown> = {}) => ({
+  dossier,
+  garantis: 1,
+  actes: 1,
+  signe_le: '2026-06-01',
+  conge_le: null,
+  remplace_le: null,
+  fin_le: null,
+  au_plus_tard: null,
+  places: 0,
+  remplacants: [],
+  ...champs,
+})
+const sorti = (dossier: string, champs: Record<string, unknown> = {}) =>
+  signe(dossier, {
+    conge_le: '2027-03-31',
+    fin_le: '2027-09-30',
+    au_plus_tard: '2027-09-30',
+    places: 1,
+    ...champs,
+  })
+const departs = (...membres: unknown[]) =>
+  (base.departs = { data: { colocataires: 3, membres }, error: null })
+const TIERS = '55555555-5555-4555-8555-555555555555'
+
+/** Trois colocataires signes ou pris : le dossier lu, son voisin, et un tiers. */
+function colocationDeTrois() {
+  colocation('loyer_entier')
+  base.dossiers.push(dossier({ id: TIERS, colocation_id: coloc, statut: 'signe' }))
+}
+
+test('les departs de la colocation du dossier sont lus, une fois', async () => {
+  colocationDeTrois()
+  expect(await lire()).toMatchObject({ ok: true, donnees: { colocation: { colocataires: 3 } } })
+  expect(base.appels).toEqual([['departs_de_la_colocation', { la_colocation: coloc }]])
+})
+
+test('hors colocation, les departs ne sont pas lus', async () => {
+  expect(await lire()).toMatchObject({ ok: true, donnees: { colocation: null } })
+  expect(base.appels).toEqual([])
+})
+
+test('l acte du remplacant ne compte plus le colocataire dont le depart est note', async () => {
+  colocationDeTrois()
+  departs(sorti(TIERS, { remplacants: [id], places: 0 }), signe(voisin))
+  expect(await lire()).toMatchObject({
+    ok: true,
+    donnees: { colocation: { colocataires: 2, etendue: 'loyer_entier' } },
+  })
+})
+
+test('un colocataire signe qui reste compte toujours', async () => {
+  colocationDeTrois()
+  departs(signe(TIERS), signe(voisin))
+  expect(await lire()).toMatchObject({ ok: true, donnees: { colocation: { colocataires: 3 } } })
+})
+
+test('le garant commun qui sort emporte tous les colocataires qu il couvrait', async () => {
+  colocation()
+  base.dossiers.push(
+    dossier({ id: TIERS, colocation_id: coloc, statut: 'signe', colocataires_garantis: 3 }),
+  )
+  // Sans depart : un, un, et trois.
+  expect(await lire()).toMatchObject({ ok: true, donnees: { colocation: { colocataires: 5 } } })
+  departs(sorti(TIERS, { garantis: 3, places: 2, remplacants: [id] }))
+  expect(await lire()).toMatchObject({ ok: true, donnees: { colocation: { colocataires: 2 } } })
+})
+
+test('le remplacant seul pris ne fait pas encore un bail a plusieurs', async () => {
+  colocation()
+  // Le voisin signe est celui qui sort : il ne reste que le dossier lu.
+  departs(sorti(voisin, { remplacants: [id], places: 0 }))
+  expect(await lire()).toEqual({ ok: false, motif: 'colocation' })
+})
+
+test('avant la 0113, la base ne connait pas les departs : le compte est celui d avant', async () => {
+  colocationDeTrois()
+  base.departs = { data: null, error: { code: 'PGRST202', message: 'introuvable' } }
+  expect(await lire()).toMatchObject({ ok: true, donnees: { colocation: { colocataires: 3 } } })
+})
+
+test.each([
+  ['une panne de la base', { data: null, error: { code: '57014', message: 'trop long' } }],
+  ['une lecture fermee a cette session', { data: null, error: null }],
+  ['une structure inattendue', { data: { membres: 'aucun' }, error: null }],
+  ['un appel qui leve', new Error('reseau')],
+])('des departs illisibles (%s) refusent l acte plutot que de mal compter', async (_n, reponse) => {
+  colocationDeTrois()
+  base.departs = reponse
+  expect(await lire()).toEqual({ ok: false, motif: 'colocation' })
+})
+
+test('le second garant du remplacant compte comme lui', async () => {
+  base.colocations = [{ id: coloc, etendue: 'part' }]
+  base.dossiers = [
+    dossier({ dossier_principal: principal }),
+    dossier({ id: principal, colocation_id: coloc }),
+    dossier({ id: voisin, colocation_id: coloc, statut: 'signe' }),
+    dossier({ id: TIERS, colocation_id: coloc, statut: 'signe' }),
+  ]
+  departs(sorti(TIERS, { remplacants: [principal], places: 0 }))
+  expect(await lire()).toMatchObject({ ok: true, donnees: { colocation: { colocataires: 2 } } })
+  expect(base.appels).toEqual([['departs_de_la_colocation', { la_colocation: coloc }]])
 })

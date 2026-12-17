@@ -1,6 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { dossiersSortis, lireDeparts } from '@/lib/agences/departs'
 import { donneesActe, type DonneesActe } from './modele-cautionnement'
 
 /**
@@ -134,20 +135,27 @@ export async function donneesDepuisDossier(
     garantis = Number(p?.colocataires_garantis) || 1
   }
   if (idColocation) {
-    const [{ data: c, error: ce }, { data: pris, error: ne }] = await Promise.all([
+    const [{ data: c, error: ce }, { data: pris, error: ne }, departs] = await Promise.all([
       supabase.from('colocations').select('etendue').eq('id', idColocation).maybeSingle(),
       supabase
         .from('dossiers')
-        .select('colocataires_garantis')
+        .select('id,colocataires_garantis')
         .eq('colocation_id', idColocation)
         .in('statut', ['transmis', 'signe'])
         .limit(200),
+      lireDeparts(supabase, idColocation),
     ])
+    // Le colocataire dont le depart est note (0113) ne compte plus au bail que
+    // decrit l'acte de son remplacant. `absent` : la base d'avant la 0113, ou
+    // aucun depart n'existe. Toute autre lecture manquee est un refus : mieux
+    // vaut cela qu'un acte qui compterait un colocataire de trop.
+    if (departs.etat !== 'lu' && departs.etat !== 'absent')
+      return { ok: false, motif: 'colocation' }
+    const sortis = departs.etat === 'lu' ? dossiersSortis(departs.departs) : new Set<string>()
     // Le dossier d'un garant commun compte pour autant de colocataires.
-    const colocataires = (pris ?? []).reduce(
-      (n, p) => n + (Number(p.colocataires_garantis) || 1),
-      0,
-    )
+    const colocataires = (pris ?? [])
+      .filter((p) => !sortis.has(String(p.id)))
+      .reduce((n, p) => n + (Number(p.colocataires_garantis) || 1), 0)
     // Une colocation dont un seul colocataire est pris n'est pas encore un
     // bail a plusieurs : l'agence prend les autres dossiers d'abord.
     if (ce || ne || !c || colocataires < 2) return { ok: false, motif: 'colocation' }

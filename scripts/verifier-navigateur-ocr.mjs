@@ -4,6 +4,7 @@ import {
   parcourirReutilisation,
 } from './parcours-reutilisation-navigateur.mjs'
 import { fixtureCandidature } from './parcours-candidature-navigateur.mjs'
+import { fixtureDeparts } from './parcours-departs-navigateur.mjs'
 import { parcourirBrouillon } from './parcours-brouillon-navigateur.mjs'
 import { parcourirOcrSelectif } from './parcours-ocr-selectif.mjs'
 import { parcourirDepot } from './parcours-depot-navigateur.mjs'
@@ -83,6 +84,7 @@ let jeuCodes = null,
 const reutilisation = await fixtureReutilisation(id)
 const actes = fixtureActes(id, cleFictive)
 const candidature = fixtureCandidature(id)
+const departs = fixtureDeparts(id)
 const api = createServer(async (req, res) => {
   if (lenteur) await new Promise((r) => setTimeout(r, lenteur))
   const blocs = []
@@ -91,6 +93,7 @@ const api = createServer(async (req, res) => {
   if (actes.traiter(req, res, brut)) return
   if (reutilisation.traiter(req, res, brut)) return
   if (candidature.traiter(req, res, brut)) return
+  if (departs.traiter(req, res, brut)) return
   const entree = blocs.length ? JSON.parse(brut.toString('utf8')) : {}
   res.setHeader('Content-Type', 'application/json')
   const url = new URL(req.url, 'http://127.0.0.1'),
@@ -744,6 +747,7 @@ try {
             },
             actes,
             candidature,
+            departs,
           )
           await parcourirBrouillon(page, relais.site, moteur, largeur, {
             reinitialiser: () => {

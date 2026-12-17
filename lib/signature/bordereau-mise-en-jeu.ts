@@ -77,12 +77,12 @@ export const donneesBordereau = z.strictObject({
   evenements: z
     .array(
       z.strictObject({
-        nature: z.enum(['resiliation', 'fin_bail']),
+        nature: z.enum(['resiliation', 'fin_bail', 'conge', 'remplacement']),
         effet_le: jour,
         recu_le: jour.nullable(),
       }),
     )
-    .max(2),
+    .max(4),
   /** Les fichiers de l'archive, hors ce bordereau. */
   pieces: z
     .array(
@@ -235,7 +235,19 @@ export function redigerBordereau(
               libelle: 'Résiliation reçue de la caution',
               valeur: `Notification reçue le ${e.recu_le ? dateLongue(e.recu_le) : 'date non saisie'}, à effet le ${dateLongue(e.effet_le)}`,
             }
-          : { type: 'champ', libelle: 'Fin du bail', valeur: `Le ${dateLongue(e.effet_le)}` },
+          : e.nature === 'conge'
+            ? {
+                type: 'champ',
+                libelle: 'Congé du colocataire garanti',
+                valeur: `À effet le ${dateLongue(e.effet_le)}`,
+              }
+            : e.nature === 'remplacement'
+              ? {
+                  type: 'champ',
+                  libelle: 'Nouveau colocataire au bail',
+                  valeur: `Le ${dateLongue(e.effet_le)}`,
+                }
+              : { type: 'champ', libelle: 'Fin du bail', valeur: `Le ${dateLongue(e.effet_le)}` },
       )
     blocs.push({
       type: 'paragraphe',

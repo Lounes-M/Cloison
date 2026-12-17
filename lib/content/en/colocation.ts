@@ -35,6 +35,8 @@ export const colocation: Textes<typeof Fr> = {
     fige: 'A file has already been accepted: affordability can no longer be changed.',
     garantFige:
       'This file has been accepted, or its guarantor has already written their statement: the shared guarantor can no longer be changed.',
+    garantRemplacant:
+      'Together, the replacements’ guarantors cannot cover more flatmates than the departing flatmate’s guarantor did.',
   },
   entete: (total, n) => `${euros(total)} total rent, ${n} flatmate${n > 1 ? 's' : ''}`,
   logement: 'Property',
@@ -56,11 +58,82 @@ export const colocation: Textes<typeof Fr> = {
     sansLoyer: 'To be entered',
     partis: 'Declined or closed files',
     garantis: (n) => `Guarantor shared by ${n} flatmates`,
+    depart: (date) => `Departure recorded: notice effective on ${date}`,
+    remplace: (reference) => `Replaces the flatmate of file ${reference}`,
   },
   parts: {
     ecart: (somme, total) =>
       `The shares add up to ${euros(somme)} for a total rent of ${euros(total)}. Correct the rent on each file.`,
     incompletes: 'The share of some flatmates still has to be entered on their file.',
+  },
+  departs: {
+    titre: 'Departures and replacements',
+    aide: 'Is a flatmate giving notice? Record the date their notice takes effect, then open the file of their replacement: the replacement’s guarantor uploads their documents and signs a new deed. The files and deeds of the other flatmates do not change.',
+    loi: 'Every flat-share deed reproduces section VI of article 8-1 of the French law of 6 July 1989: the joint liability of the departing flatmate and that of their guarantor end on the date the notice takes effect once a new flatmate is named on the lease, and at the latest six months after that date. Cloison works out the dates below from what you record: only the lease, the notice and the law are authoritative.',
+    sansClause:
+      'Cloison does not know whether this lease contains a joint liability clause between the flatmates. If it does not, the departing flatmate and their guarantor only answer for the sums due up to the date the notice takes effect: the dates below are then a maximum.',
+    indisponible:
+      'The departures of this flat share cannot be displayed at the moment. Reload the page in a moment.',
+    membre: {
+      aucun: 'No departure recorded.',
+      sansActe:
+        'No signed deed of this flatmate is kept in your register: their departure cannot be recorded here.',
+      conge: (date) => `Notice effective on ${date}.`,
+      arrivee: (date) => `A new flatmate has been named on the lease since ${date}.`,
+      fin: (date) =>
+        `The joint liability of the departing flatmate and of their guarantor ends on ${date}.`,
+      auPlusTard: (date) =>
+        `Without a new flatmate on the lease, the joint liability of the departing flatmate and of their guarantor lapses on ${date} at the latest. Record the arrival of the replacement as soon as the lease amendment is signed: it may end it earlier.`,
+      commun: (n) =>
+        `The guarantor of this file covers ${n} flatmates, and the departure of the flatmate their deed designates ends their commitment for all of them. Open a file for the replacement, and one for each remaining flatmate who needs a guarantor again.`,
+      remplacants: 'Files opened after this departure',
+    },
+    conge: {
+      titre: 'Record their departure',
+      libelle: 'Date the notice takes effect',
+      aide: 'The last day of the notice period. It cannot come before the deed was signed.',
+      bouton: 'Record the departure',
+      succes: 'The departure is recorded on this flatmate’s deeds, in your register.',
+      refus:
+        'The departure could not be recorded. Check the date: it cannot come before the deed was signed, nor be more than two years away.',
+      annuler: 'Cancel this departure',
+      annule: 'The departure is cancelled.',
+      fige: 'This departure can no longer be cancelled while a file opened after it is in progress or signed. Decline or close that file first.',
+    },
+    arrivee: {
+      titre: 'Record the replacement’s arrival on the lease',
+      libelle: 'Date they are named on the lease',
+      aide: 'The date of the lease amendment or of the new lease that names them. A future date is refused: record it once the amendment is signed.',
+      bouton: 'Record the arrival',
+      succes: 'The replacement’s arrival on the lease is recorded.',
+      refus:
+        'The arrival could not be recorded. Check the date: it cannot come before the deed was signed, nor be in the future.',
+      annuler: 'Cancel this arrival',
+      annule: 'The arrival is cancelled.',
+    },
+    remplacant: {
+      titre: 'Open the replacement’s file',
+      aidePart:
+        'The replacement receives their link and invites their guarantor. Their share of the rent is suggested as the same as the departing flatmate’s, and can be corrected on their file.',
+      aideEntier:
+        'The replacement receives their link and invites their guarantor, who will commit to the whole rent, like the others.',
+      courriel: 'Replacement’s email address',
+      bouton: 'Send the link',
+      envoi: 'Sending…',
+      succes:
+        'The replacement’s file is open in this flat share. Their link is scheduled for sending.',
+      voir: 'Open their file',
+      horsColocation:
+        'The file is open and its tenant will receive their link, but it could not join the flat share: it remains a standalone file, in your list.',
+      adresse: 'Enter one valid email address, and only one.',
+      impossible:
+        'This flatmate cannot be replaced from this page. Reload it to see where things stand.',
+      echec: 'The replacement’s file could not be opened. Try again in a moment.',
+    },
+    envoi: 'Saving…',
+    annulation: 'Cancelling…',
+    doublon: 'This is already recorded for this flatmate. Reload the page.',
+    erreur: 'Saving failed. Try again in a moment.',
   },
   formulaire: {
     titre: 'Open a flat share',
@@ -111,9 +184,14 @@ export const colocation: Textes<typeof Fr> = {
     garantCommun: (n) =>
       `Its guarantor covers ${n} flatmates of this lease: a single deed will name them.`,
     commune: 'Affordability is assessed across the whole flat share.',
+    depart: (date) =>
+      `This flatmate’s departure is recorded: notice effective on ${date}. It is followed from the flat share page.`,
+    remplacant: 'This file replaces a flatmate who has left the lease.',
   },
   acteCommun: (n) =>
     `The guarantor of this file covers ${n} flatmates. Name the others under “Other guaranteed flatmates”: the flatmate entered under “Tenant’s first and last name” is the one whose departure ends the commitment.`,
+  acteRemplacant:
+    'This file replaces a flatmate who has left the lease: the deed counts the flatmates of the lease without the one leaving. Do not name the departing flatmate’s guarantor among the other guarantors.',
   acte: 'This file is part of a flat share. The deed will name the guaranteed flatmate and reproduce article 8-1 of the 1989 act. Enter the rent of the whole lease, and name the other flatmates’ guarantors under “Other guarantors”.',
   locataire: {
     titre: 'Flat share',

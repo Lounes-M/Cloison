@@ -49,6 +49,7 @@ function cautionnement(o: Partial<Cautionnement> = {}): Cautionnement {
     motif: 'echeance',
     etat: 'en_cours',
     evenements: [],
+    colocationId: null,
     renouvelle: null,
     renouvelePar: null,
     dossierRenouvellement: null,
@@ -63,12 +64,13 @@ const cellules = (csv: string) =>
     .split('\r\n')
     .map((l) => l.slice(1, -1).split('";"'))
 
-test('une ligne par acte, sous les vingt colonnes du registre', () => {
+test('une ligne par acte, sous les vingt-deux colonnes du registre', () => {
   const csv = csvCautionnements([cautionnement()], 'fr', maintenant)
   expect(csv.startsWith('﻿"Référence acte";"Locataire";"Logement";"Garant";')).toBe(true)
   expect(csv.endsWith('\r\n')).toBe(true)
   const [entete, ligne] = cellules(csv)
   expect(entete).toEqual([...fr.export.colonnes])
+  expect(entete).toHaveLength(22)
   expect(ligne).toEqual([
     id(1),
     'Alex Fictif',
@@ -82,6 +84,8 @@ test('une ligne par acte, sous les vingt colonnes du registre', () => {
     'En cours',
     '2029-08-31',
     'Échéance de l’engagement',
+    '',
+    '',
     '',
     '',
     '',
@@ -188,7 +192,7 @@ test('un acte d avant le registre, ou illisible, sort avec ce que la base sait',
     '2029-08-31',
     'Fin dans les 90 jours',
   ])
-  expect(ancien![17]).toBe('')
+  expect(ancien![19]).toBe('')
   expect(illisible!.slice(0, 12)).toEqual([
     id(2),
     '',
@@ -203,7 +207,75 @@ test('un acte d avant le registre, ou illisible, sort avec ce que la base sait',
     '',
     '',
   ])
-  expect(illisible![18]).toBe('sandbox')
+  expect(illisible![20]).toBe('sandbox')
+})
+
+test('le depart d un colocataire a ses deux colonnes, et son motif de fin', () => {
+  const evenement = (n: number, nature: 'conge' | 'remplacement', effet_le: string) => ({
+    id: id(n),
+    nature,
+    effet_le,
+    recu_le: null,
+    saisi_le: '2027-02-01T09:00:00+00:00',
+  })
+  const lignes = cellules(
+    csvCautionnements(
+      [
+        // Le conge seul : la fin est le maximum de la loi, six mois apres.
+        cautionnement({
+          etat: 'en_cours',
+          finLe: '2027-09-30',
+          motif: 'fin_solidarite',
+          evenements: [evenement(7, 'conge', '2027-03-31')],
+        }),
+        cautionnement({
+          id: id(2),
+          etat: 'termine',
+          finLe: '2027-04-02',
+          motif: 'fin_solidarite',
+          evenements: [
+            evenement(8, 'conge', '2027-03-31'),
+            evenement(9, 'remplacement', '2027-04-02'),
+          ],
+        }),
+      ],
+      'fr',
+      maintenant,
+    ),
+  )
+  expect(lignes[0]!.slice(12, 17)).toEqual([
+    'Résiliation reçue le',
+    'Résiliation à effet le',
+    'Fin du bail le',
+    'Congé du colocataire à effet le',
+    'Nouveau colocataire au bail le',
+  ])
+  expect(lignes[1]!.slice(10, 17)).toEqual([
+    '2027-09-30',
+    'Fin de la solidarité du colocataire sortant',
+    '',
+    '',
+    '',
+    '2027-03-31',
+    '',
+  ])
+  expect(lignes[2]!.slice(9, 17)).toEqual([
+    'Terminé',
+    '2027-04-02',
+    'Fin de la solidarité du colocataire sortant',
+    '',
+    '',
+    '',
+    '2027-03-31',
+    '2027-04-02',
+  ])
+  // Les colonnes d'avant ne bougent pas : un tableur deja branche lit les memes.
+  expect(lignes[0]!.slice(0, 15)).toEqual(fr.export.colonnes.slice(0, 15))
+  const anglais = cellules(csvCautionnements([cautionnement()], 'en', maintenant))[0]!
+  expect(anglais.slice(15, 17)).toEqual([
+    'Flatmate’s notice effective on',
+    'New flatmate on the lease on',
+  ])
 })
 
 test('un nom qui commence comme une formule devient du texte, un guillemet ne casse pas la ligne', () => {

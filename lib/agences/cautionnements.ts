@@ -37,9 +37,11 @@ const jour = z.iso.date()
 const instant = z.string().min(10).max(40)
 const hex = z.string().regex(/^\\x[a-f0-9]+$/)
 
+// `conge` et `remplacement` (0113) : le depart du colocataire que l'acte
+// designe, note depuis la fiche de sa colocation, sur chacun de ses actes.
 const evenement = z.object({
   id: z.uuid(),
-  nature: z.enum(['resiliation', 'fin_bail']),
+  nature: z.enum(['resiliation', 'fin_bail', 'conge', 'remplacement']),
   effet_le: jour,
   recu_le: jour.nullable(),
   saisi_le: instant,
@@ -57,7 +59,7 @@ export const ligneRegistre = z.object({
   duree: z.enum(['determinee', 'indeterminee', 'inconnue']),
   jusqu_au: jour.nullable(),
   fin_le: jour.nullable(),
-  motif: z.enum(['echeance', 'resiliation', 'fin_bail']).nullable(),
+  motif: z.enum(['echeance', 'resiliation', 'fin_bail', 'fin_solidarite']).nullable(),
   etat: z.enum(['en_cours', 'fin_proche', 'termine']),
   logement_id: z.uuid().nullable(),
   logement: z.string().max(200).nullable(),
@@ -65,8 +67,8 @@ export const ligneRegistre = z.object({
   renouvelle: z.uuid().nullable(),
   renouvele_par: z.uuid().nullable(),
   dossier_renouvellement: z.uuid().nullable(),
-  // Un evenement en vigueur par nature : deux au plus.
-  evenements: z.array(evenement).max(2),
+  // Un evenement en vigueur par nature : quatre au plus.
+  evenements: z.array(evenement).max(4),
 })
 export type LigneRegistre = z.infer<typeof ligneRegistre>
 
@@ -89,9 +91,12 @@ export type Cautionnement = {
   /** D'ou vient la duree : l'acte redige par Cloison, ou le dossier le jour de la signature. */
   selon: 'acte' | 'dossier' | null
   finLe: string | null
-  motif: 'echeance' | 'resiliation' | 'fin_bail' | null
+  /** `fin_solidarite` : le colocataire que l'acte designe a donne conge (0113). */
+  motif: 'echeance' | 'resiliation' | 'fin_bail' | 'fin_solidarite' | null
   etat: 'en_cours' | 'fin_proche' | 'termine'
   evenements: EvenementCautionnement[]
+  /** La colocation du dossier signe, tant qu'elle existe : le depart s'y note. */
+  colocationId: string | null
   renouvelle: string | null
   renouvelePar: string | null
   dossierRenouvellement: string | null
@@ -134,6 +139,7 @@ export function presenter(ligne: LigneRegistre, contexte?: ContexteActe | null):
     motif: ligne.motif,
     etat: ligne.etat,
     evenements: ligne.evenements,
+    colocationId: ligne.colocation_id,
     renouvelle: ligne.renouvelle,
     renouvelePar: ligne.renouvele_par,
     dossierRenouvellement: ligne.dossier_renouvellement,

@@ -33,6 +33,8 @@ export function csvCautionnements(
   const corps = lignes.map((c) => {
     const resiliation = c.evenements.find((e) => e.nature === 'resiliation')
     const finBail = c.evenements.find((e) => e.nature === 'fin_bail')
+    const conge = c.evenements.find((e) => e.nature === 'conge')
+    const remplacement = c.evenements.find((e) => e.nature === 'remplacement')
     const r = c.registre
     return [
       c.id,
@@ -58,6 +60,8 @@ export function csvCautionnements(
       resiliation?.recu_le ?? '',
       resiliation?.effet_le ?? '',
       finBail?.effet_le ?? '',
+      conge?.effet_le ?? '',
+      remplacement?.effet_le ?? '',
       utc(c.archiveLe),
       utc(c.conserverJusquAu),
       t.export.origine[r?.source ?? 'aucune'],

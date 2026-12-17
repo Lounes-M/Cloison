@@ -6,6 +6,7 @@ import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
 import { lirePrecedent } from '@/lib/agences/cautionnements'
 import { contexteAgence } from '@/lib/agences/contexte'
+import { lireDeparts, sortantsParRemplacant } from '@/lib/agences/departs'
 import { cautionnements as cautionnementsFr } from '@/lib/content/cautionnements'
 import { cautionnements as cautionnementsEn } from '@/lib/content/en/cautionnements'
 import { configurationParcours } from '@/lib/signature/configuration-parcours'
@@ -50,7 +51,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   // Garant commun (0094) : le second garant couvre les memes colocataires que
   // le premier, et son dossier lit le nombre sur le principal.
   let garantis = Number(d.colocataires_garantis) || 1
-  let enColocation = Boolean(d.colocation_id)
+  let idColocation = d.colocation_id ? String(d.colocation_id) : null
+  let colocataire = id
   if (d.dossier_principal) {
     const { data: p } = await c.supabase
       .from('dossiers')
@@ -58,8 +60,16 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       .eq('id', d.dossier_principal)
       .maybeSingle()
     garantis = Number(p?.colocataires_garantis) || 1
-    enColocation = Boolean(p?.colocation_id)
+    idColocation = p?.colocation_id ? String(p.colocation_id) : null
+    colocataire = String(d.dossier_principal)
   }
+  const enColocation = idColocation !== null
+  // Le dossier ouvert a la suite du depart d'un colocataire (0113) : l'acte ne
+  // compte plus le sortant, et l'agence est prevenue. Une lecture manquee
+  // retire la note, rien d'autre : l'acte, lui, refuse plus loin.
+  const departs = idColocation ? await lireDeparts(c.supabase, idColocation) : null
+  const remplacant =
+    departs?.etat === 'lu' && sortantsParRemplacant(departs.departs).has(colocataire)
   const texteColocation = choisir(langue, texteColocationFr, texteColocationEn)
 
   // Un dossier qui renouvelle un cautionnement (0111) reprend ce que l'acte
@@ -121,6 +131,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           {garantis > 1 ? ` ${texteColocation.acteCommun(garantis)}` : ''}
         </p>
       ) : null}
+      {remplacant ? <p className="message-info mb-6">{texteColocation.acteRemplacant}</p> : null}
       <p className="text-muted mb-6">{t.relecture}</p>
       {precedent ? (
         <p className="message-info mb-6">

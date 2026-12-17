@@ -84,8 +84,11 @@ export const cautionnements = {
     echeance: 'Échéance de l’engagement',
     resiliation: 'Résiliation par le garant',
     fin_bail: 'Fin du bail',
+    fin_solidarite: 'Fin de la solidarité du colocataire sortant',
   },
   fin: (motif: string, date: string) => `${motif} le ${date}`,
+  // Le conge d'un colocataire sans remplacant note : la loi fixe un maximum.
+  finAuPlusTard: (motif: string, date: string) => `${motif} au plus tard le ${date}`,
   termineAide:
     '« Terminé » signifie que la période couverte par l’engagement est passée. Les sommes dues pour cette période peuvent encore être réclamées à la caution. Cloison ne suit pas les paiements.',
   export: {
@@ -108,6 +111,8 @@ export const cautionnements = {
       'Résiliation reçue le',
       'Résiliation à effet le',
       'Fin du bail le',
+      'Congé du colocataire à effet le',
+      'Nouveau colocataire au bail le',
       'Signé le (UTC)',
       'Conservé jusqu’au (UTC)',
       'Origine des informations',
@@ -131,6 +136,10 @@ export const cautionnements = {
     resiliation: (recu: string, effet: string) =>
       `Résiliation reçue du garant le ${recu}, à effet le ${effet}`,
     finBail: (date: string) => `Fin du bail le ${date}`,
+    conge: (date: string) => `Congé du colocataire garanti, à effet le ${date}`,
+    remplacement: (date: string) => `Nouveau colocataire au bail le ${date}`,
+    depuisColocation: 'Noté depuis la fiche de la colocation',
+    voirColocation: 'Ouvrir la colocation',
     annuler: 'Annuler cette saisie',
     annulation: 'Annulation…',
     annule: 'Saisie annulée.',

@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
+import { jourEnLettres } from '@/components/agences/CarteCautionnement'
+import { DepartsColocation, type MembreDepart } from '@/components/forms/DepartsColocation'
 import { FormulaireColocation } from '@/components/forms/FormulaireColocation'
 import {
   FormulaireGarantCommun,
@@ -9,12 +11,14 @@ import {
 import { EnteteEspace } from '@/components/ui/EnteteEspace'
 import { Repere } from '@/components/ui/Repere'
 import { contexteAgence } from '@/lib/agences/contexte'
+import { dossiersSortis, lireDeparts, sortantsParRemplacant } from '@/lib/agences/departs'
 import { colocation as tFr } from '@/lib/content/colocation'
 import { colocation as tEn } from '@/lib/content/en/colocation'
 import { statuts as statutsEn } from '@/lib/content/en/espace'
 import { euros as eurosEn } from '@/lib/content/en/tarifs'
 import { statuts as statutsFr } from '@/lib/content/espace'
 import { euros as eurosFr } from '@/lib/content/tarifs'
+import { jourDeParis } from '@/lib/exploitation/jours-feries.mjs'
 import { choisir, locale } from '@/lib/i18n'
 import { langueEspace, titreEspace } from '@/lib/langue-espace'
 import { cn } from '@/lib/utils'
@@ -40,7 +44,9 @@ const EN_COURS = ['ouvert', 'depot_en_cours', 'complet', 'garant_insuffisant', '
  * Une colocation : ses dossiers, un par colocataire, lus avec les droits de
  * l'agence. La page ne montre rien que la fiche de chaque dossier ne montre
  * deja ; elle les reunit, et dit si les parts font bien le loyer du bail.
- * L'agence y regle aussi la solvabilite commune et le garant commun (0094).
+ * L'agence y regle aussi la solvabilite commune et le garant commun (0094),
+ * et, une fois la colocation signee, y note le depart d'un colocataire et
+ * ouvre le dossier de son remplacant (0113).
  */
 export default async function PageColocation({ params }: { params: Promise<{ id: string }> }) {
   const langue = await langueEspace()
@@ -81,8 +87,19 @@ export default async function PageColocation({ params }: { params: Promise<{ id:
   const etendue = coloc.etendue === 'loyer_entier' ? 'loyer_entier' : 'part'
   const commune = coloc.solvabilite === 'commune'
   const garantisDe = (d: Membre) => Number(d.colocataires_garantis) || 1
-  const colocataires = membres.reduce((s, d) => s + garantisDe(d), 0)
   const pris = membres.some((d) => d.statut === 'transmis' || d.statut === 'signe')
+  const signee = membres.some((d) => d.statut === 'signe')
+  // Les departs (0113) ne se lisent que sur une colocation signee : avant, il
+  // n'y en a pas. Une panne ne bloque pas la fiche, elle le dit.
+  const lecture = signee ? await lireDeparts(c.supabase, id) : null
+  const departs = lecture?.etat === 'lu' ? lecture.departs : null
+  const sortis = departs ? dossiersSortis(departs) : new Set<string>()
+  const sortantDe = departs ? sortantsParRemplacant(departs) : new Map<string, string>()
+  const congeDe = new Map(departs?.membres.map((m) => [m.dossier, m.conge_le]) ?? [])
+  // Celui dont le depart est note laisse sa place : il ne compte plus au bail.
+  const auBail = membres.filter((d) => !sortis.has(d.id))
+  const colocataires = auBail.reduce((s, d) => s + garantisDe(d), 0)
+  const placesLibres = departs?.membres.reduce((s, m) => s + m.places, 0) ?? 0
   // Le ratio commun (0094) : une panne ne bloque pas la fiche, la ligne disparait.
   let ratioCommun: number | null = null
   if (commune) {
@@ -94,9 +111,8 @@ export default async function PageColocation({ params }: { params: Promise<{ id:
     { id: string; libelle: string } | null | undefined
 
   const complets = membres.filter((d) => ['complet', 'transmis', 'signe'].includes(d.statut)).length
-  const signee = membres.some((d) => d.statut === 'signe')
-  const somme = membres.reduce((s, d) => s + Number(d.loyer_cents ?? 0), 0)
-  const sansPart = membres.some((d) => d.loyer_cents == null)
+  const somme = auBail.reduce((s, d) => s + Number(d.loyer_cents ?? 0), 0)
+  const sansPart = auBail.some((d) => d.loyer_cents == null)
   const seuil = c.agence.seuilRatio
   const fmt = (n: number) => n.toLocaleString(locale(langue), { minimumFractionDigits: 2 })
   const engagementDe = (d: Membre) =>
@@ -113,6 +129,36 @@ export default async function PageColocation({ params }: { params: Promise<{ id:
       !engagementDe(d)?.mention_saisie_le,
   )
 
+  // Ce que la section des departs montre : les dates de la base, et les
+  // libelles que cette page connait deja par le tableau.
+  const references = new Map(tous.map((d) => [d.id, d.reference]))
+  const libelleDe = new Map(tous.map((d) => [d.id, `${d.reference} · ${d.email_locataire}`]))
+  // Dans l'ordre du tableau, celui de l'ouverture des dossiers : la base, elle,
+  // rend les siens par identifiant.
+  const rangDe = new Map(tous.map((d, i) => [d.id, i]))
+  const membresDeparts: MembreDepart[] = (departs?.membres ?? [])
+    .filter((m) => libelleDe.has(m.dossier))
+    .sort((a, b) => rangDe.get(a.dossier)! - rangDe.get(b.dossier)!)
+    .map((m) => ({
+      dossier: m.dossier,
+      libelle: libelleDe.get(m.dossier)!,
+      garantis: m.garantis,
+      actes: m.actes,
+      signeLe: m.signe_le,
+      congeLe: m.conge_le,
+      remplaceLe: m.remplace_le,
+      finLe: m.fin_le,
+      auPlusTard: m.au_plus_tard,
+      places: m.places,
+      remplacants: m.remplacants
+        .filter((r) => libelleDe.has(r))
+        .map((r) => ({ id: r, libelle: libelleDe.get(r)! })),
+    }))
+  const aujourdHui = jourDeParis(new Date())
+  const dansDeuxAns = new Date(Date.parse(`${aujourdHui}T00:00:00Z`) + 731 * 86_400_000)
+    .toISOString()
+    .slice(0, 10)
+
   const lignes = (liste: Membre[]) =>
     liste.map((d) => {
       const statut = statuts[d.statut] ?? statuts.ouvert!
@@ -124,6 +170,16 @@ export default async function PageColocation({ params }: { params: Promise<{ id:
             {garantisDe(d) > 1 ? (
               <span className="text-muted block text-[13px] font-medium break-normal">
                 {t.tableau.garantis(garantisDe(d))}
+              </span>
+            ) : null}
+            {congeDe.get(d.id) ? (
+              <span className="text-muted block text-[13px] font-medium break-normal">
+                {t.tableau.depart(jourEnLettres(congeDe.get(d.id)!, langue))}
+              </span>
+            ) : null}
+            {references.has(sortantDe.get(d.id) ?? '') ? (
+              <span className="text-muted block text-[13px] font-medium break-normal">
+                {t.tableau.remplace(references.get(sortantDe.get(d.id)!)!)}
               </span>
             ) : null}
           </th>
@@ -222,7 +278,10 @@ export default async function PageColocation({ params }: { params: Promise<{ id:
         <p className="text-muted mt-1 text-[13px] font-medium">{t.decision}</p>
       </div>
 
-      {etendue === 'part' && membres.length > 0 && (sansPart || somme !== total) ? (
+      {etendue === 'part' &&
+      auBail.length > 0 &&
+      placesLibres === 0 &&
+      (sansPart || somme !== total) ? (
         <p role="status" className="outlined bg-sun mt-4 rounded-xl p-4 text-[14px] font-medium">
           {sansPart ? t.parts.incompletes : t.parts.ecart(somme, total)}
         </p>
@@ -253,6 +312,26 @@ export default async function PageColocation({ params }: { params: Promise<{ id:
           </>
         ) : null}
       </section>
+
+      {membresDeparts.length > 0 ? (
+        <section className="panneau-espace mt-8">
+          <h2 className="text-xl font-bold">{t.departs.titre}</h2>
+          <p className="text-muted mt-2 text-[14px] font-medium">{t.departs.aide}</p>
+          <p className="text-muted mt-2 text-[13px] font-medium">{t.departs.loi}</p>
+          {etendue === 'part' ? <p className="message-info mt-3">{t.departs.sansClause}</p> : null}
+          <DepartsColocation
+            colocationId={id}
+            membres={membresDeparts}
+            solidaire={etendue === 'loyer_entier'}
+            aujourdHui={aujourdHui}
+            dansDeuxAns={dansDeuxAns}
+          />
+        </section>
+      ) : lecture?.etat === 'panne' ? (
+        <p role="status" className="message-info mt-8">
+          {t.departs.indisponible}
+        </p>
+      ) : null}
 
       {!pris && membres.length > 0 ? (
         <section className="panneau-espace mt-8">

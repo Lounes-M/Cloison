@@ -46,6 +46,7 @@ const ligne = (o: Partial<Cautionnement> = {}): Cautionnement => ({
   motif: 'echeance',
   etat: 'en_cours',
   evenements: [],
+  colocationId: null,
   renouvelle: null,
   renouvelePar: null,
   dossierRenouvellement: null,

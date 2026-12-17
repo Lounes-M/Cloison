@@ -379,6 +379,22 @@ test('le garant commun se regle sur un dossier, et sa part suit', async () => {
       form({ colocation: COLOC, dossier: DOSSIER, garantis: '3' }),
     ),
   ).toEqual({ statut: 'erreur', message: t.reglages.garantFige })
+  // Le remplacant d'un colocataire sorti (0113) ne couvre pas plus que le sortant :
+  // la base le refuse, et l'agence lit pourquoi au lieu d'un « reessayez ».
+  d.refusEcriture = 'Ce colocataire est deja remplace.'
+  expect(
+    await reglerGarantCommun(
+      { statut: 'inactif' },
+      form({ colocation: COLOC, dossier: DOSSIER, garantis: '3' }),
+    ),
+  ).toEqual({ statut: 'erreur', message: t.reglages.garantRemplacant })
+  d.refusEcriture = 'Un refus que la page ne connait pas.'
+  expect(
+    await reglerGarantCommun(
+      { statut: 'inactif' },
+      form({ colocation: COLOC, dossier: DOSSIER, garantis: '3' }),
+    ),
+  ).toEqual({ statut: 'erreur', message: t.reglages.impossible })
   expect(
     await reglerGarantCommun(
       { statut: 'inactif' },

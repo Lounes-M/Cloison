@@ -183,6 +183,10 @@ test('la politique annonce le registre des cautionnements avec la signature, pas
   expect(ouvert).toContain('chiffrés avec la même clé')
   expect(ouvert).toContain('Seule cette agence les lit')
   expect(ouvert).toContain('chaque export est inscrit au journal de l’acte')
+  // Le depart d'un colocataire (0113) se note au meme registre : la politique le dit.
+  expect(ouvert).toContain(
+    'pour une colocation, la date d’effet du congé d’un colocataire et celle où son remplaçant figure au bail',
+  )
   expect(ouvert).toContain('un courriel qui ne nomme personne')
   expect(ouvert).toContain('intérêt légitime de l’agence à suivre les engagements')
   expect(ouvert).toContain('Ces informations sont effacées avec l’acte')
@@ -193,6 +197,9 @@ test('la politique annonce le registre des cautionnements avec la signature, pas
   const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
   expect(anglais).toContain('its register of guarantees')
   expect(anglais).toContain('Only that agency reads them')
+  expect(anglais).toContain(
+    'for a flat share, the date a flatmate’s notice takes effect and the date their replacement is named on the lease',
+  )
   expect(anglais).toContain('This information is erased with the deed')
 
   // La liste des donnees ne promet plus que tout reste dans le seul acte.

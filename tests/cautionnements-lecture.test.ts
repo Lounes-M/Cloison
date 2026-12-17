@@ -118,6 +118,19 @@ function ligne(o: Partial<LigneRegistre> & { contexte?: unknown } = {}): LigneRe
   }
 }
 
+/** Un evenement en vigueur, tel que la base le rend avec sa ligne. */
+function evenement(
+  nature: LigneRegistre['evenements'][number]['nature'],
+): LigneRegistre['evenements'][number] {
+  return {
+    id: randomUUID(),
+    nature,
+    effet_le: '2027-03-31',
+    recu_le: nature === 'resiliation' ? '2027-01-10' : null,
+    saisi_le: '2027-01-11T09:00:00+00:00',
+  }
+}
+
 type Reponse = { data: unknown; error: unknown }
 function base(repondre: (nom: string, args: Record<string, unknown>) => Reponse) {
   const rpc = vi.fn(async (nom: string, args: Record<string, unknown>) => repondre(nom, args))
@@ -156,10 +169,39 @@ describe('une ligne, telle que la page la montre', () => {
       motif: 'echeance',
       etat: 'en_cours',
       evenements: [],
+      colocationId: null,
       renouvelle: null,
       renouvelePar: null,
       dossierRenouvellement: null,
     } satisfies Cautionnement)
+  })
+
+  test('le depart d un colocataire se lit : ses deux natures, son motif, et sa colocation', () => {
+    const colocation = randomUUID()
+    const evenements = (['resiliation', 'fin_bail', 'conge', 'remplacement'] as const).map(
+      (nature) => evenement(nature),
+    )
+    const c = presenter(
+      ligne({
+        colocation_id: colocation,
+        motif: 'fin_solidarite',
+        fin_le: '2027-04-02',
+        etat: 'fin_proche',
+        evenements,
+      }),
+    )
+    expect(c).toMatchObject({
+      colocationId: colocation,
+      motif: 'fin_solidarite',
+      finLe: '2027-04-02',
+      etat: 'fin_proche',
+    })
+    expect(c.evenements.map((e) => e.nature)).toEqual([
+      'resiliation',
+      'fin_bail',
+      'conge',
+      'remplacement',
+    ])
   })
 
   test('un acte d avant la version 4 garde son garant, sans locataire ni logement', () => {
@@ -295,11 +337,56 @@ describe('la lecture du registre', () => {
       () => ({ data: Array.from({ length: 21 }, () => ligne()), error: null }),
     ],
     [
-      'trois evenements en vigueur',
-      () => ({ data: [{ ...ligne(), evenements: [1, 2, 3] }], error: null }),
+      // Un evenement en vigueur par nature, et quatre natures (0113).
+      'cinq evenements en vigueur',
+      () => ({
+        data: [
+          {
+            ...ligne(),
+            evenements: [
+              evenement('resiliation'),
+              evenement('fin_bail'),
+              evenement('conge'),
+              evenement('remplacement'),
+              evenement('conge'),
+            ],
+          },
+        ],
+        error: null,
+      }),
+    ],
+    [
+      'une nature d evenement inconnue',
+      () => ({
+        data: [{ ...ligne(), evenements: [{ ...evenement('conge'), nature: 'demenagement' }] }],
+        error: null,
+      }),
+    ],
+    [
+      'un motif de fin inconnu',
+      () => ({ data: [{ ...ligne(), motif: 'demenagement' }], error: null }),
     ],
   ])('%s arrete la page', async (_, reponse) => {
     await expect(lireRegistre(base(reponse), 'tous', null)).rejects.toThrow()
+  })
+
+  test('une ligne aux quatre evenements, terminee par la fin de la solidarite, passe', async () => {
+    const pleine = ligne({
+      motif: 'fin_solidarite',
+      evenements: [
+        evenement('resiliation'),
+        evenement('fin_bail'),
+        evenement('conge'),
+        evenement('remplacement'),
+      ],
+    })
+    const lu = await lireRegistre(
+      base(() => ({ data: [pleine], error: null })),
+      'tous',
+      null,
+    )
+    expect(lu.etat === 'lu' && lu.lignes[0]).toMatchObject({ motif: 'fin_solidarite' })
+    expect(lu.etat === 'lu' && lu.lignes[0]!.evenements).toHaveLength(4)
   })
 
   test('la ligne d un acte : la sienne, ou rien', async () => {

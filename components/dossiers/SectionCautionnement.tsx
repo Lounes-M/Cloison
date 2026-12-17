@@ -4,7 +4,7 @@ import {
   dureeEnMots,
   engagementEnMots,
   etatEnMots,
-  jourEnLettres,
+  finEnMots,
   SuiteCautionnement,
 } from '@/components/agences/CarteCautionnement'
 import { EvenementsCautionnement } from '@/components/forms/EvenementsCautionnement'
@@ -55,10 +55,8 @@ export function SectionCautionnement({
       >
         {etatEnMots(c, langue, maintenant)}
       </Repere>
-      {c.motif && c.motif !== 'echeance' && c.finLe ? (
-        <p className="mt-1 text-sm leading-relaxed">
-          {t.fin(t.motifs[c.motif], jourEnLettres(c.finLe, langue))}
-        </p>
+      {finEnMots(c, langue) ? (
+        <p className="mt-1 text-sm leading-relaxed">{finEnMots(c, langue)}</p>
       ) : null}
       {c.etat === 'termine' ? (
         <p className="text-muted mt-2 text-sm leading-relaxed">{t.termineAide}</p>
@@ -84,6 +82,7 @@ export function SectionCautionnement({
       <EvenementsCautionnement
         acte={c.id}
         evenements={c.evenements}
+        colocationId={c.colocationId}
         duree={c.duree}
         signeLe={jourDeParis(c.archiveLe)}
         aujourdHui={jourDeParis(maintenant)}

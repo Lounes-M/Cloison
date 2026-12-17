@@ -183,6 +183,68 @@ test('ce qui est note s affiche en toutes lettres, et sa saisie n est plus propo
   expect(screen.getAllByText(t.noter.dejaNote)).toHaveLength(2)
 })
 
+const COLOCATION = '44444444-4444-4444-8444-444444444444'
+const CONGE = {
+  id: '55555555-5555-4555-8555-555555555555',
+  nature: 'conge' as const,
+  effet_le: '2027-03-31',
+  recu_le: null,
+  saisi_le: '2027-02-01T09:00:00+00:00',
+}
+const REMPLACEMENT = {
+  id: '66666666-6666-4666-8666-666666666666',
+  nature: 'remplacement' as const,
+  effet_le: '2027-04-02',
+  recu_le: null,
+  saisi_le: '2027-04-03T09:00:00+00:00',
+}
+
+test('le depart d un colocataire se lit ici, mais se corrige depuis sa colocation', () => {
+  monter({ evenements: [CONGE, REMPLACEMENT, FIN_BAIL], colocationId: COLOCATION })
+  const [conge, remplacement, finBail] = screen.getAllByRole('listitem')
+  expect(conge!.textContent).toContain('Congé du colocataire garanti, à effet le 31 mars 2027')
+  expect(remplacement!.textContent).toContain('Nouveau colocataire au bail le 2 avril 2027')
+  for (const ligne of [conge!, remplacement!]) {
+    // Il vaut pour tous les actes du colocataire : il ne s'annule pas acte par acte.
+    expect(within(ligne).queryByRole('button')).toBeNull()
+    expect(ligne.textContent).toContain(t.depuisColocation)
+    expect(within(ligne).getByRole('link', { name: t.voirColocation })).toHaveProperty(
+      'pathname',
+      `/espace/colocations/${COLOCATION}`,
+    )
+  }
+  // La fin du bail, notee sur cet acte, garde son annulation.
+  expect(within(finBail!).getByRole('button', { name: t.annuler })).toBeDefined()
+  expect(screen.getAllByRole('button', { name: t.annuler })).toHaveLength(1)
+})
+
+test('sans colocation connue, le depart se lit sans lien', () => {
+  monter({ evenements: [CONGE] })
+  const [conge] = screen.getAllByRole('listitem')
+  expect(conge!.textContent).toContain(t.depuisColocation)
+  expect(screen.queryByRole('link', { name: t.voirColocation })).toBeNull()
+  expect(screen.queryByRole('button', { name: t.annuler })).toBeNull()
+})
+
+test('un depart note ne ferme ni la fin du bail ni la resiliation', () => {
+  monter({ evenements: [CONGE, REMPLACEMENT] })
+  expect(screen.getByRole('button', { name: t.noter.finBail.bouton })).toBeDefined()
+  expect(screen.getByRole('button', { name: t.noter.resiliation.bouton })).toBeDefined()
+  expect(screen.queryByText(t.noter.dejaNote)).toBeNull()
+})
+
+test('en anglais, le depart se lit en anglais', () => {
+  monter({ evenements: [CONGE, REMPLACEMENT], colocationId: COLOCATION }, 'en')
+  const [conge, remplacement] = screen.getAllByRole('listitem')
+  expect(conge!.textContent).toContain(
+    'Notice of the guaranteed flatmate, effective on 31 March 2027',
+  )
+  expect(remplacement!.textContent).toContain('New flatmate on the lease on 2 April 2027')
+  expect(screen.getAllByRole('link', { name: cautionnementsEn.acte.voirColocation })).toHaveLength(
+    2,
+  )
+})
+
 test('une seule nature notee laisse l autre a saisir', () => {
   monter({ evenements: [FIN_BAIL] })
   expect(screen.queryByRole('button', { name: t.noter.finBail.bouton })).toBeNull()
