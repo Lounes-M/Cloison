@@ -2,6 +2,7 @@ import { verifierConcurrenceActes } from './verifier-concurrence-actes.mjs'
 import { verifierAccesActe } from './verifier-acces-acte.mjs'
 import { verifierMesureParcours } from './verifier-mesure-parcours.mjs'
 import { verifierRegistreCautionnements } from './verifier-registre-cautionnements.mjs'
+import { verifierCandidatureComplete } from './verifier-candidature-complete.mjs'
 import { verifierReutilisationPieces } from './verifier-reutilisation-pieces.mjs'
 import { verifierBrouillonsEngagement } from './verifier-brouillons-engagement.mjs'
 import assert from 'node:assert/strict'
@@ -209,6 +210,7 @@ if (import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
       await verifierReutilisationPieces(db, process.env.PGTEST_URL)
       await verifierMesureParcours(db, connexion, adresse, secret)
       await verifierRegistreCautionnements(db, connexion, adresse, secret)
+      await verifierCandidatureComplete(db, connexion, adresse, secret)
     }
   } finally {
     await db.end()

@@ -46,6 +46,9 @@ export async function proxy(requete: NextRequest) {
   const nonce = nouveauNonce()
   const chemin = requete.nextUrl.pathname
   const remise = chemin === '/remise-donnees'
+  // La seule route qui mene hors du site (0112) : le DossierFacile d'un
+  // locataire, ouvert par son agence.
+  const versDossierFacile = /^\/espace\/dossiers\/[^/]+\/dossierfacile$/.test(chemin)
   const applicatif = estCheminApplicatif(chemin)
   const politique = politiqueAvecNonce(nonce)
   // L'espace agence et la console d'exploitation portent la meme session
@@ -116,6 +119,10 @@ export async function proxy(requete: NextRequest) {
     reponse.headers.set('Cache-Control', 'no-store')
     reponse.headers.set('Referrer-Policy', 'no-referrer')
   }
+  // Le site d'arrivee n'apprend pas d'ou l'on vient. L'en-tete se pose ici :
+  // celui qu'une route ecrit cede devant la politique generale de
+  // `next.config.ts`, pas celui du proxy.
+  if (versDossierFacile) reponse.headers.set('Referrer-Policy', 'no-referrer')
   return reponse
 }
 

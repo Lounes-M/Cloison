@@ -27,7 +27,9 @@ export async function ResteAFaireLocataire({
       ? t.attenteDecision
       : attente === 'insuffisant'
         ? t.attenteInsuffisant
-        : t.attente
+        : attente === 'garantie'
+          ? t.attenteGarantie
+          : t.attente
 
   return (
     <section aria-labelledby="reste-a-faire" className="panneau-espace mt-8">

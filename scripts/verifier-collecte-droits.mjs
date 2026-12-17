@@ -26,16 +26,33 @@ export async function verifierCollecteDroits(db, connexion) {
     await verifierEffacementPieces(db, connexion)
   }
   const f = await fixtureCollecteDroits(db)
+  // La candidature (0112) : chaque dossier a un lien DossierFacile, ouvert une
+  // fois par l'agence. Il ne sort que pour le locataire, et jamais le scelle.
+  const scelle = 'QUJD'.repeat(40)
+  await db.query(
+    `insert into public.liens_dossierfacile(dossier_id,scelle,sorte,ouvertures,ouvert_le)
+     select id,$2,'synthese',1,clock_timestamp() from unnest($1::uuid[]) id`,
+    [[f.garant, f.locataire, f.etranger], scelle],
+  )
   const r = await collecterDonneesDroits(db, f.brut)
   assert.equal(r.dossiers.length, 2)
   assert.equal(r.dossiers[0].engagement.revenu_net_mensuel_cents, '9007199254740993')
   assert.equal(r.dossiers[1].engagement, null)
   assert.equal(r.dossiers[1].pieces.length, 0)
+  assert.deepEqual(r.dossiers[0].candidature, { garantie: null, dossierfacile: null })
+  const partage = r.dossiers[1].candidature.dossierfacile
+  assert.deepEqual(
+    [r.dossiers[1].candidature.garantie, partage.sorte, partage.ouvertures],
+    [null, 'synthese', 1],
+  )
+  for (const instant of [partage.partage_le, partage.ouvert_le])
+    assert(Number.isFinite(Date.parse(instant)))
   for (const interdit of [
     'Identite tierce interdite',
     'Garant tiers interdit',
     'chemin-prive-interdit',
     f.etranger,
+    scelle,
   ])
     assert(!JSON.stringify(r).includes(interdit))
   if (['linux', 'darwin'].includes(process.platform)) {
@@ -113,7 +130,7 @@ export async function verifierCollecteDroits(db, connexion) {
     await autre.end()
   }
   console.log(
-    'OK : collecte personnelle SQL, tiers exclus, montants exacts, six roles refuses et revision concurrente detectee',
+    'OK : collecte personnelle SQL, tiers exclus, montants exacts, candidature du seul locataire sans son lien, six roles refuses et revision concurrente detectee',
   )
   await verifierPiecesDroits(db, connexion)
   await verifierCollecteBrouillons(db, connexion)

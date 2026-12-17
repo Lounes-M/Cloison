@@ -24,6 +24,7 @@ const STATUTS = new Set([
 ])
 
 export type EtapeDossier =
+  | 'garantie'
   | 'loyer'
   | 'paiement'
   | 'garant'
@@ -45,19 +46,25 @@ export type FaitsDossier = {
   garantDesigne: boolean
   agence: boolean
   demonstration: boolean
+  /**
+   * Le locataire a declare une garantie d'organisme (migration 0112) : son
+   * dossier n'attend ni garant ni pieces, c'est l'agence qui a la main.
+   */
+  garantieDeclaree?: boolean
 }
 
 /** Ce que le locataire peut encore faire, et l'ancre ou le faire. */
 export type EtapeLocataire = 'loyer' | 'paiement' | 'garant' | 'rattachement'
 
 /** Le message d'attente, quand il ne reste aucun geste. */
-export type AttenteLocataire = 'depot' | 'decision' | 'insuffisant'
+export type AttenteLocataire = 'depot' | 'decision' | 'insuffisant' | 'garantie'
 
 /**
  * La phrase du bandeau. `insuffisantSansAgence` et `rattachement` sont les
  * seules qui changent selon qu'une agence suit deja le dossier.
  */
 export type CleExplication =
+  | 'garantie'
   | 'loyer'
   | 'paiement'
   | 'garant'
@@ -91,6 +98,9 @@ export function etapeDossier(faits: FaitsDossier): EtapeDossier {
     case 'depot_en_cours':
       return 'depot'
     default:
+      // Une garantie declaree passe avant tout le reste : la base ne l'accepte
+      // que sur un dossier ouvert sans garant, et se tait alors sur le loyer.
+      if (faits.garantieDeclaree) return 'garantie'
       if (!faits.loyerDeclare) return 'loyer'
       if (faits.aRegler) return 'paiement'
       if (!faits.garantDesigne) return 'garant'
@@ -122,6 +132,7 @@ function attenteDe(etape: EtapeDossier): AttenteLocataire | null {
   if (etape === 'attente' || etape === 'depot') return 'depot'
   if (etape === 'decision') return 'decision'
   if (etape === 'insuffisant') return 'insuffisant'
+  if (etape === 'garantie') return 'garantie'
   return null
 }
 

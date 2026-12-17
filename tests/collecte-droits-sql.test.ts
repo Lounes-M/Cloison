@@ -71,6 +71,65 @@ test('la portabilite exclut les valeurs calculees et signale cette exclusion', a
   expect(r.dossiers[0]!.engagement?.calcule_le).toBeNull()
   expect(r.exclusionsTechniques).toContain('ratio_calcule')
 })
+// La candidature complete (0112) : ce que le locataire a donne lui-meme.
+const SCELLE = Buffer.from('lien-scelle-interdit'.repeat(4)).toString('base64')
+async function candidater(dossier: string, nom: string) {
+  await db.query(
+    `insert into garanties_declarees(dossier_id,organisme,nom) values($1,'autre',$2)`,
+    [dossier, nom],
+  )
+  await db.query(
+    `insert into liens_dossierfacile(dossier_id,scelle,sorte,ouvertures,ouvert_le)
+    values($1,$2,'synthese',3,clock_timestamp())`,
+    [dossier, SCELLE],
+  )
+}
+test('la candidature du locataire sort avec sa collecte, jamais avec celle du garant ni le lien', async () => {
+  const f = await fixtureCollecteDroits(db)
+  await candidater(f.locataire, 'Organisme concerne')
+  // Le dossier ou le demandeur est garant porte la candidature d'un tiers.
+  await candidater(f.garant, 'Organisme tiers interdit')
+  const r = await collecterDonneesDroits(db, f.brut)
+  expect(r.dossiers[0]!.partie).toBe('garant')
+  expect(r.dossiers[0]!.candidature).toEqual({ garantie: null, dossierfacile: null })
+  const sienne = r.dossiers[1]!.candidature
+  expect(sienne.garantie).toMatchObject({ organisme: 'autre', nom: 'Organisme concerne' })
+  expect(sienne.garantie?.declaree_le).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+  expect(sienne.dossierfacile).toMatchObject({ sorte: 'synthese', ouvertures: 3 })
+  expect(sienne.dossierfacile?.ouvert_le).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+  // Le lien reste scelle : la copie dit qu'elle ne le couvre pas.
+  const sortie = JSON.stringify(r)
+  expect(sortie).not.toContain(SCELLE)
+  expect(Object.keys(sienne.dossierfacile!).sort()).toEqual([
+    'ouvert_le',
+    'ouvertures',
+    'partage_le',
+    'sorte',
+  ])
+  expect(sortie).not.toContain('Organisme tiers interdit')
+  expect(r.sourcesNonCouvertes).toContain('lien_dossierfacile_scelle')
+  expect(r.exclusionsTechniques).toEqual([])
+})
+test('un dossier sans candidature le dit, sans refuser la collecte', async () => {
+  const f = await fixtureCollecteDroits(db)
+  const r = await collecterDonneesDroits(db, f.brut)
+  for (const dossier of r.dossiers)
+    expect(dossier.candidature).toEqual({ garantie: null, dossierfacile: null })
+})
+test('la portabilite garde ce que le locataire a donne, pas les ouvertures de l agence', async () => {
+  const f = await fixtureCollecteDroits(db, 'portabilite')
+  await candidater(f.locataire, 'Organisme concerne')
+  const r = await collecterDonneesDroits(db, f.brut)
+  const sienne = r.dossiers[1]!.candidature
+  expect(sienne.garantie).toMatchObject({ organisme: 'autre', nom: 'Organisme concerne' })
+  expect(sienne.dossierfacile).toMatchObject({
+    sorte: 'synthese',
+    ouvertures: null,
+    ouvert_le: null,
+  })
+  expect(sienne.dossierfacile?.partage_le).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+  expect(r.exclusionsTechniques).toContain('ouvertures_dossierfacile')
+})
 test('refuse toute modification des octets approuves meme si les donnees JSON sont identiques', async () => {
   const f = await fixtureCollecteDroits(db)
   await expect(collecterDonneesDroits(db, f.brut + '\n')).rejects.toThrow(

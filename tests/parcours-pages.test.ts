@@ -10,6 +10,10 @@ import { FormulaireRelanceGarant } from '@/components/forms/FormulaireRelanceGar
 import { PastillesSuivi } from '@/components/dossiers/PastillesSuivi'
 import { FriseAvancement } from '@/components/dossiers/FriseAvancement'
 import { ResteAFaireLocataire } from '@/components/dossiers/ResteAFaireLocataire'
+import { CandidatureLocataire } from '@/components/dossiers/CandidatureLocataire'
+import { FormulaireDossierFacile } from '@/components/forms/FormulaireDossierFacile'
+import { FormulaireGarantieDeclaree } from '@/components/forms/FormulaireGarantieDeclaree'
+import { candidatureComplete } from '@/lib/content/candidature-complete'
 import PageLocataire from '@/app/(porteur)/locataire/page'
 import PageGarant from '@/app/(porteur)/garant/page'
 import PageEspace from '@/app/(agence)/espace/page'
@@ -67,7 +71,10 @@ function client() {
           doublures.egal(...args)
           return chaine
         },
-        not: () => chaine,
+        not: (...args: unknown[]) => {
+          doublures.egal('not', ...args)
+          return chaine
+        },
         in: (...args: unknown[]) => {
           doublures.egal('in', ...args)
           return chaine
@@ -111,6 +118,9 @@ function client() {
       if (nom === 'dossiers_relances_epuisees' && reponses.epuises) return reponses.epuises
       if (nom === 'prochaine_relance_garant' && reponses.prochaine) return reponses.prochaine
       if (nom === 'cautionnements_a_surveiller' && reponses.surveiller) return reponses.surveiller
+      if (nom === 'ma_candidature' && reponses.candidature) return reponses.candidature
+      if (nom === 'candidatures_des_dossiers' && reponses.candidatures) return reponses.candidatures
+      if (nom === 'dossiers_a_garantie_declaree' && reponses.declares) return reponses.declares
       return { data: [], error: null }
     }),
   }
@@ -1210,4 +1220,395 @@ test('un dossier regle en depot replie le rattachement et fige le loyer', async 
   expect(texte).not.toContain('Rattache ton dossier à ton agence')
   expect(texte).not.toContain('Ton garant dépose ses pièces')
   expect(dansDetails(complet, FormulaireCandidature)).toBe(null)
+})
+
+describe('la candidature complete (0112)', () => {
+  const D1 = '11111111-1111-4111-8111-111111111111'
+  const D2 = '22222222-2222-4222-8222-222222222222'
+  const enLocataire = () =>
+    doublures.capacite.mockResolvedValue({
+      jeton: 'fictif',
+      capacite: { partie: 'locataire', dossierId: ID },
+    })
+  const dossierDAgence = (plus: Record<string, unknown> = {}) => {
+    reponses.dossiers = {
+      data: {
+        ...(reponses.dossiers!.data as object),
+        agence_id: ID,
+        loyer_cents: 90000,
+        email_garant: null,
+        ...plus,
+      },
+      error: null,
+    }
+  }
+  const lue = (plus: Record<string, unknown> = {}) => ({
+    data: { partageable: true, declarable: true, dossierfacile: null, garantie: null, ...plus },
+    error: null,
+  })
+  const de = (arbre: ReactNode, type: unknown) => elements(arbre).filter((e) => e.type === type)
+  const ancres = (arbre: ReactNode) =>
+    elements(arbre)
+      .filter((e) => e.type === 'section' && typeof e.props.id === 'string')
+      .map((e) => e.props.id)
+  /** Les liens du sommaire de la page, tels qu'elle les passe a son composant. */
+  const sommaire = (arbre: ReactNode) =>
+    (elements(arbre).find((e) => Array.isArray(e.props.liens))?.props.liens ?? []) as {
+      id: string
+      titre: string
+    }[]
+
+  test('le locataire d un dossier d agence peut partager son DossierFacile et declarer une garantie', async () => {
+    enLocataire()
+    dossierDAgence()
+    reponses.candidature = lue()
+    const page = await locataire()
+    expect(doublures.rpc).toHaveBeenCalledWith('ma_candidature', undefined)
+    expect(de(page, FormulaireDossierFacile)[0]!.props).toEqual({
+      dossierId: ID,
+      partage: null,
+      partageable: true,
+    })
+    expect(de(page, FormulaireGarantieDeclaree)[0]!.props).toEqual({
+      dossierId: ID,
+      garantie: null,
+      declarable: true,
+    })
+    // Le garant reste le parcours courant : son formulaire est toujours la.
+    expect(formulaireGarant(page)).toBeDefined()
+    expect(ancres(page)).toEqual(['logement', 'garant', 'dossierfacile'])
+    expect(sommaire(page).at(-1)).toEqual({ id: 'dossierfacile', titre: 'Dossier de locataire' })
+    const texte = texteVisible(page)
+    expect(texte).toContain(candidatureComplete.locataire.dossierfacile.garde)
+    expect(texte).toContain(candidatureComplete.locataire.dossierfacile.creer.libelle)
+    const creer = elements(page).find(
+      (e) => e.props.href === 'https://www.dossierfacile.logement.gouv.fr/',
+    )
+    expect(creer?.props).toMatchObject({ target: '_blank', rel: 'noopener noreferrer' })
+  })
+
+  test('une garantie declaree prend la place du garant : bandeau, frise et attente la disent', async () => {
+    enLocataire()
+    dossierDAgence({ loyer_cents: null })
+    reponses.candidature = lue({
+      declarable: false,
+      garantie: { organisme: 'visale', nom: null, declaree_le: '2026-12-15T23:30:00+00:00' },
+      dossierfacile: {
+        sorte: 'complet',
+        partage_le: '2026-12-14T10:00:00+00:00',
+        ouvertures: 2,
+        ouvert_le: '2026-12-16T09:00:00+00:00',
+      },
+    })
+    const page = await locataire()
+    expect(formulaireGarant(page)).toBeUndefined()
+    // Les dates sont ecrites a l'heure de Paris : 23 h 30 UTC, c'est deja le lendemain.
+    expect(de(page, FormulaireGarantieDeclaree)[0]!.props).toEqual({
+      dossierId: ID,
+      garantie: { organisme: 'visale', nom: null, declareeLe: '16 décembre 2026' },
+      declarable: false,
+    })
+    expect(de(page, FormulaireDossierFacile)[0]!.props).toEqual({
+      dossierId: ID,
+      partage: {
+        sorte: 'complet',
+        partageLe: '14 décembre 2026',
+        ouvertures: 2,
+        ouvertLe: '16 décembre 2026',
+      },
+      partageable: true,
+    })
+    const complet = await deplier(page, [FriseAvancement, ResteAFaireLocataire])
+    const texte = texteVisible(complet)
+    expect(texte).toContain(
+      'Tu as déclaré une garantie d’organisme. Ton agence le voit : la suite se décide avec elle.',
+    )
+    expect(texte).toMatch(/Garantie déclarée\s+\(\s*terminée\s*\)/)
+    expect(texte).toMatch(/Décision de l’agence\s+\(\s*en cours\s*\)/)
+    expect(texte).not.toContain('Dépôt de ton garant')
+    expect(texte).not.toContain('Acte signé')
+    expect(texte).toContain('Rien à faire de ton côté ici.')
+    // Ni le loyer ni le garant ne sont plus reclames.
+    expect(texte).not.toContain('Indique le loyer mensuel, charges comprises.')
+    expect(texte).not.toContain('Tu n’as pas encore désigné de garant')
+    expect(texte).not.toContain(candidatureComplete.locataire.dossierfacile.creer.libelle)
+  })
+
+  test('un lien deja partage reste retirable quand le dossier n en accepte plus', async () => {
+    enLocataire()
+    dossierDAgence({ statut: 'transmis', email_garant: 'garant@example.test' })
+    reponses.candidature = lue({
+      partageable: false,
+      declarable: false,
+      dossierfacile: {
+        sorte: 'synthese',
+        partage_le: '2026-12-14T10:00:00+00:00',
+        ouvertures: 0,
+        ouvert_le: null,
+      },
+    })
+    const page = await locataire()
+    expect(de(page, FormulaireDossierFacile)[0]!.props).toMatchObject({
+      partageable: false,
+      partage: { sorte: 'synthese', ouvertures: 0, ouvertLe: null },
+    })
+    expect(de(page, FormulaireGarantieDeclaree)).toEqual([])
+  })
+
+  test.each([
+    ['sans agence', { agence_id: null }],
+    ['en demonstration', { demonstration: true }],
+  ])('un dossier %s ne lit pas la candidature et ne propose rien', async (_cas, plus) => {
+    enLocataire()
+    dossierDAgence(plus)
+    reponses.candidature = lue()
+    const page = await locataire()
+    expect(doublures.rpc).not.toHaveBeenCalledWith('ma_candidature', undefined)
+    expect(de(page, FormulaireDossierFacile)).toEqual([])
+    expect(de(page, FormulaireGarantieDeclaree)).toEqual([])
+    expect(ancres(page)).not.toContain('dossierfacile')
+  })
+
+  test.each([
+    ['une panne', { data: null, error: { message: 'prive' } }],
+    ['une base qui ne connait pas encore la fonction', { data: null, error: { code: 'PGRST202' } }],
+    ['un dossier ferme a tout ajout', lue({ partageable: false, declarable: false })],
+  ])('%s : l espace du locataire s affiche comme avant', async (_cas, reponse) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    enLocataire()
+    dossierDAgence()
+    reponses.candidature = reponse as Reponse
+    const page = await locataire()
+    expect(de(page, FormulaireDossierFacile)).toEqual([])
+    expect(de(page, FormulaireGarantieDeclaree)).toEqual([])
+    expect(formulaireGarant(page)).toBeDefined()
+    expect(ancres(page)).toEqual(['logement', 'garant'])
+    vi.restoreAllMocks()
+    doublures.client.mockImplementation(client)
+  })
+
+  const candidatureAgence = (plus: Record<string, unknown> = {}) => ({
+    data: [
+      {
+        dossier_id: ID,
+        organisme: 'visale',
+        nom: null,
+        declaree_le: '2026-12-15T09:00:00+00:00',
+        sorte: 'complet',
+        partage_le: '2026-12-14T10:00:00+00:00',
+        ouvertures: 3,
+        ouvert_le: '2026-12-16T09:00:00+00:00',
+        ...plus,
+      },
+    ],
+    error: null,
+  })
+
+  test('la fiche du dossier montre la garantie declaree et ouvre le DossierFacile par sa route', async () => {
+    reponses.dossiers = {
+      data: { ...(reponses.dossiers!.data as object), activite_rappel_le: '2020-01-01T00:00:00Z' },
+      error: null,
+    }
+    reponses.candidatures = candidatureAgence()
+    const page = await dossier()
+    expect(doublures.rpc).toHaveBeenCalledWith('candidatures_des_dossiers', { les_dossiers: [ID] })
+    const bloc = de(page, CandidatureLocataire)[0]!
+    expect(bloc.props).toMatchObject({ dossierId: ID, indisponible: false })
+    // La carte du garant dit la garantie, et le dossier ne compte plus « sans nouvelles ».
+    expect(texteVisible(page)).toContain('Garantie déclarée : Visale')
+    expect(texteVisible(page)).not.toContain('pas encore désigné')
+    // Ni revenu ni ratio pour une garantie declaree : la carte n'attend rien.
+    expect(texteVisible(page)).toContain(candidatureComplete.agence.garantie.carte.solvabilite)
+    expect(texteVisible(page)).not.toContain('En attente du loyer et du revenu déclaré')
+    expect(de(page, PastillesSuivi)[0]!.props.pastilles).toEqual(['garantie_declaree'])
+    expect(sommaire(page)[0]).toEqual({ id: 'candidature', titre: 'Candidature' })
+
+    const rendu = await deplier(page, [CandidatureLocataire])
+    const texte = texteVisible(rendu)
+    const t = candidatureComplete.agence
+    expect(texte).toContain(t.garantie.declaree.visale('15 décembre 2026'))
+    expect(texte).toContain(t.garantie.limite)
+    expect(texte).toContain(t.garantie.visale.texte)
+    expect(texte).toContain(t.dossierfacile.partage.complet('14 décembre 2026'))
+    expect(texte).toContain(t.dossierfacile.ouvertures.plusieurs(3, '16 décembre 2026'))
+    const liens = elements(rendu).filter((e) => e.type === 'a')
+    const ouvrir = liens.find((e) => e.props.href === `/espace/dossiers/${ID}/dossierfacile`)
+    expect(ouvrir?.props).toMatchObject({ target: '_blank', rel: 'noopener noreferrer' })
+    const demarche = liens.find((e) => e.props.href === t.garantie.visale.href)
+    expect(demarche?.props).toMatchObject({ target: '_blank', rel: 'noopener noreferrer' })
+    // Le lien du locataire n'est ecrit nulle part dans la fiche.
+    expect(JSON.stringify(liens.map((e) => e.props.href))).not.toContain('dossierfacile.logement')
+    expect(elements(rendu).some((e) => e.type === 'section' && e.props.id === 'candidature')).toBe(
+      true,
+    )
+  })
+
+  test('un garant designe garde sa carte, meme avec un DossierFacile partage', async () => {
+    reponses.dossiers = {
+      data: { ...(reponses.dossiers!.data as object), email_garant: 'garant@example.test' },
+      error: null,
+    }
+    reponses.candidatures = candidatureAgence({ organisme: null, declaree_le: null })
+    const page = await dossier()
+    expect(texteVisible(page)).toContain('garant@example.test')
+    expect(texteVisible(page)).not.toContain('Garantie déclarée')
+    expect(texteVisible(page)).not.toContain(candidatureComplete.agence.garantie.carte.solvabilite)
+    const texte = texteVisible(await deplier(page, [CandidatureLocataire]))
+    expect(texte).toContain(candidatureComplete.agence.dossierfacile.ouvrir)
+    expect(texte).not.toContain(candidatureComplete.agence.garantie.titre)
+  })
+
+  test('une ouverture qui echoue ramene a la fiche, qui le dit meme sans lien', async () => {
+    const page = await PageDossier({
+      params: Promise.resolve({ id: ID }),
+      searchParams: Promise.resolve({ dossierfacile: 'indisponible' }),
+    })
+    const texte = texteVisible(await deplier(page, [CandidatureLocataire]))
+    expect(texte).toContain(candidatureComplete.agence.dossierfacile.indisponible)
+    expect(texte).not.toContain(candidatureComplete.agence.dossierfacile.ouvrir)
+    expect(sommaire(page)[0]!.id).toBe('candidature')
+    const autre = await PageDossier({
+      params: Promise.resolve({ id: ID }),
+      searchParams: Promise.resolve({ dossierfacile: 'autre' }),
+    })
+    expect(texteVisible(await deplier(autre, [CandidatureLocataire]))).not.toContain(
+      candidatureComplete.agence.dossierfacile.indisponible,
+    )
+  })
+
+  test.each([
+    ['sans candidature', { data: [], error: null }],
+    ['avec une lecture en panne', { data: null, error: { message: 'prive' } }],
+    ['sur une demonstration', null],
+  ])('%s, la fiche du dossier reste celle d avant', async (_cas, reponse) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    if (reponse) reponses.candidatures = reponse as Reponse
+    else {
+      reponses.candidatures = candidatureAgence()
+      reponses.dossiers = {
+        data: { ...(reponses.dossiers!.data as object), demonstration: true },
+        error: null,
+      }
+    }
+    const page = await dossier()
+    const rendu = await deplier(page, [CandidatureLocataire])
+    expect(elements(rendu).some((e) => e.type === 'section' && e.props.id === 'candidature')).toBe(
+      false,
+    )
+    expect(texteVisible(rendu)).toContain('pas encore désigné')
+    expect(texteVisible(rendu)).not.toContain('Garantie déclarée')
+    expect(sommaire(page).map((lien) => lien.id)).not.toContain('candidature')
+    vi.restoreAllMocks()
+    doublures.client.mockImplementation(client)
+  })
+
+  const ligne = (id: string, plus: Record<string, unknown> = {}) => ({
+    id,
+    reference: `REF-${id.slice(0, 2)}`,
+    email_locataire: 'a@example.invalid',
+    statut: 'ouvert',
+    cree_le: '2026-09-01',
+    expire_le: '2099-01-01',
+    activite_rappel_le: '2020-01-01T00:00:00Z',
+    suivi: [],
+    engagements: null,
+    ...plus,
+  })
+
+  test('la liste signale les garanties declarees et porte leur pastille', async () => {
+    reponses.dossiers!.data = [ligne(D1), ligne(D2)]
+    reponses.declares = { data: [D1], error: null }
+    const arbre = elements(await PageEspace())
+    expect(doublures.rpc).toHaveBeenCalledWith('dossiers_a_garantie_declaree', undefined)
+    const pastilles = arbre.filter((e) => e.type === PastillesSuivi).map((e) => e.props.pastilles)
+    // Deux vues de la meme liste : les cartes, puis le tableau.
+    expect(pastilles).toEqual([
+      ['garantie_declaree'],
+      ['sans_nouvelles'],
+      ['garantie_declaree'],
+      ['sans_nouvelles'],
+    ])
+    const signal = arbre.find(
+      (e) =>
+        e.type === 'p' &&
+        e.props.role === 'status' &&
+        elements(e.props.children as ReactNode).some(
+          (lien) => lien.props.href === '/espace?garantie_declaree=1',
+        ),
+    )
+    expect(texteVisible(signal!.props.children as ReactNode)).toContain(
+      candidatureComplete.agence.tableau.signal(1),
+    )
+    // Le ratio d'une garantie declaree n'est pas « a venir » : il n'y en aura pas.
+    const ratios = arbre
+      .filter((e) => e.type === 'span' && typeof e.props.children === 'string')
+      .map((e) => e.props.children)
+      .filter((texte) => ['sans ratio', 'à venir'].includes(texte as string))
+    expect(ratios).toEqual(['sans ratio', 'à venir', 'sans ratio', 'à venir'])
+    // Hors filtre, la liste elle-meme n'ecarte personne.
+    expect(doublures.egal).not.toHaveBeenCalledWith('not', 'id', 'in', expect.anything())
+    expect(doublures.egal).not.toHaveBeenCalledWith('in', 'id', expect.anything())
+  })
+
+  test('sans garantie declaree, ni signal ni pastille', async () => {
+    reponses.dossiers!.data = [ligne(D1)]
+    const arbre = elements(await PageEspace())
+    expect(arbre.some((e) => e.props.href === '/espace?garantie_declaree=1')).toBe(false)
+    expect(arbre.filter((e) => e.type === PastillesSuivi)[0]!.props.pastilles).toEqual([
+      'sans_nouvelles',
+    ])
+  })
+
+  test('le filtre des garanties declarees ne garde que ces dossiers', async () => {
+    reponses.dossiers!.data = []
+    reponses.declares = { data: [D1, D2], error: null }
+    const arbre = elements(
+      await PageEspace({ searchParams: Promise.resolve({ page: '2', garantie_declaree: '1' }) }),
+    )
+    expect(doublures.egal).toHaveBeenCalledWith('in', 'id', [D1, D2])
+    expect(arbre.map((e) => e.props.href)).toContain('/espace?page=1&garantie_declaree=1')
+    expect(arbre.find((e) => e.props.name === 'garantie_declaree')?.props.defaultChecked).toBe(true)
+
+    vi.clearAllMocks()
+    reponses.declares = { data: [], error: null }
+    await PageEspace({ searchParams: Promise.resolve({ garantie_declaree: '1' }) })
+    expect(doublures.egal).toHaveBeenCalledWith('in', 'id', [
+      '00000000-0000-0000-0000-000000000000',
+    ])
+
+    vi.clearAllMocks()
+    await PageEspace({ searchParams: Promise.resolve({ garantie_declaree: 'oui' }) })
+    expect(doublures.egal).not.toHaveBeenCalledWith('in', 'id', expect.anything())
+  })
+
+  test.each(['sans_garant', 'sans_nouvelles'])(
+    'le filtre %s ecarte les dossiers a garantie declaree',
+    async (filtre) => {
+      reponses.dossiers!.data = []
+      reponses.declares = { data: [D1, D2], error: null }
+      await PageEspace({ searchParams: Promise.resolve({ [filtre]: '1' }) })
+      expect(doublures.egal).toHaveBeenCalledWith('not', 'id', 'in', `(${D1},${D2})`)
+
+      vi.clearAllMocks()
+      reponses.declares = { data: [], error: null }
+      await PageEspace({ searchParams: Promise.resolve({ [filtre]: '1' }) })
+      expect(doublures.egal).not.toHaveBeenCalledWith('not', 'id', 'in', expect.anything())
+    },
+  )
+
+  test('une panne de la lecture tait le signal sans arreter la liste, sauf pour son filtre', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    reponses.dossiers!.data = [ligne(D1)]
+    reponses.declares = { data: null, error: { message: 'prive' } }
+    const arbre = elements(
+      await PageEspace({ searchParams: Promise.resolve({ sans_garant: '1' }) }),
+    )
+    expect(arbre.some((e) => e.props.href === '/espace?garantie_declaree=1')).toBe(false)
+    expect(doublures.egal).not.toHaveBeenCalledWith('not', 'id', 'in', expect.anything())
+    await expect(
+      PageEspace({ searchParams: Promise.resolve({ garantie_declaree: '1' }) }),
+    ).rejects.toThrow('Chargement du dossier indisponible.')
+    vi.restoreAllMocks()
+    doublures.client.mockImplementation(client)
+  })
 })

@@ -34,6 +34,7 @@ export const tableau = {
   remplacement: 'Seulement les dossiers avec un remplacement de pièce à examiner',
   pastilles: {
     remplacement: 'Remplacement à examiner',
+    garantie_declaree: 'Garantie déclarée',
     sans_nouvelles: 'Sans nouvelles depuis 7 jours',
     relances_epuisees: 'Relances épuisées',
   },

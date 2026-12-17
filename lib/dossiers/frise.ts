@@ -30,6 +30,9 @@ export function friseDepuisEtape(
   garantDesigne: boolean,
 ): Etape[] {
   const e = choisir(langue, friseFr, friseEn).locataire.etapes
+  // Une garantie d'organisme declaree (0112) : ni depot ni acte dans Cloison.
+  // La frise s'arrete a la decision, qui se prend avec l'agence.
+  if (etape === 'garantie') return suite([e.ouverture, e.garantieDeclaree, e.decision], 2)
   const titres = [
     e.ouverture,
     garantDesigne ? e.garant : e.garantADesigner,

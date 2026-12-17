@@ -10,6 +10,8 @@ import { friseDepuisEtape } from '@/lib/dossiers/frise'
 import { interfaceEspace as interfaceEspaceFr } from '@/lib/content/interface'
 import { FormulaireCandidature } from '@/components/forms/FormulaireCandidature'
 import { FormulaireContinuite } from '@/components/forms/FormulaireContinuite'
+import { FormulaireDossierFacile } from '@/components/forms/FormulaireDossierFacile'
+import { FormulaireGarantieDeclaree } from '@/components/forms/FormulaireGarantieDeclaree'
 import { SupportDossier } from '@/components/dossiers/SupportDossier'
 import { redirect } from 'next/navigation'
 
@@ -19,6 +21,9 @@ import { FormulaireSecondGarant } from '@/components/forms/FormulaireSecondGaran
 import { agenceDuDossier } from '@/lib/acces/agence-du-dossier'
 import { capaciteDepuisCookies, clientPorteurDeLien } from '@/lib/acces/session'
 import { agenceDuDossier as texteAgenceFr } from '@/lib/content/agence-du-dossier'
+import { candidatureComplete as candidatureCompleteFr } from '@/lib/content/candidature-complete'
+import { candidatureComplete as candidatureCompleteEn } from '@/lib/content/en/candidature-complete'
+import { lireMaCandidature } from '@/lib/locataire/candidature'
 import {
   bandeauOuvert as bandeauOuvertFr,
   espace as espaceFr,
@@ -58,12 +63,14 @@ export const generateMetadata = () => titreEspace(titresFr.locataire, titresEn.l
 function phraseEtape(
   cle: CleExplication,
   textes: {
-    bandeau: { loyer: string; paiement: string; garant: string; attente: string }
+    bandeau: { loyer: string; paiement: string; garant: string; attente: string; garantie: string }
     sansAgence: Record<string, string>
     statuts: Record<string, { explication: string }>
   },
 ): string {
   switch (cle) {
+    case 'garantie':
+      return textes.bandeau.garantie
     case 'loyer':
       return textes.bandeau.loyer
     case 'paiement':
@@ -128,6 +135,9 @@ export default async function PageLocataire({
   const paiementLocataire = choisir(langue, paiementLocataireFr, paiementLocataireEn)
   const euros = choisir(langue, eurosFr, eurosEn)
   const mentionTva = choisir(langue, mentionTvaFr, mentionTvaEn)
+  const candidatureComplete = choisir(langue, candidatureCompleteFr, candidatureCompleteEn)
+  const texteCandidature = candidatureComplete.locataire
+  const candidatureNouvelOnglet = candidatureComplete.nouvelOnglet
 
   const { paiement } = await searchParams
   const porteur = await capaciteDepuisCookies()
@@ -149,6 +159,37 @@ export default async function PageLocataire({
   // donc perime, meme si sa signature tient encore.
   if (!dossier) redirect('/lien-invalide')
 
+  // Le lien DossierFacile et la garantie declaree (0112) n'existent que dans
+  // un dossier d'agence. Une lecture d'appoint : sans elle, la page s'affiche
+  // comme avant.
+  const candidature =
+    dossier.agence_id && !dossier.demonstration ? await lireMaCandidature(supabase) : null
+  const jour = (instant: string) =>
+    new Date(instant).toLocaleDateString(locale(langue), {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'Europe/Paris',
+    })
+  const garantie = candidature?.garantie
+    ? {
+        organisme: candidature.garantie.organisme,
+        nom: candidature.garantie.nom,
+        declareeLe: jour(candidature.garantie.declaree_le),
+      }
+    : null
+  const partage = candidature?.dossierfacile
+    ? {
+        sorte: candidature.dossierfacile.sorte,
+        partageLe: jour(candidature.dossierfacile.partage_le),
+        ouvertures: candidature.dossierfacile.ouvertures,
+        ouvertLe: candidature.dossierfacile.ouvert_le
+          ? jour(candidature.dossierfacile.ouvert_le)
+          : null,
+      }
+    : null
+  const dossierLocataire = Boolean(candidature && (candidature.partageable || partage))
+
   const statut = statuts[String(dossier.statut)] ?? statuts.ouvert!
   const faits = {
     statut: String(dossier.statut),
@@ -157,6 +198,7 @@ export default async function PageLocataire({
     garantDesigne: Boolean(dossier.email_garant),
     agence: Boolean(dossier.agence_id),
     demonstration: Boolean(dossier.demonstration),
+    garantieDeclaree: Boolean(garantie),
   }
   const lecture = suiviLocataire(faits)
   const explication = phraseEtape(lecture.cle, {
@@ -364,6 +406,9 @@ export default async function PageLocataire({
           ...(secondPossible && (ouvert || second)
             ? [{ id: 'second-garant', titre: texteSecond.titre }]
             : []),
+          ...(dossierLocataire
+            ? [{ id: 'dossierfacile', titre: texteCandidature.dossierfacile.sommaire }]
+            : []),
         ]}
       />
       <section id="logement" tabIndex={-1} className="panneau-espace mt-6">
@@ -416,10 +461,12 @@ export default async function PageLocataire({
 
       <section id="garant" tabIndex={-1} className="panneau-espace mt-6">
         <h2 className="text-xl font-bold">{espace.garantTitre}</h2>
-        <p className="text-muted mt-2 mb-6 text-[14px] leading-relaxed font-medium">
-          {garant ? espace.garantDesigne(garant) : espace.garantAucun}
-        </p>
-        {aRegler ? (
+        {garantie ? null : (
+          <p className="text-muted mt-2 mb-6 text-[14px] leading-relaxed font-medium">
+            {garant ? espace.garantDesigne(garant) : espace.garantAucun}
+          </p>
+        )}
+        {garantie ? null : aRegler ? (
           <p className="border-sun bg-sun/15 rounded-r-xl border-l-4 px-4 py-3 text-[14px] leading-relaxed font-medium">
             {paiementLocataire.attente}
           </p>
@@ -441,6 +488,17 @@ export default async function PageLocataire({
         ) : (
           <p>{espace.plusModifiable}</p>
         )}
+        {/* Une garantie d'organisme plutot qu'un garant (0112) : replie sous
+            le formulaire tant qu'elle n'est pas declaree, a sa place ensuite. */}
+        {candidature && (garantie || candidature.declarable) ? (
+          <div className={garantie ? 'mt-4' : undefined}>
+            <FormulaireGarantieDeclaree
+              dossierId={porteur.capacite.dossierId}
+              garantie={garantie}
+              declarable={candidature.declarable}
+            />
+          </div>
+        ) : null}
       </section>
 
       {secondPossible && (ouvert || second) ? (
@@ -455,6 +513,36 @@ export default async function PageLocataire({
               secondActuel={second}
               libre={secondLibre}
             />
+          ) : null}
+        </section>
+      ) : null}
+
+      {candidature && dossierLocataire ? (
+        <section id="dossierfacile" tabIndex={-1} className="panneau-espace mt-6">
+          <h2 className="text-xl font-bold">{texteCandidature.dossierfacile.titre}</h2>
+          <p className="text-muted mt-2 text-[14px] leading-relaxed font-medium">
+            {texteCandidature.dossierfacile.aide}
+          </p>
+          <p className="text-muted mt-2 mb-6 text-[14px] leading-relaxed font-medium">
+            {texteCandidature.dossierfacile.garde}
+          </p>
+          <FormulaireDossierFacile
+            dossierId={porteur.capacite.dossierId}
+            partage={partage}
+            partageable={candidature.partageable}
+          />
+          {candidature.partageable && !partage ? (
+            <p className="mt-4 text-[14px] font-bold">
+              <a
+                href={texteCandidature.dossierfacile.creer.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-cobalt inline-flex min-h-[44px] items-center underline underline-offset-4"
+              >
+                {texteCandidature.dossierfacile.creer.libelle}
+                <span className="sr-only"> ({candidatureNouvelOnglet})</span>
+              </a>
+            </p>
           ) : null}
         </section>
       ) : null}

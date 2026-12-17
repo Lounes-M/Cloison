@@ -57,6 +57,8 @@ const ZERO = {
   actes_regles: 0,
   purges_sans_issue: 0,
   en_cours: 0,
+  garanties_declarees: 0,
+  dossiers_locataire_partages: 0,
   ...Object.fromEntries(DELAIS.map((delai) => [delai.cle, null])),
 }
 const ligne = (valeurs: Partial<LignePilote> = {}): LignePilote =>
@@ -181,6 +183,19 @@ describe('ce que la console accepte de la base', () => {
     ['un debut de fenetre illisible', rapport({ depuis: '28/09/2026' })],
     ['une agence qui n est pas un identifiant', rapport({ agence: 'logis' })],
     ['plus d etapes franchies que de dossiers', rapport({ total: { ...total, complets: 6 } })],
+    [
+      'plus de garanties declarees que de dossiers',
+      rapport({ total: { ...total, garanties_declarees: 6 } }),
+    ],
+    [
+      'plus de dossiers de locataire partages que de dossiers',
+      rapport({ total: { ...total, dossiers_locataire_partages: 6 } }),
+    ],
+    ['un compteur recent negatif', rapport({ total: { ...total, garanties_declarees: -1 } })],
+    [
+      'un compteur recent en texte',
+      rapport({ total: { ...total, dossiers_locataire_partages: '2' } }),
+    ],
     ['plus d origines que de dossiers', rapport({ total: { ...total, origine_agence: 4 } })],
     ['plus de dossiers sans issue que de dossiers', rapport({ total: { ...total, en_cours: 5 } })],
     [
@@ -203,6 +218,33 @@ describe('ce que la console accepte de la base', () => {
     ['le total d une autre agence que celle demandee', rapport({ agence: AUTRE, total: logis })],
   ])('refuse %s', (_nom, donnees) => {
     expect(lirePilote(donnees)).toBeNull()
+  })
+
+  test('une base qui ne connait pas encore la 0112 rend un rapport sans ses compteurs : ils valent zero', () => {
+    const sans = (l: LignePilote) => {
+      const { garanties_declarees: _g, dossiers_locataire_partages: _d, ...reste } = l
+      return reste
+    }
+    const ancien = rapport({
+      total: sans(total),
+      par_semaine: [cetteSemaine, semaineDAvant].map(sans),
+      par_agence: [logis, autre, sansAgence].map(sans),
+    })
+    expect(ancien.total).not.toHaveProperty('garanties_declarees')
+    // Lu, le rapport est celui d'une base a jour ou personne n'a rien declare.
+    expect(lirePilote(ancien)).toEqual(rapport())
+    const lignes = [{ ...sans(cetteSemaine), agence_id: LOGIS, agence: 'Logis' }]
+    const e = { genere_le: '2026-12-16T10:30:00+00:00', semaines: 12, lignes }
+    expect(lireExportPilote(e)!.lignes[0]).toMatchObject({
+      garanties_declarees: 0,
+      dossiers_locataire_partages: 0,
+    })
+  })
+
+  test('les deux compteurs de la candidature complete se lisent comme les autres', () => {
+    const avec = { ...total, garanties_declarees: 2, dossiers_locataire_partages: 5 }
+    const lu = lirePilote(rapport({ total: avec }))
+    expect(lu!.total).toMatchObject({ garanties_declarees: 2, dossiers_locataire_partages: 5 })
   })
 
   test('avec une agence, le total est le sien, ou absent si elle n a aucun dossier', () => {
@@ -293,7 +335,13 @@ describe('ce que la console en dit', () => {
       genere_le: '2026-12-16T10:30:00+00:00',
       semaines: 12,
       lignes: [
-        { ...cetteSemaine, agence_id: LOGIS, agence: '=Logis;"immo"' },
+        {
+          ...cetteSemaine,
+          agence_id: LOGIS,
+          agence: '=Logis;"immo"',
+          garanties_declarees: 1,
+          dossiers_locataire_partages: 2,
+        },
         { ...semaineDAvant, complements: 2 },
       ],
     })
@@ -302,18 +350,25 @@ describe('ce que la console en dit', () => {
     expect(lignes).toHaveLength(4)
     expect(lignes[3]).toBe('')
     const [entete, premiere, seconde] = lignes.map((l) => l.split(';'))
-    // 3 colonnes de repere, 21 compteurs, 10 medianes.
-    expect(entete).toHaveLength(34)
-    expect(entete!.slice(-10)).toEqual(
+    // 3 colonnes de repere, 21 compteurs, 10 medianes, puis les 2 compteurs de
+    // la candidature complete : ajoutes a la fin, ils ne deplacent aucune colonne.
+    expect(entete).toHaveLength(36)
+    expect(entete!.slice(24, 34)).toEqual(
       DELAIS.map((delai) => `"${delai.libelle} (médiane, heures)"`),
     )
+    expect(entete!.slice(-2)).toEqual([
+      '"Garantie d’organisme déclarée"',
+      '"Dossier du locataire partagé"',
+    ])
     // Une formule dans un nom d'agence devient du texte ; son point-virgule reste
     // entre guillemets, les cellules se comptent donc sur l'autre ligne.
     expect(lignes[1]!.startsWith(`"2026-12-14";"Texte : =Logis;""immo""";"${LOGIS}";"3";`)).toBe(
       true,
     )
-    expect(seconde).toHaveLength(34)
+    expect(seconde).toHaveLength(36)
     expect(seconde!.slice(0, 4)).toEqual(['"2026-12-07"', '"Sans agence"', '""', '"2"'])
+    expect(seconde!.slice(-2)).toEqual(['"0"', '"0"'])
+    expect(lignes[1]!.endsWith(';"1";"2"')).toBe(true)
     expect(premiere!.join(';')).toContain('"17,5"')
     expect(csv).toContain('"40"')
     expect(csv).not.toMatch(/\d\.\d/)
@@ -348,6 +403,8 @@ describe('la page', () => {
       'Arrivés à échéance sans issue',
       'Jamais rattachés à une agence',
       'Arrivés par un QR code',
+      'Garantie d’organisme déclarée',
+      'Dossier du locataire partagé',
       '40 %',
       '18 h',
       '2,5 j',

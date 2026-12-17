@@ -103,6 +103,45 @@ test('un dossier complet rattache attend la decision, pas le depot du garant', (
   expect(suiviLocataire(faits).gestes).toEqual([])
 })
 
+test('une garantie declaree passe avant tout : plus de geste, une frise sans depot ni acte', () => {
+  // La base ne l'accepte que sur un dossier ouvert, sans garant (0112).
+  const faits = { ...base, garantDesigne: false, garantieDeclaree: true }
+  expect(suiviLocataire(faits)).toEqual({
+    etape: 'garantie',
+    cle: 'garantie',
+    gestes: [],
+    attente: 'garantie',
+  })
+  expect(etats(faits)).toBe(
+    'Dossier ouvert:fait|Garantie déclarée:fait|Décision de l’agence:encours',
+  )
+  // Sans loyer, la base se tait elle aussi : le dossier n'attend pas de ratio.
+  expect(suiviLocataire({ ...faits, loyerDeclare: false }).etape).toBe('garantie')
+  expect(friseDepuisEtape('garantie', 'en', false).map((e) => e.titre)).toEqual([
+    'File opened',
+    'Guarantee declared',
+    'Agency’s decision',
+  ])
+})
+
+test.each([
+  'depot_en_cours',
+  'complet',
+  'garant_insuffisant',
+  'transmis',
+  'signe',
+  'refuse',
+  'expire',
+])('une declaration qui trainerait sur un dossier %s ne change pas son etape', (statut) => {
+  const sans = suiviLocataire({ ...base, statut })
+  expect(suiviLocataire({ ...base, statut, garantieDeclaree: true })).toEqual(sans)
+})
+
+test('sans declaration, rien ne change pour un dossier ouvert', () => {
+  for (const garantieDeclaree of [false, undefined])
+    expect(suiviLocataire({ ...base, garantDesigne: false, garantieDeclaree }).etape).toBe('garant')
+})
+
 test('les gestes ouverts restent ceux de la liste historique', () => {
   expect(
     resteAFaireLocataire({ loyerDeclare: false, aRegler: true, garantDesigne: false }),

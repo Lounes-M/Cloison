@@ -1,6 +1,7 @@
 import { surveillerAudience, verifierDetectionAudience } from './verifier-absence-audience.mjs'
 import { parcourirProduit } from './parcours-produit-navigateur.mjs'
 import { parcourirActes } from './parcours-actes-navigateur.mjs'
+import { parcourirCandidature } from './parcours-candidature-navigateur.mjs'
 import assert from 'node:assert/strict'
 import { mkdir, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -121,6 +122,7 @@ export async function parcourirInterface(
   session,
   simulerPanne,
   actes,
+  candidature,
 ) {
   const audience = surveillerAudience(page)
   const routesVues = new Set()
@@ -388,6 +390,8 @@ export async function parcourirInterface(
     await parcourirSupport(page, moteur, largeur, partie)
     assert.equal(new URL(page.url()).pathname, '/' + partie, 'Le parcours porteur doit etre rendu')
   }
+  // La candidature complete (0112) : le lien DossierFacile et la garantie declaree.
+  await parcourirCandidature(page, site, id, moteur, largeur, candidature, visiter)
   await parcourirActes(page, site, id, moteur, largeur, actes, visiter)
   // La bascule de langue des espaces : un formulaire, donc sans JavaScript
   // requis. Elle change l'affichage tout de suite, et les memes controles de

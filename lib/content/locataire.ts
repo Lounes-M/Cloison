@@ -103,6 +103,8 @@ export const bandeauOuvert = {
     'Règle d’abord ton dossier. Tu pourras ensuite désigner ton garant pour qu’il reçoive son lien.',
   garant: 'En attente de ton garant. Désigne-le ci-dessous pour qu’il reçoive son lien.',
   attente: 'Ton garant est désigné. Rien à faire de ton côté pour l’instant.',
+  garantie:
+    'Tu as déclaré une garantie d’organisme. Ton agence le voit : la suite se décide avec elle.',
 } as const
 
 export const resteAFaire = {
@@ -119,6 +121,8 @@ export const resteAFaire = {
   attenteDecision: 'Rien à faire de ton côté. Toutes les pièces sont là : l’agence peut décider.',
   attenteInsuffisant:
     'Rien à faire de ton côté sur ce dossier. La suite se décide avec l’agence, ou en ouvrant un nouveau dossier.',
+  attenteGarantie:
+    'Rien à faire de ton côté ici. Ton agence voit la garantie que tu as déclarée et te demandera son justificatif.',
 } as const
 
 /**

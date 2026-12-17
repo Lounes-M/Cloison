@@ -25,6 +25,9 @@ const COMPTEURS = [
   'actes_regles',
   'purges_sans_issue',
   'en_cours',
+  // La candidature complete (0112).
+  'garanties_declarees',
+  'dossiers_locataire_partages',
 ]
 
 /**

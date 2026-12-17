@@ -186,6 +186,28 @@ test('chaque requete porte un nonce neuf identique dans le rendu et la reponse',
   expect(politique?.match(/script-src ([^;]+)/)?.[1]).not.toContain("'unsafe-inline'")
 })
 
+test('l ouverture d un DossierFacile sort du site sans referent, et elle seule', async () => {
+  // La route redirige vers un autre site (0112). L'en-tete qu'elle ecrit
+  // elle-meme cede devant celui de `next.config.ts` : c'est le proxy qui le pose.
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('{}', { status: 401 })),
+  )
+  const versLe = (chemin: string) =>
+    proxy(new NextRequest(`https://cloison.example.invalid${chemin}`))
+  const ouverture = await versLe(`/espace/dossiers/${UTILISATEUR}/dossierfacile`)
+  expect(ouverture.headers.get('referrer-policy')).toBe('no-referrer')
+  expect(ouverture.headers.get('x-robots-tag')).toBe('noindex, nofollow')
+  for (const chemin of [
+    `/espace/dossiers/${UTILISATEUR}`,
+    `/espace/dossiers/${UTILISATEUR}/dossierfacile/suite`,
+    `/espace/dossiers/${UTILISATEUR}/synthese`,
+    '/espace/dossierfacile',
+    '/locataire',
+  ])
+    expect((await versLe(chemin)).headers.get('referrer-policy'), chemin).toBeNull()
+})
+
 for (const chemin of [
   '/lien/jeton-fictif',
   '/locataire',

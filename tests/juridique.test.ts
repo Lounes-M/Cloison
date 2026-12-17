@@ -237,6 +237,55 @@ test('la politique decrit le journal des etapes : ce qu il porte, pourquoi, et v
   expect(anglais).toContain('deleted after twenty-four months')
 })
 
+test('la politique decrit le lien DossierFacile et la garantie declaree, sans condition', () => {
+  // La candidature complete (0112) est ouverte a tout dossier reel suivi par
+  // une agence : la politique la decrit quel que soit l'environnement.
+  poser({ ...COMPLET, SIGNATURE_PARCOURS_ENABLED: '' })
+  const page = rendre(PageConfidentialite)
+  // Le lien : ce qui est garde, qui l'ouvre, ce que le locataire en voit, et jusqu'a quand.
+  expect(page).toContain('le lien de partage de son DossierFacile')
+  expect(page).toContain('Cloison ne garde que ce lien, chiffré avant d’être enregistré')
+  expect(page).toContain('aucune pièce du locataire n’est copiée ni stockée ici')
+  expect(page).toContain('Seule l’agence rattachée au dossier peut l’ouvrir')
+  expect(page).toContain('auquel Cloison ne transmet rien')
+  expect(page).toContain('Chaque ouverture est comptée, et le locataire voit ce compte')
+  expect(page).toContain(
+    'effacé dès que le dossier est signé, refusé, clos ou confié à une autre agence',
+  )
+  // La declaration : un nom et une date, que personne ne verifie ici.
+  expect(page).toContain('le nom de l’organisme et la date, sans pièce ni numéro')
+  expect(page).toContain('C’est une déclaration, que Cloison ne vérifie pas')
+  expect(page).toContain('dès qu’un garant est désigné ou que le dossier n’est plus en cours')
+  expect(page).toContain('Ce lien et cette déclaration sont facultatifs')
+  // Ce que la politique promet, la migration le fait : aucun role ne lit les
+  // tables, le lien n'y est qu'un scelle, et le dossier qui finit ou change
+  // d'agence efface les deux dans sa propre transaction.
+  const migration = readFileSync('supabase/migrations/0112_candidature_complete.sql', 'utf8')
+  expect(migration).toContain(
+    'revoke all on public.liens_dossierfacile, public.garanties_declarees',
+  )
+  expect(migration).toContain(
+    "new.statut not in ('ouvert', 'depot_en_cours', 'complet', 'garant_insuffisant', 'transmis')",
+  )
+  expect(migration).toContain('new.agence_id is distinct from old.agence_id')
+  expect(migration).toContain("new.email_garant is not null or new.statut <> 'ouvert'")
+  expect(migration.match(/references public\.dossiers\(id\) on delete cascade/g)).toHaveLength(2)
+  // Les deux etapes de plus au journal sont nommees avec les autres.
+  expect(migration).toContain("'garantie_declaree', 'dossier_locataire_partage'")
+  expect(page).toContain(
+    'garant désigné ou garantie d’organisme déclarée, dossier du locataire partagé',
+  )
+  const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
+  expect(anglais).toContain('the sharing link of their DossierFacile')
+  expect(anglais).toContain('no tenant document is copied or stored here')
+  expect(anglais).toContain('Each opening is counted, and the tenant sees that count')
+  expect(anglais).toContain('It is a declaration, which Cloison does not verify')
+  expect(anglais).toContain('This link and this declaration are optional')
+  expect(anglais).toContain(
+    'guarantor named or organisation guarantee declared, tenant file shared',
+  )
+})
+
 test('les conditions annoncent la retractation au prorata, le tarif agence et le mediateur', () => {
   poser(COMPLET)
   const html = rendre(PageConditions)

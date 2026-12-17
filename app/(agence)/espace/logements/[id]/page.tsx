@@ -11,8 +11,11 @@ import { colocation as tColocEn } from '@/lib/content/en/colocation'
 import { CodeQr } from '@/components/ui/CodeQr'
 import { EnteteEspace } from '@/components/ui/EnteteEspace'
 import { reglerLaCandidature } from '@/lib/agences/action-logements'
+import { lireCandidatures } from '@/lib/agences/candidatures'
 import { contexteAgence } from '@/lib/agences/contexte'
 import { candidature as tcFr } from '@/lib/content/candidature'
+import { candidatureComplete as tccFr } from '@/lib/content/candidature-complete'
+import { candidatureComplete as tccEn } from '@/lib/content/en/candidature-complete'
 import { statuts as statutsFr } from '@/lib/content/espace'
 import { logements as tFr } from '@/lib/content/logements'
 import { euros as eurosFr } from '@/lib/content/tarifs'
@@ -34,6 +37,7 @@ type Candidat = {
   id: string
   reference: string
   statut: string
+  email_garant: string | null
   engagements: { ratio: string | null } | { ratio: string | null }[] | null
 }
 
@@ -55,6 +59,7 @@ export default async function PageLogement({ params }: { params: Promise<{ id: s
   const statuts = choisir(langue, statutsFr, statutsEn)
   const tc = choisir(langue, tcFr, tcEn)
   const tColoc = choisir(langue, tColocFr, tColocEn)
+  const tcc = choisir(langue, tccFr, tccEn).agence.logement
 
   const { id } = await params
   if (!estUuidCanonique(id)) notFound()
@@ -71,7 +76,7 @@ export default async function PageLogement({ params }: { params: Promise<{ id: s
       .maybeSingle(),
     c.supabase
       .from('dossiers')
-      .select('id, reference, statut, engagements(ratio)')
+      .select('id, reference, statut, email_garant, engagements(ratio)')
       .eq('logement_id', id)
       .eq('demonstration', false)
       .order('cree_le', { ascending: false })
@@ -80,9 +85,28 @@ export default async function PageLogement({ params }: { params: Promise<{ id: s
   if (e1 || e2) throw new Error('Logement indisponible')
   if (!logement) notFound()
 
+  // Ce que les locataires ont ajoute a leur candidature (0112) : une lecture
+  // d'appoint, sans laquelle le tableau garde ses colonnes et les laisse vides.
+  const candidatures = await lireCandidatures(
+    c.supabase,
+    ((dossiers ?? []) as Candidat[]).map((d) => d.id),
+  )
+  // Du plus solvable au moins solvable ; faute de ratio, une garantie declaree
+  // passe devant un dossier qui attend encore son garant.
+  const rang = (d: { ratio: number | null; declaree: boolean }) =>
+    d.ratio ?? (d.declaree ? -0.5 : -1)
   const candidats = ((dossiers ?? []) as Candidat[])
-    .map((d) => ({ ...d, ratio: ratioDe(d) }))
-    .sort((a, b) => (b.ratio ?? -1) - (a.ratio ?? -1))
+    .map((d) => {
+      const candidature = candidatures.get(d.id) ?? null
+      return {
+        ...d,
+        ratio: ratioDe(d),
+        garantie: candidature?.garantie ?? null,
+        partage: candidature?.dossierfacile ?? null,
+        declaree: Boolean(candidature?.garantie),
+      }
+    })
+    .sort((a, b) => rang(b) - rang(a))
   const retenus = candidats
     .filter((d) => d.statut === 'transmis' || d.statut === 'signe')
     .map((d) => ({ id: d.id, reference: d.reference }))
@@ -124,7 +148,7 @@ export default async function PageLogement({ params }: { params: Promise<{ id: s
         {candidats.length === 0 ? (
           <p className="text-muted mt-3 text-[14px] font-medium">{t.candidats.aucun}</p>
         ) : (
-          <table className="mt-4 w-full min-w-[480px] text-left text-[14px]">
+          <table className="mt-4 w-full min-w-[680px] text-left text-[14px]">
             <thead>
               <tr className="border-ink/15 border-b">
                 <th scope="col" className="py-2 pr-4 font-bold">
@@ -132,6 +156,12 @@ export default async function PageLogement({ params }: { params: Promise<{ id: s
                 </th>
                 <th scope="col" className="py-2 pr-4 font-bold">
                   {t.candidats.statut}
+                </th>
+                <th scope="col" className="py-2 pr-4 font-bold">
+                  {tcc.garantie}
+                </th>
+                <th scope="col" className="py-2 pr-4 font-bold">
+                  {tcc.dossierLocataire}
                 </th>
                 <th scope="col" className="py-2 pr-4 text-right font-bold">
                   {t.candidats.ratio}
@@ -156,13 +186,43 @@ export default async function PageLogement({ params }: { params: Promise<{ id: s
                         {statut.libelle}
                       </Repere>
                     </td>
+                    <td className="py-2 pr-4">
+                      {d.garantie ? (
+                        <span className="font-semibold">
+                          {d.garantie.organisme === 'visale' || !d.garantie.nom
+                            ? tcc.declaree.visale
+                            : tcc.declaree.autre(d.garantie.nom)}
+                        </span>
+                      ) : d.email_garant ? (
+                        tcc.garant
+                      ) : (
+                        <span className="text-muted">{tcc.garantADesigner}</span>
+                      )}
+                    </td>
+                    <td className="py-2 pr-4">
+                      {d.partage ? (
+                        <Link
+                          href={`/espace/dossiers/${d.id}#candidature`}
+                          className="text-cobalt inline-flex min-h-[44px] items-center underline underline-offset-2"
+                        >
+                          {tcc.partage[d.partage.sorte]}
+                        </Link>
+                      ) : (
+                        <span className="text-muted">{tcc.aucun}</span>
+                      )}
+                    </td>
                     <td
                       className={cn(
                         'py-2 pr-4 text-right tabular-nums',
                         d.ratio != null && d.ratio >= seuil && 'font-bold',
                       )}
                     >
-                      {d.ratio == null ? t.candidats.attente : `${fmt(d.ratio)}×`}
+                      {d.ratio != null
+                        ? `${fmt(d.ratio)}×`
+                        : // Une garantie declaree n'a pas de ratio a attendre.
+                          d.garantie && !d.email_garant
+                          ? tcc.sansRatio
+                          : t.candidats.attente}
                     </td>
                   </tr>
                 )
@@ -170,6 +230,9 @@ export default async function PageLogement({ params }: { params: Promise<{ id: s
             </tbody>
           </table>
         )}
+        {candidats.some((d) => d.declaree) ? (
+          <p className="text-muted mt-3 text-[13px] leading-relaxed font-medium">{tcc.note}</p>
+        ) : null}
       </section>
 
       {!logement.archive ? (

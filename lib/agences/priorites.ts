@@ -1,6 +1,7 @@
 import 'server-only'
 import type { ContexteAgence } from './contexte'
 import { pilotage as pilotageFr } from '@/lib/content/pilotage'
+import { horsGarantiesDeclarees, lireGarantiesDeclarees } from './candidatures'
 import { lireRelancesEpuisees } from './relances-epuisees'
 import { STATUTS_EN_ATTENTE, limiteSansNouvelles } from './inactivite'
 import { pilotage as pilotageEn } from '@/lib/content/en/pilotage'
@@ -12,6 +13,10 @@ export async function lirePriorites(contexte: Extract<ContexteAgence, { etat: 'r
   const pilotage = choisir(langue, pilotageFr, pilotageEn)
 
   const maintenant = Date.now()
+  // Un dossier dont le locataire a declare une garantie d'organisme (0112)
+  // n'attend ni garant ni nouvelles : il sort de ces deux comptes, comme des
+  // filtres de la liste. Sans cette lecture, les comptes restent ceux d'avant.
+  const horsDeclares = horsGarantiesDeclarees((await lireGarantiesDeclarees(contexte.supabase)).ids)
   return Promise.all(
     pilotage.indicateurs.map(async ({ cle }) => {
       try {
@@ -43,6 +48,8 @@ export async function lirePriorites(contexte: Extract<ContexteAgence, { etat: 'r
                 : cle === 'sans_garant'
                   ? requete.in('statut', [...STATUTS_EN_ATTENTE]).is('email_garant', null)
                   : requete.eq('statut', cle)
+        if (horsDeclares && (cle === 'sans_nouvelles' || cle === 'sans_garant'))
+          requete = requete.not('id', 'in', horsDeclares)
         const { count, error } = await requete
         return { cle, nombre: !error && Number.isSafeInteger(count) && count! >= 0 ? count : null }
       } catch {

@@ -16,6 +16,7 @@ export const frise = {
       ouverture: 'Dossier ouvert',
       garant: 'Garant désigné',
       garantADesigner: 'Garant à désigner',
+      garantieDeclaree: 'Garantie déclarée',
       depot: 'Dépôt de ton garant',
       rattachement: 'Rattachement à ton agence',
       decision: 'Décision de l’agence',
