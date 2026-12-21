@@ -33,3 +33,22 @@ test('le jeton du serveur reste valable cinq minutes malgre l horloge de PostgRE
   expect(payload.exp! - maintenant).toBeGreaterThanOrEqual(299)
   expect(payload.exp! - maintenant).toBeLessThanOrEqual(300)
 })
+test('la marge couvre un retard d horloge superieur a trente secondes', () => {
+  expect(MARGE_HORLOGE_JWT).toBeGreaterThanOrEqual(120)
+})
+test('PostgREST en retard de quatre-vingt-dix secondes accepte encore le jeton serveur', async () => {
+  const appel = vi.fn<typeof fetch>(
+    async () => new Response('true', { headers: { 'content-type': 'application/json' } }),
+  )
+  vi.stubGlobal('fetch', appel)
+  const db = await clientServeur()
+  await db.rpc('fixture')
+  const entetes = new Headers((appel.mock.calls[0]?.[1] as RequestInit | undefined)?.headers)
+  const { payload } = await jwtVerify(
+    entetes.get('authorization')!.slice('Bearer '.length),
+    new TextEncoder().encode('fixture-secret-for-tests-only'),
+    { currentDate: new Date(Date.now() - 90_000) },
+  )
+  expect(payload.role).toBe('serveur')
+  expect(payload.iat!).toBeLessThanOrEqual(Math.floor((Date.now() - 90_000) / 1000))
+})
