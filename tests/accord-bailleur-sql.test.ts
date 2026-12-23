@@ -2234,18 +2234,38 @@ describe('le journal', () => {
         )
       ).rows.map((l) => [l.conname, l.d]),
     )
-    for (const acteur of ['agence', 'garant', 'locataire', 'bailleur'])
-      expect(definitions.journal_acces_acteur_check).toContain(`'${acteur}'`)
-    for (const action of [
-      'dossier_consulte',
-      'synthese_bailleur',
-      'comparaison_revenus',
-      'accord_bailleur_demande',
-      'accord_bailleur_ouvert',
-    ])
-      expect(definitions.journal_acces_action_check).toContain(`'${action}'`)
-    expect(definitions.journal_acces_acteur_check!.match(/'[a-z_]+'/g)).toHaveLength(4)
-    expect(definitions.journal_acces_action_check!.match(/'[a-z0-9_]+'/g)).toHaveLength(19)
+    const lues = (contrainte: string) =>
+      [...definitions[contrainte]!.matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]!)
+    const acteurs = lues('journal_acces_acteur_check')
+    const actions = lues('journal_acces_action_check')
+    // Les listes se lisent, elles ne se comptent pas : les migrations suivantes
+    // y ajoutent leurs valeurs, et un compte fige les ferait toutes echouer ici.
+    expect(acteurs).toEqual(expect.arrayContaining(['agence', 'garant', 'locataire', 'bailleur']))
+    expect(actions).toEqual(
+      expect.arrayContaining([
+        'dossier_consulte',
+        'piece_deposee',
+        'piece_retiree',
+        'piece_ouverte',
+        'dossier_transmis',
+        'complement_demande',
+        'complement_fourni',
+        'complement_valide',
+        'complement_refuse',
+        'ocr_demande',
+        'relances_reprises',
+        'loyer_corrige',
+        'dossier_refuse',
+        'lecture_ia_garant',
+        'synthese_bailleur',
+        'code_2ddoc_verifie',
+        'comparaison_revenus',
+        'accord_bailleur_demande',
+        'accord_bailleur_ouvert',
+      ]),
+    )
+    expect(new Set(acteurs).size).toBe(acteurs.length)
+    expect(new Set(actions).size).toBe(actions.length)
   })
 
   test('une ligne du bailleur ne porte jamais d identite', async () => {
