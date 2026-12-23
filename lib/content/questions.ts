@@ -78,6 +78,13 @@ export const questions = {
             'Trois mois au plus après l’ouverture du dossier. Si l’agence clôt le dossier plus tôt, l’accès est coupé tout de suite et les données partent à la purge suivante.',
         },
         {
+          // Le justificatif d’identite a usage unique (ADR 0038) : accepte, jamais exige, jamais verifie par nous.
+          question:
+            'Puis-je déposer un justificatif France Identité à la place de ma carte d’identité ?',
+          reponse:
+            'Oui. Dans l’application France Identité, créez un justificatif d’identité à usage unique au nom de l’agence qui suit votre dossier, puis déposez le PDF tel quel : votre espace vous indique quoi y inscrire. L’agence le consulte comme vos autres pièces, en copie filigranée. Elle peut encore vous demander la copie de votre carte ou de votre passeport, car tous les organismes n’acceptent pas ce justificatif.',
+        },
+        {
           question: 'On me demande de présenter mon dossier à une autre agence.',
           reponse:
             'Le locataire candidate ailleurs et vous demande d’y présenter les pièces que vous avez déjà déposées. Vous choisissez. Si vous acceptez, elles sont copiées pour cette agence, qui les consulte comme la première, en copies filigranées : seul le dépôt vous est épargné, vous déclarez vos revenus et écrivez votre mention pour chaque bail. Si vous refusez, rien n’est transmis et rien ne change pour le premier dossier.',
@@ -111,6 +118,11 @@ export const questions = {
           question: 'Un collaborateur a perdu son téléphone.',
           reponse:
             'Un administrateur réinitialise sa double authentification depuis la page des collaborateurs. Il en enregistre une nouvelle à sa prochaine connexion.',
+        },
+        {
+          question: 'Un garant a déposé un justificatif France Identité.',
+          reponse:
+            'C’est un justificatif d’identité à usage unique : un PDF signé par le ministère de l’Intérieur, qui nomme son destinataire et porte une date limite d’utilisation. La fiche du dossier indique ce que vous pouvez y contrôler. Cloison ne le vérifie pas à votre place, et vous restez libre de demander au garant la copie de sa carte ou de son passeport.',
         },
         {
           question: 'Le candidat s’est retiré, ou le logement est loué.',

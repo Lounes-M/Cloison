@@ -232,7 +232,8 @@ export async function parcourirDepot(page, site, moteur, largeur) {
     )
     await aide.locator('summary').click()
     assert.equal(await aide.evaluate((element) => element.open), false)
-    assert.equal(await page.locator('#pieces details').count(), 5)
+    // Une aide par piece, et sous la piece d'identite celle du justificatif (ADR 0038).
+    assert.equal(await page.locator('#pieces details').count(), 6)
 
     assert.equal(envois, 0)
 

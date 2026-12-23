@@ -828,6 +828,18 @@ export async function parcourirAilleurs(page, site, id, moteur, largeur, fixture
     // 9. Dans la nouvelle candidature : d'ou viennent les pieces, et le chemin du retour.
     await visiter('/garant', 'ailleurs-recue')
     await page.getByText(provenance, { exact: true }).waitFor()
+    // Sa piece d'identite est une copie : si c'est un justificatif France
+    // Identite, il nomme l'agence d'origine, et un avis le dit ici, avant que
+    // la nouvelle agence ne lise quoi que ce soit (ADR 0038).
+    await page
+      .locator('#piece-piece_identite')
+      .getByText('a été copiée depuis un autre de vos dossiers', { exact: false })
+      .waitFor()
+    assert.equal(
+      await page.getByText('a été copiée depuis un autre de vos dossiers').count(),
+      1,
+      nom('Avis de copie hors de la piece d identite'),
+    )
     assert.equal(await demande.count(), 0, nom('Demande encore proposee'))
     await page.getByRole('button', { name: 'Mon dossier de garant', exact: true }).click()
     await reponses.waitFor()

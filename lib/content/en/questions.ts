@@ -70,6 +70,11 @@ export const questions = {
             'Three months at most after the file is opened. If the agency closes the file earlier, access is cut immediately and the data goes in the next purge.',
         },
         {
+          question: 'Can I upload a France Identité proof of identity instead of my identity card?',
+          reponse:
+            'Yes. In the France Identité app, create a single-use proof of identity (“justificatif d’identité à usage unique”) in the name of the agency handling your file, then upload the PDF as it is: your space tells you what to enter. The agency views it like your other documents, as a watermarked copy. It may still ask you for a copy of your card or passport, as not every organisation accepts this proof.',
+        },
+        {
           question: 'I am asked to present my file to another agency.',
           reponse:
             'The tenant is applying elsewhere and asks you to present there the documents you have already uploaded. You choose. If you accept, they are copied for that agency, which views them like the first one, as watermarked copies: only the upload is spared, you declare your income and write your statement for each lease. If you refuse, nothing is sent and nothing changes for the first file.',
@@ -103,6 +108,11 @@ export const questions = {
           question: 'A colleague has lost their phone.',
           reponse:
             'An administrator resets their two-factor authentication from the team page. They set up a new one the next time they sign in.',
+        },
+        {
+          question: 'A guarantor has uploaded a France Identité proof of identity.',
+          reponse:
+            'It is a single-use proof of identity: a PDF signed by the French Ministry of the Interior, which names its recipient and carries a use-by date. The file page tells you what you can check on it. Cloison does not verify it for you, and you remain free to ask the guarantor for a copy of their card or passport.',
         },
         {
           question: 'The applicant has withdrawn, or the home has been let.',

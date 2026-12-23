@@ -9,6 +9,8 @@ export const complements = {
     illisible: 'Document illisible',
     incomplet: 'Document incomplet',
     incorrect: 'Document incorrect',
+    // Reserve a la piece d’identite (0118) : l’agence prefere la copie d’un titre au justificatif France Identite.
+    copie_titre: 'Copie de la carte d’identité ou du passeport attendue',
   },
   etats: {
     demande: 'Nouveau document attendu',
@@ -28,6 +30,15 @@ export const complements = {
   attente: 'Enregistrement...',
 }
 export type MotifComplement = keyof typeof complements.motifs
+
+/**
+ * Les motifs proposes pour une nature de piece. « Copie du titre attendue »
+ * ne vaut que pour la piece d’identite : la base refuse le reste (0118), et
+ * le formulaire ne le propose pas ailleurs.
+ */
+export function motifPropose(motif: string, nature: string | null | undefined): boolean {
+  return motif !== 'copie_titre' || nature === 'piece_identite'
+}
 export type Complement = {
   id: string
   nature: string

@@ -23,7 +23,11 @@ import { configurationComparaisonAgence } from '@/lib/ocr/extraction-revenus'
 import { estNatureLisible } from '@/lib/ocr/revenus'
 import { verification2dDocActive } from '@/lib/2ddoc/verification-agence'
 import { Complements } from '@/components/dossiers/Complements'
-import { type Complement } from '@/lib/content/complements'
+import { complements as complementsFr, type Complement } from '@/lib/content/complements'
+import { complements as complementsEn } from '@/lib/content/en/complements'
+import { JustificatifAgence } from '@/components/dossiers/JustificatifIdentite'
+import { justificatifIdentite as justificatifFr } from '@/lib/content/justificatif-identite'
+import { justificatifIdentite as justificatifEn } from '@/lib/content/en/justificatif-identite'
 import Link from 'next/link'
 import { colocation as texteColocationFr } from '@/lib/content/colocation'
 import { colocation as texteColocationEn } from '@/lib/content/en/colocation'
@@ -161,6 +165,8 @@ export default async function PageDossier({
   const texteColocation = choisir(langue, texteColocationFr, texteColocationEn)
   const documentsDeclares = choisir(langue, documentsDeclaresFr, documentsDeclaresEn)
   const texteExamen = choisir(langue, texteExamenFr, texteExamenEn)
+  const justificatif = choisir(langue, justificatifFr, justificatifEn)
+  const motifs = choisir(langue, complementsFr, complementsEn).motifs
   const profilsRessources = choisir(langue, profilsRessourcesFr, profilsRessourcesEn)
   const natures = choisir(langue, naturesFr, naturesEn)
   const texteCloture = choisir(langue, texteClotureFr, texteClotureEn)
@@ -748,6 +754,10 @@ export default async function PageDossier({
                 {verification2dDocActive() && p.type === 'avis_imposition' ? (
                   <VerificationAvis pieceId={String(p.id)} />
                 ) : null}
+                {/* Le garant a pu deposer un justificatif France Identite : ce que l'agence y controle (ADR 0038). */}
+                {p.type === 'piece_identite' ? (
+                  <JustificatifAgence texte={justificatif} motif={motifs.copie_titre} />
+                ) : null}
                 <ExamenPiece
                   dossierId={id}
                   pieceId={String(p.id)}
@@ -766,7 +776,12 @@ export default async function PageDossier({
                 {['depot_en_cours', 'complet', 'garant_insuffisant', 'transmis'].includes(
                   String(d.statut),
                 ) && !demandes?.some((c) => c.piece_initiale === p.id) ? (
-                  <FormulaireComplement dossierId={id} cible={String(p.id)} operation="demander" />
+                  <FormulaireComplement
+                    dossierId={id}
+                    cible={String(p.id)}
+                    operation="demander"
+                    nature={String(p.type)}
+                  />
                 ) : null}
               </li>
             ))}

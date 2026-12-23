@@ -11,6 +11,7 @@ import { fixtureBailleur } from './parcours-bailleur-navigateur.mjs'
 import { parcourirBrouillon } from './parcours-brouillon-navigateur.mjs'
 import { parcourirOcrSelectif } from './parcours-ocr-selectif.mjs'
 import { parcourirDepot } from './parcours-depot-navigateur.mjs'
+import { parcourirJustificatif } from './parcours-justificatif-navigateur.mjs'
 import { parcourirCalendrier } from './parcours-calendrier-navigateur.mjs'
 import { parcourirPilotage } from './parcours-pilotage-navigateur.mjs'
 import { parcourirQr } from './parcours-qr-navigateur.mjs'
@@ -65,6 +66,11 @@ let brouillon = null
 let clesConnecteurs = []
 let examensDocumentaires = [],
   examenConflit = false
+// Le justificatif France Identite (ADR 0038) : la piece deposee devient une
+// piece d'identite, dont l'agence peut attendre la copie, ou que le garant a
+// copiee depuis un autre de ses dossiers.
+let justificatif = { identite: false, copieDemandee: false, copiee: false },
+  demandesDeRemplacement = []
 const collegue = '22222222-2222-4222-8222-222222222222'
 let filtreDossiers = new URLSearchParams()
 let preference = { mode: 'tous', revision: null },
@@ -251,10 +257,29 @@ const api = createServer(async (req, res) => {
     valeur = [
       {
         id,
-        type: 'bulletin_paie',
+        type: justificatif.identite ? 'piece_identite' : 'bulletin_paie',
         taille_octets: 100,
         nombre_documents: 1,
         depose_le: new Date().toISOString(),
+      },
+    ]
+  else if (path.endsWith('/rpc/demander_complement')) {
+    demandesDeRemplacement.push(entree)
+    valeur = true
+  } else if (path === '/rest/v1/provenances_pieces')
+    valeur = justificatif.copiee ? [{ piece_id: id }] : []
+  else if (path === '/rest/v1/complements_documentaires' && justificatif.copieDemandee)
+    valeur = [
+      {
+        id: collegue,
+        dossier_id: id,
+        nature: 'piece_identite',
+        motif: 'copie_titre',
+        etat: 'demande',
+        piece_initiale: id,
+        piece_fournie: null,
+        cree_le: new Date().toISOString(),
+        attendu_depuis: new Date().toISOString(),
       },
     ]
   else if (path.endsWith('/rpc/journaliser')) valeur = id
@@ -778,6 +803,12 @@ try {
             lire: () => brouillon,
           })
           await parcourirDepot(page, relais.site, moteur, largeur)
+          await parcourirJustificatif(page, relais.site, id, moteur, largeur, {
+            regler: (valeur) => {
+              justificatif = valeur
+            },
+            demandes: () => demandesDeRemplacement,
+          })
           await parcourirReutilisation(page, relais.site, moteur, largeur, reutilisation)
           await parcourirChoixMfa(page, relais.site, moteur, largeur, {
             preparer: (facteurs) => {

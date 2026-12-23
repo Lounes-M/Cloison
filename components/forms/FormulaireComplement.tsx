@@ -1,7 +1,7 @@
 'use client'
 import { useActionState, useId } from 'react'
 import { modifierComplement, type EtatComplement } from '@/lib/agences/action-complement'
-import { complements as tFr } from '@/lib/content/complements'
+import { complements as tFr, motifPropose } from '@/lib/content/complements'
 import { complements as tEn } from '@/lib/content/en/complements'
 import { choisir } from '@/lib/i18n'
 import { useLangue } from '@/components/langue/LangueContexte'
@@ -10,11 +10,14 @@ export function FormulaireComplement({
   cible,
   operation,
   fichiers = [],
+  nature,
 }: {
   dossierId: string
   cible: string
   operation: 'demander' | 'fournir' | 'valider' | 'refuser'
   fichiers?: { id: string; libelle: string }[]
+  /** La nature de la piece visee par une demande : elle borne les motifs proposes. */
+  nature?: string
 }) {
   const langue = useLangue()
   const t = choisir(langue, tFr, tEn)
@@ -37,11 +40,13 @@ export function FormulaireComplement({
             disabled={enCours}
             className="border-ink bg-paper rounded-lg border-2 px-2 py-1"
           >
-            {Object.entries(t.motifs).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
+            {Object.entries(t.motifs)
+              .filter(([v]) => motifPropose(v, nature))
+              .map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
           </select>
         </>
       ) : null}

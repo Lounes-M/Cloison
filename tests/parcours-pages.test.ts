@@ -19,6 +19,10 @@ import { PanneauPresentations } from '@/components/dossiers/PanneauPresentations
 import { FormulaireAutreCandidature } from '@/components/forms/FormulaireAutreCandidature'
 import { ReponsePresentation } from '@/components/forms/ReponsePresentation'
 import { autreCandidature } from '@/lib/content/autre-candidature'
+import { JustificatifAgence, JustificatifGarant } from '@/components/dossiers/JustificatifIdentite'
+import { FormulaireComplement } from '@/components/forms/FormulaireComplement'
+import { complements } from '@/lib/content/complements'
+import { justificatifIdentite } from '@/lib/content/justificatif-identite'
 import { paiementLocataire } from '@/lib/content/tarifs'
 import {
   demanderPresentationAuGarant,
@@ -161,6 +165,7 @@ beforeEach(() => {
     journal_acces: { data: [], error: null },
     complements_documentaires: { data: [], error: null },
     logements: { data: [], error: null },
+    provenances_pieces: { data: [], error: null },
   }
   doublures.capacite.mockResolvedValue({
     jeton: 'jeton-fictif',
@@ -2084,5 +2089,301 @@ describe('candidater ailleurs sans tout refaire (0115)', () => {
       await garant()
       expect(doublures.rpc).not.toHaveBeenCalledWith('mes_presentations', undefined)
     })
+  })
+})
+
+describe('le justificatif France Identite (ADR 0038)', () => {
+  const P1 = '11111111-1111-4111-8111-111111111111'
+  const P2 = '22222222-2222-4222-8222-222222222222'
+  const de = (arbre: ReactNode, type: unknown) => elements(arbre).filter((e) => e.type === type)
+  const suiviPar = (agence: string) => {
+    reponses.agence = { data: [{ agence, logement: null, ville: null }], error: null }
+    reponses.dossiers = {
+      data: { ...(reponses.dossiers!.data as object), agence_id: ID },
+      error: null,
+    }
+  }
+  const demandeSurLIdentite = (motif: string, etat: string) => {
+    reponses.complements_documentaires = {
+      data: [
+        {
+          id: P2,
+          nature: 'piece_identite',
+          motif,
+          etat,
+          piece_initiale: P1,
+          piece_fournie: etat === 'demande' ? null : P2,
+          cree_le: '2026-09-09T10:00:00Z',
+          attendu_depuis: '2026-09-09T10:00:00Z',
+        },
+      ],
+      error: null,
+    }
+  }
+
+  describe('dans l espace du garant', () => {
+    test('sous la piece d identite, et la seulement, l aide nomme l agence a indiquer', async () => {
+      suiviPar('Logis Lyon')
+      const page = await PageGarant()
+      const aides = de(page, JustificatifGarant)
+      expect(aides).toHaveLength(1)
+      expect(aides[0]!.props).toMatchObject({ agence: 'Logis Lyon', copieDemandee: false })
+      expect(aides[0]!.props.texte).toBe(justificatifIdentite)
+      const lignes = elements(page).filter(
+        (e) => e.type === 'li' && String(e.props.id ?? '').startsWith('piece-'),
+      )
+      // Profil salarie par defaut : cinq pieces, une seule porte l'aide.
+      expect(lignes).toHaveLength(5)
+      for (const ligne of lignes)
+        expect(
+          de(ligne.props.children as ReactNode, JustificatifGarant),
+          String(ligne.props.id),
+        ).toHaveLength(ligne.props.id === 'piece-piece_identite' ? 1 : 0)
+      const texte = texteVisible(await deplier(page, [JustificatifGarant]))
+      expect(texte).toContain(justificatifIdentite.garant.titre)
+      expect(texte).toContain('Destinataire : Logis Lyon, l’agence qui examine ce dossier.')
+      expect(texte).toContain(justificatifIdentite.garant.depot)
+    })
+
+    test('elle vient apres « Ou trouver ce document » et avant le formulaire de depot', async () => {
+      suiviPar('Logis Lyon')
+      const ligne = elements(await PageGarant()).find(
+        (e) => e.type === 'li' && e.props.id === 'piece-piece_identite',
+      )!
+      const ordre = elements(ligne.props.children as ReactNode)
+        .filter(
+          (e) =>
+            e.type === 'details' || e.type === JustificatifGarant || e.type === FormulaireDepot,
+        )
+        .map((e) => e.type)
+      expect(ordre).toEqual(['details', JustificatifGarant, FormulaireDepot])
+    })
+
+    test.each([
+      ['sans agence rattachee', { data: [], error: null }],
+      ['quand la lecture de l agence est en panne', { data: null, error: { message: 'prive' } }],
+    ])('%s, aucun destinataire n est invente', async (_cas, reponse) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      reponses.agence = reponse as Reponse
+      const page = await PageGarant()
+      expect(de(page, JustificatifGarant)[0]!.props).toMatchObject({ agence: null })
+      const texte = texteVisible(await deplier(page, [JustificatifGarant]))
+      expect(texte).toContain(justificatifIdentite.garant.destinataireInconnu)
+      expect(texte).not.toContain('l’agence qui examine ce dossier')
+      vi.restoreAllMocks()
+      doublures.client.mockImplementation(client)
+    })
+
+    test.each(['retraite', 'independant'])('un garant %s la lit aussi', async (profil) => {
+      reponses.engagements = { data: { profil_ressources: profil }, error: null }
+      expect(de(await PageGarant(), JustificatifGarant)).toHaveLength(1)
+    })
+
+    test.each(['transmis', 'signe', 'refuse'])(
+      'une fois le depot clos (%s), elle n a plus lieu d etre',
+      async (statut) => {
+        suiviPar('Logis Lyon')
+        reponses.dossiers = {
+          data: { ...(reponses.dossiers!.data as object), statut },
+          error: null,
+        }
+        expect(de(await PageGarant(), JustificatifGarant)).toHaveLength(0)
+      },
+    )
+
+    test.each([
+      ['copie_titre', 'demande', true],
+      ['copie_titre', 'fourni', true],
+      // Une fois la copie validee, la demande est close : l'aide revient.
+      ['copie_titre', 'valide', false],
+      // Un autre motif ne dit rien de la forme attendue.
+      ['illisible', 'demande', false],
+      ['incorrect', 'fourni', false],
+    ])('une demande %s a l etat %s : justificatif ecarte = %s', async (motif, etat, ecarte) => {
+      suiviPar('Logis Lyon')
+      demandeSurLIdentite(motif, etat)
+      const page = await PageGarant()
+      expect(de(page, JustificatifGarant)[0]!.props).toMatchObject({ copieDemandee: ecarte })
+      const texte = texteVisible(await deplier(page, [JustificatifGarant]))
+      if (ecarte) {
+        expect(texte).toContain(justificatifIdentite.garant.copieDemandee)
+        expect(texte).not.toContain(justificatifIdentite.garant.titre)
+      } else {
+        expect(texte).not.toContain(justificatifIdentite.garant.copieDemandee)
+        expect(texte).toContain(justificatifIdentite.garant.titre)
+      }
+    })
+  })
+
+  describe('une piece d identite copiee depuis un autre dossier', () => {
+    const deposees = (...types: string[]) => {
+      reponses.pieces = {
+        data: types.map((type, i) => ({
+          id: i === 0 ? P1 : P2,
+          type,
+          taille_octets: 120_000,
+          depose_le: '2026-09-02T10:00:00Z',
+          nombre_documents: 1,
+        })),
+        error: null,
+      }
+    }
+    const copiees = (...ids: string[]) => {
+      reponses.provenances_pieces = { data: ids.map((piece_id) => ({ piece_id })), error: null }
+    }
+    const lue = () => requetes.includes('provenances_pieces')
+
+    test('un avis previent le garant avant que l agence ne lise un autre nom', async () => {
+      suiviPar('Agence des Lilas')
+      deposees('piece_identite', 'bulletin_paie')
+      copiees(P1, P2)
+      const page = await PageGarant()
+      expect(de(page, JustificatifGarant)[0]!.props).toMatchObject({
+        agence: 'Agence des Lilas',
+        copieDemandee: false,
+        copiee: true,
+      })
+      expect(lue()).toBe(true)
+      // La lecture porte sur ce dossier, et ne demande que l'identifiant des pieces.
+      expect(doublures.colonnes).toHaveBeenCalledWith('provenances_pieces', 'piece_id')
+      expect(doublures.egal).toHaveBeenCalledWith('dossier_id', ID)
+      const texte = texteVisible(await deplier(page, [JustificatifGarant]))
+      expect(texte).toContain(justificatifIdentite.garant.copiee)
+      expect(texte).toContain('Destinataire : Agence des Lilas, l’agence qui examine ce dossier.')
+    })
+
+    test.each([
+      ['seule une autre piece est une copie', ['piece_identite', 'bulletin_paie'], [P2]],
+      ['rien n est copie', ['piece_identite', 'bulletin_paie'], []],
+      ['la provenance cite une piece retiree depuis', ['piece_identite'], [P2]],
+    ])('pas d avis quand %s', async (_cas, types, ids) => {
+      deposees(...types)
+      copiees(...ids)
+      const page = await PageGarant()
+      expect(de(page, JustificatifGarant)[0]!.props).toMatchObject({ copiee: false })
+      expect(texteVisible(await deplier(page, [JustificatifGarant]))).not.toContain(
+        justificatifIdentite.garant.copiee,
+      )
+    })
+
+    test('deux pieces d identite, une seule copiee : l avis tient', async () => {
+      deposees('piece_identite', 'piece_identite')
+      copiees(P2)
+      expect(de(await PageGarant(), JustificatifGarant)[0]!.props).toMatchObject({ copiee: true })
+    })
+
+    test('la provenance ne se lit que la ou l avis peut s afficher', async () => {
+      // Aucune piece d'identite deposee.
+      deposees('bulletin_paie')
+      copiees(P1)
+      await PageGarant()
+      expect(lue()).toBe(false)
+      // Depot clos.
+      deposees('piece_identite')
+      reponses.dossiers = {
+        data: { ...(reponses.dossiers!.data as object), statut: 'transmis' },
+        error: null,
+      }
+      requetes = []
+      await PageGarant()
+      expect(lue()).toBe(false)
+    })
+
+    test('la copie du titre demandee l emporte, sans lire la provenance', async () => {
+      deposees('piece_identite')
+      copiees(P1)
+      demandeSurLIdentite('copie_titre', 'demande')
+      const page = await PageGarant()
+      expect(de(page, JustificatifGarant)[0]!.props).toMatchObject({
+        copieDemandee: true,
+        copiee: false,
+      })
+      expect(lue()).toBe(false)
+      const texte = texteVisible(await deplier(page, [JustificatifGarant]))
+      expect(texte).toContain(justificatifIdentite.garant.copieDemandee)
+      expect(texte).not.toContain(justificatifIdentite.garant.copiee)
+    })
+
+    test.each([
+      ['une panne', { data: null, error: { message: 'prive' } }],
+      ['une reponse inattendue', { data: { piece_id: P1 }, error: null }],
+    ])('%s de cette lecture laisse l espace s afficher, sans avis', async (_cas, reponse) => {
+      const trace = vi.spyOn(console, 'error').mockImplementation(() => {})
+      deposees('piece_identite')
+      reponses.provenances_pieces = reponse as Reponse
+      const page = await PageGarant()
+      expect(de(page, JustificatifGarant)[0]!.props).toMatchObject({ copiee: false })
+      // Une trace fixe, sans rien du dossier ni de l'erreur.
+      expect(trace.mock.calls).toEqual([['[garant] provenance des pieces illisible']])
+      trace.mockRestore()
+    })
+  })
+
+  describe('dans la fiche de l agence', () => {
+    const avecPieces = (statut: string, types: string[]) => {
+      reponses.dossiers = {
+        data: { ...(reponses.dossiers!.data as object), statut, agence_id: ID },
+        error: null,
+      }
+      reponses.pieces = {
+        data: types.map((type, i) => ({
+          id: i === 0 ? P1 : P2,
+          type,
+          taille_octets: 120_000,
+          depose_le: '2026-09-02T10:00:00Z',
+          nombre_documents: type === 'bulletin_paie' ? 3 : 1,
+        })),
+        error: null,
+      }
+    }
+
+    test('l aide suit la piece d identite, et elle seule', async () => {
+      avecPieces('complet', ['piece_identite', 'bulletin_paie'])
+      const page = await dossier()
+      const aides = de(page, JustificatifAgence)
+      expect(aides).toHaveLength(1)
+      expect(aides[0]!.props).toMatchObject({
+        texte: justificatifIdentite,
+        motif: complements.motifs.copie_titre,
+      })
+      const lignes = elements(page).filter(
+        (e) =>
+          e.type === 'li' && de(e.props.children as ReactNode, FormulaireComplement).length > 0,
+      )
+      expect(lignes).toHaveLength(2)
+      expect(
+        lignes.map((l) => de(l.props.children as ReactNode, JustificatifAgence).length),
+      ).toEqual([1, 0])
+      const texte = texteVisible(await deplier(page, [JustificatifAgence]))
+      expect(texte).toContain(justificatifIdentite.agence.titre)
+      for (const controle of justificatifIdentite.agence.controles)
+        expect(texte).toContain(controle)
+      expect(texte).toContain(justificatifIdentite.agence.copie)
+      expect(texte).toContain('« Copie de la carte d’identité ou du passeport attendue »')
+    })
+
+    test('chaque demande de remplacement connait la nature de sa piece', async () => {
+      avecPieces('complet', ['piece_identite', 'bulletin_paie'])
+      const demandes = de(await dossier(), FormulaireComplement).filter(
+        (e) => e.props.operation === 'demander',
+      )
+      expect(demandes.map((e) => [e.props.cible, e.props.nature])).toEqual([
+        [P1, 'piece_identite'],
+        [P2, 'bulletin_paie'],
+      ])
+    })
+
+    test('sans piece d identite, pas d aide', async () => {
+      avecPieces('complet', ['avis_imposition', 'bulletin_paie'])
+      expect(de(await dossier(), JustificatifAgence)).toHaveLength(0)
+    })
+
+    test.each(['depot_en_cours', 'transmis', 'signe', 'refuse'])(
+      'tant que la piece est listee (%s), l aide reste lisible',
+      async (statut) => {
+        avecPieces(statut, ['piece_identite'])
+        expect(de(await dossier(), JustificatifAgence)).toHaveLength(1)
+      },
+    )
   })
 })
