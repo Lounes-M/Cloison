@@ -3,6 +3,7 @@ import { parcourirProduit } from './parcours-produit-navigateur.mjs'
 import { parcourirActes } from './parcours-actes-navigateur.mjs'
 import { parcourirCandidature } from './parcours-candidature-navigateur.mjs'
 import { parcourirDeparts } from './parcours-departs-navigateur.mjs'
+import { parcourirInvitation } from './parcours-invitation-navigateur.mjs'
 import assert from 'node:assert/strict'
 import { mkdir, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -125,6 +126,7 @@ export async function parcourirInterface(
   actes,
   candidature,
   departs,
+  invitation,
 ) {
   const audience = surveillerAudience(page)
   const routesVues = new Set()
@@ -140,6 +142,12 @@ export async function parcourirInterface(
       chemin
         .replace(/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/g, '[id]')
         .replace(/^(\/en)?\/candidater\/[a-f0-9]{32}$/, '$1/candidater/[code]')
+        // Le code d'une invitation est un identifiant, son refus un jeton (0114).
+        .replace(/^(\/en)?\/invitation\/\[id\]$/, '$1/invitation/[code]')
+        .replace(
+          /^(\/en)?\/invitation\/opposition\/[A-Za-z0-9_-]{64}$/,
+          '$1/invitation/opposition/[jeton]',
+        )
         .replace(
           /^\/exploitation\/paiements\/cs_[A-Za-z0-9_]+$/,
           '/exploitation/paiements/[reference]',
@@ -396,6 +404,8 @@ export async function parcourirInterface(
   }
   // La candidature complete (0112) : le lien DossierFacile et la garantie declaree.
   await parcourirCandidature(page, site, id, moteur, largeur, candidature, visiter)
+  // Inviter mon agence (0114) : le dossier sans agence, le lien, le courriel et son refus.
+  await parcourirInvitation(page, site, id, moteur, largeur, invitation, visiter)
   await parcourirActes(page, site, id, moteur, largeur, actes, visiter)
   // La bascule de langue des espaces : un formulaire, donc sans JavaScript
   // requis. Elle change l'affichage tout de suite, et les memes controles de

@@ -14,7 +14,11 @@ import { sessionPorteur as sessionPorteurEn } from '@/lib/content/en/session-por
 import { continuite as continuiteEn } from '@/lib/content/en/continuite'
 import { choisir } from '@/lib/i18n'
 import { langueAction } from '@/lib/langue-espace'
-export type EtatContinuite = { message?: string }
+/**
+ * `inviter` porte la designation saisie quand aucune agence verifiee ne lui
+ * correspond : le formulaire propose alors de l'inviter (migration 0114).
+ */
+export type EtatContinuite = { message?: string; inviter?: string }
 export async function retrouverMonDossier(
   _etat: EtatContinuite,
   form: FormData,
@@ -78,7 +82,12 @@ export async function rattacherMonDossier(
     return { message: continuite.erreur }
   const db = clientPorteurDeLien(porteur.jeton)
   const { error } = await db.rpc('rattacher_mon_dossier', { domaine_agence: domaine })
-  if (error) return { message: continuite.erreur }
+  if (error) {
+    // La seule issue qui n'est pas un echec : l'agence n'est pas encore sur
+    // Cloison, ou pas encore verifiee. Le locataire peut l'inviter.
+    if (/Agence verifiee introuvable/.test(error.message ?? '')) return { inviter: domaine }
+    return { message: continuite.erreur }
+  }
   await prevenirSiLeStatutAChange(db, porteur.capacite.dossierId, null)
   revalidatePath('/locataire')
   return { message: continuite.rattache }

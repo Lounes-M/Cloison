@@ -2,6 +2,7 @@ import { maColocation } from '@/lib/acces/ma-colocation'
 import { colocation as texteColocationFr } from '@/lib/content/colocation'
 import { colocation as texteColocationEn } from '@/lib/content/en/colocation'
 import { SommaireDossier } from '@/components/layout/SommaireDossier'
+import { PanneauInvitation } from '@/components/dossiers/PanneauInvitation'
 import { ResteAFaireLocataire } from '@/components/dossiers/ResteAFaireLocataire'
 import { suiviLocataire, type CleExplication } from '@/lib/locataire/reste-a-faire'
 import { FriseAvancement } from '@/components/dossiers/FriseAvancement'
@@ -23,6 +24,9 @@ import { capaciteDepuisCookies, clientPorteurDeLien } from '@/lib/acces/session'
 import { agenceDuDossier as texteAgenceFr } from '@/lib/content/agence-du-dossier'
 import { candidatureComplete as candidatureCompleteFr } from '@/lib/content/candidature-complete'
 import { candidatureComplete as candidatureCompleteEn } from '@/lib/content/en/candidature-complete'
+import { invitation as invitationEn } from '@/lib/content/en/invitation'
+import { invitation as invitationFr } from '@/lib/content/invitation'
+import { lireMonInvitation } from '@/lib/invitations/lecture'
 import { lireMaCandidature } from '@/lib/locataire/candidature'
 import {
   bandeauOuvert as bandeauOuvertFr,
@@ -83,6 +87,8 @@ function phraseEtape(
       return textes.statuts.depot_en_cours!.explication
     case 'rattachement':
       return textes.sansAgence.complet!
+    case 'invitation':
+      return textes.sansAgence.invitation!
     case 'decision':
       return textes.statuts.complet!.explication
     case 'insuffisant':
@@ -137,6 +143,7 @@ export default async function PageLocataire({
   const mentionTva = choisir(langue, mentionTvaFr, mentionTvaEn)
   const candidatureComplete = choisir(langue, candidatureCompleteFr, candidatureCompleteEn)
   const texteCandidature = candidatureComplete.locataire
+  const texteInvitation = choisir(langue, invitationFr, invitationEn).locataire
   const candidatureNouvelOnglet = candidatureComplete.nouvelOnglet
 
   const { paiement } = await searchParams
@@ -190,6 +197,16 @@ export default async function PageLocataire({
     : null
   const dossierLocataire = Boolean(candidature && (candidature.partageable || partage))
 
+  const ouvert = ['ouvert', 'depot_en_cours', 'complet', 'garant_insuffisant'].includes(
+    String(dossier.statut),
+  )
+  // L'invitation d'une agence absente de Cloison (0114) n'existe que sur un
+  // dossier ouvert et sans agence. Une lecture d'appoint, comme la candidature.
+  const invitation =
+    ouvert && !dossier.agence_id && !dossier.demonstration
+      ? await lireMonInvitation(supabase)
+      : null
+
   const statut = statuts[String(dossier.statut)] ?? statuts.ouvert!
   const faits = {
     statut: String(dossier.statut),
@@ -199,6 +216,7 @@ export default async function PageLocataire({
     agence: Boolean(dossier.agence_id),
     demonstration: Boolean(dossier.demonstration),
     garantieDeclaree: Boolean(garantie),
+    agenceInvitee: Boolean(invitation),
   }
   const lecture = suiviLocataire(faits)
   const explication = phraseEtape(lecture.cle, {
@@ -206,9 +224,6 @@ export default async function PageLocataire({
     sansAgence: choisir(langue, statutsSansAgenceFr, statutsSansAgenceEn),
     statuts,
   })
-  const ouvert = ['ouvert', 'depot_en_cours', 'complet', 'garant_insuffisant'].includes(
-    String(dossier.statut),
-  )
   const garant = dossier.email_garant ? String(dossier.email_garant) : null
   // Le second garant n'existe que dans un dossier d'agence (0067).
   const secondPossible = Boolean(dossier.agence_id) && !dossier.demonstration && Boolean(garant)
@@ -279,6 +294,7 @@ export default async function PageLocataire({
           mode="agence"
           dossierId={porteur.capacite.dossierId}
           regle={Boolean(dossier.paye_le)}
+          invitationEnCours={Boolean(invitation)}
         />
       ) : null}
     </>
@@ -399,6 +415,7 @@ export default async function PageLocataire({
       <SommaireDossier
         liens={[
           { id: 'logement', titre: interfaceEspace.loyer },
+          ...(invitation ? [{ id: 'invitation', titre: texteInvitation.enCours.titre }] : []),
           ...(aRegler || dossier.paye_le
             ? [{ id: 'paiement', titre: interfaceEspace.paiement }]
             : []),
@@ -451,6 +468,9 @@ export default async function PageLocataire({
           </div>
         )}
       </section>
+      {invitation ? (
+        <PanneauInvitation dossierId={porteur.capacite.dossierId} invitation={invitation} />
+      ) : null}
       {!rattachementSecondaire && (proposerCandidature || proposerContinuite) ? (
         <div id="rattachement" tabIndex={-1}>
           {rattachement}

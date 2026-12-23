@@ -153,6 +153,15 @@ const ligne = z.strictObject({
         ouvert_le: instant.nullable(),
       })
       .nullable(),
+    // L'agence qu'il a invitee (0114), telle qu'il l'a designee, tant que
+    // l'invitation est en cours. Rien de l'adresse a laquelle Cloison a ecrit.
+    invitation: z
+      .strictObject({
+        agence: z.string().min(4).max(180),
+        invitee_le: instant,
+        courriel_le: instant.nullable(),
+      })
+      .nullable(),
   }),
 })
 
@@ -202,7 +211,10 @@ export async function collecterDonneesDroits(db: BaseCollecte, brut: string) {
           'dossierfacile',(select jsonb_build_object('sorte',l.sorte,'partage_le',l.partage_le,
             'ouvertures',case when $4='acces' then l.ouvertures else null end,
             'ouvert_le',case when $4='acces' then l.ouvert_le else null end)
-            from public.liens_dossierfacile l where l.dossier_id=d.id and s.partie='locataire')
+            from public.liens_dossierfacile l where l.dossier_id=d.id and s.partie='locataire'),
+          'invitation',(select jsonb_build_object('agence',v.cle,'invitee_le',v.creee_le,
+            'courriel_le',v.courriel_le)
+            from public.invitations_agence v where v.dossier_id=d.id and s.partie='locataire')
         ) candidature
         from selection s join public.dossiers d on d.id=s.id
         left join public.engagements e on e.dossier_id=d.id and s.partie='garant'
@@ -237,7 +249,9 @@ export async function collecterDonneesDroits(db: BaseCollecte, brut: string) {
         if (l.partie === 'garant' && l.nom_locataire !== null) return refuser()
         if (
           l.partie === 'garant' &&
-          (l.candidature.garantie !== null || l.candidature.dossierfacile !== null)
+          (l.candidature.garantie !== null ||
+            l.candidature.dossierfacile !== null ||
+            l.candidature.invitation !== null)
         )
           return refuser()
         return l

@@ -29,6 +29,12 @@ export const locataire: Record<string, { sujet: string; texte: string }> = {
     texte:
       'L’agence n’a pas retenu ce dossier. Tu peux en ouvrir un nouveau pour un autre logement, avec un autre garant ou le même.',
   },
+  // L’agence invitee par le locataire vient d’etre verifiee (migration 0114).
+  agence_rejointe: {
+    sujet: 'Ton agence a rejoint Cloison',
+    texte:
+      'L’agence que tu avais invitée est maintenant vérifiée sur Cloison. Ton dossier lui est rattaché, comme tu l’avais autorisé : elle peut le consulter. Reviens dans ton espace par le lien que tu as reçu pour suivre la suite.',
+  },
 }
 
 export const garant: Record<string, { sujet: string; texte: string }> = {

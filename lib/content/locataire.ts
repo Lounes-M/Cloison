@@ -54,6 +54,9 @@ export const statutsSansAgence: Record<string, string> = {
     'Toutes les pièces sont là et ton garant est éligible. Rattache ton dossier à ton agence, plus bas, pour qu’elle puisse le consulter et décider.',
   garant_insuffisant:
     'Les revenus déclarés par ce garant ne suffisent pas pour ce loyer. Pour solliciter une autre personne, ouvre un nouveau dossier. Les données de ce garant restent dans son dossier.',
+  // L’agence est invitee (0114) : le rattachement se fera sans lui.
+  invitation:
+    'Toutes les pièces sont là et ton garant est éligible. Ton agence est invitée : ton dossier lui sera rattaché dès qu’elle sera vérifiée sur Cloison.',
 }
 
 export const espace = {
@@ -123,6 +126,8 @@ export const resteAFaire = {
     'Rien à faire de ton côté sur ce dossier. La suite se décide avec l’agence, ou en ouvrant un nouveau dossier.',
   attenteGarantie:
     'Rien à faire de ton côté ici. Ton agence voit la garantie que tu as déclarée et te demandera son justificatif.',
+  attenteInvitation:
+    'Rien à faire de ton côté. Ton agence est invitée : ton dossier lui sera rattaché dès qu’elle sera vérifiée. Tu peux lui transmettre le lien d’invitation, plus bas.',
 } as const
 
 /**

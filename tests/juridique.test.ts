@@ -231,15 +231,29 @@ test('la politique decrit le journal des etapes : ce qu il porte, pourquoi, et v
     "when 'rattache' then coalesce(detail in ('candidature', 'fiche', 'domaine'), false)",
   )
   expect(migration).toContain('else detail is null end)')
+  // L'invitation d'une agence (0114) ajoute une origine et deux etapes, que la
+  // politique nomme aussi : rien d'autre n'entre dans le journal.
+  const invitation = readFileSync('supabase/migrations/0114_inviter_mon_agence.sql', 'utf8')
+  expect(invitation).toContain(
+    "coalesce(detail in ('candidature', 'fiche', 'domaine', 'invitation'), false)",
+  )
+  expect(invitation).toContain("'agence_invitee', 'bailleur_particulier'")
+  expect(invitation).toContain('else detail is null end)')
   expect(page).toContain(
-    'qui a ouvert le dossier, l’agence ou le locataire, et par où il a rejoint l’agence : son domaine, le lien de candidature d’un logement ou le QR code de ce lien',
+    'qui a ouvert le dossier, l’agence ou le locataire, et par où il a rejoint l’agence : son domaine, le lien de candidature d’un logement, le QR code de ce lien ou une invitation',
+  )
+  expect(page).toContain('création, agence invitée, garant désigné')
+  expect(page).toContain(
+    'Quand la personne qui ouvre un lien d’invitation indique qu’elle loue sans agence, ce journal le compte une fois pour le dossier, sans rien enregistrer sur elle',
   )
   const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
   expect(anglais).toContain('a log of the steps each file goes through')
   expect(anglais).toContain('no name, no address, no amount and no file identifier')
   expect(anglais).toContain(
-    'its domain, the application link of a property or the QR code of that link',
+    'its domain, the application link of a property, the QR code of that link or an invitation',
   )
+  expect(anglais).toContain('creation, agency invited, guarantor named')
+  expect(anglais).toContain('this log counts it once for the file, and records nothing about them')
   expect(anglais).toContain('legitimate interest of Cloison')
   expect(anglais).toContain('deleted after twenty-four months')
 })
@@ -291,6 +305,83 @@ test('la politique decrit le lien DossierFacile et la garantie declaree, sans co
   expect(anglais).toContain(
     'guarantor named or organisation guarantee declared, tenant file shared',
   )
+})
+
+test('la politique decrit l invitation d une agence : la designation, le courriel unique et le refus', () => {
+  // L'invitation (0114) est ouverte a tout dossier reel sans agence : la
+  // politique la decrit quel que soit l'environnement.
+  poser({ ...COMPLET, SIGNATURE_PARCOURS_ENABLED: '' })
+  const page = rendre(PageConfidentialite)
+  // La designation : ce qui est garde, jusqu'a quand, et ce que l'agence voit avant.
+  expect(page).toContain('en la désignant par son domaine professionnel ou par son adresse e-mail')
+  expect(page).toContain(
+    'Cloison garde cette désignation avec le dossier, le temps de l’invitation',
+  )
+  expect(page).toContain(
+    'Rien du dossier n’est visible de cette agence tant que Cloison ne l’a pas vérifiée',
+  )
+  // Le courriel : un seul, ce qu'il montre, et ce qui reste de l'adresse.
+  expect(page).toContain('Cloison écrit une fois à l’agence invitée, sans relance')
+  expect(page).toContain(
+    'lui donne l’adresse e-mail du locataire, pour qu’elle sache qui l’invite, et rien de son dossier',
+  )
+  expect(page).toContain('n’est conservée chez Cloison que chiffrée, le temps de l’envoi')
+  expect(page).toContain(
+    'des empreintes de l’adresse et de son domaine, calculées avec une clé secrète',
+  )
+  // Le refus, sa base et les durees.
+  expect(page).toContain(
+    'Le destinataire peut refuser toute nouvelle invitation depuis ce courriel',
+  )
+  expect(page).toContain('intérêt légitime du locataire et de Cloison')
+  expect(page).toContain('Ce courriel s’adresse à un professionnel, au sujet de son activité')
+  expect(page).toContain(
+    'effacée dès que le dossier rejoint une agence, que le locataire la retire ou que le dossier n’est plus en cours',
+  )
+  expect(page).toContain(
+    'Les empreintes gardées après un courriel d’invitation sont effacées au bout de trente jours',
+  )
+  expect(page).toContain('est conservée sans limite de durée')
+  // Qui voit quoi : rien pour l'agence avant sa verification, une adresse masquee pour l'equipe.
+  expect(page).toContain(
+    'Une agence invitée par un locataire ne voit rien du dossier avant d’être vérifiée',
+  )
+  expect(page).toContain('l’adresse d’une agence qui n’a pas encore de compte lui est masquée')
+
+  // Ce que la politique promet, la migration le fait.
+  const migration = readFileSync('supabase/migrations/0114_inviter_mon_agence.sql', 'utf8')
+  // Aucun role ne lit les trois tables, et la base ne recoit que des empreintes.
+  expect(migration).toContain(
+    'revoke all on public.invitations_agence, public.courriels_invitation,\n  public.oppositions_invitation',
+  )
+  expect(migration).toContain("adresse text not null check (adresse ~ '^[0-9a-f]{64}$')")
+  expect(migration).toContain("empreinte text primary key check (empreinte ~ '^[0-9a-f]{64}$')")
+  // Un seul courriel par invitation, et trente jours pour ses empreintes : a
+  // chaque envoi, puis a la purge quotidienne.
+  expect(migration).toContain("if v.courriel_le is not null then return 'deja'; end if;")
+  expect(migration).toContain("where envoye_le <= clock_timestamp() - interval '30 days'")
+  expect(migration).toContain("where envoye_le < now()-interval '30 days'")
+  // Le refus n'a pas d'echeance : rien n'efface une ligne de la liste.
+  expect(migration).not.toMatch(/delete\s+from\s+public\.oppositions_invitation/)
+  // L'invitation part avec le dossier, et l'adresse d'une independante est masquee.
+  expect(migration).toContain(
+    'dossier_id uuid primary key references public.dossiers(id) on delete cascade',
+  )
+  expect(migration).toContain('create trigger invitation_nettoyee')
+
+  // Le courriel porte l'adresse du locataire et rien du dossier (son essai le
+  // verifie), et il part sans suivi d'ouverture, comme tous les autres.
+  expect(page).toContain('ne contiennent ni image distante ni pixel de suivi')
+
+  const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
+  expect(anglais).toContain('naming it by its work domain or by its email address')
+  expect(anglais).toContain('Cloison writes once to the invited agency, with no reminder')
+  expect(anglais).toContain('is only kept by Cloison encrypted, for the time it takes to send it')
+  expect(anglais).toContain('The recipient can refuse any further invitation from this email')
+  expect(anglais).toContain('legitimate interest of the tenant and of Cloison')
+  expect(anglais).toContain('are erased after thirty days')
+  expect(anglais).toContain('is kept with no time limit')
+  expect(anglais).toContain('the address of an agency that has no account yet is masked from it')
 })
 
 test('les conditions annoncent la retractation au prorata, le tarif agence et le mediateur', () => {

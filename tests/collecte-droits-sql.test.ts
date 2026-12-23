@@ -84,6 +84,13 @@ async function candidater(dossier: string, nom: string) {
     [dossier, SCELLE],
   )
 }
+// L'invitation d'une agence (0114) : la designation que le locataire a saisie.
+async function inviter(dossier: string, cle: string) {
+  await db.query(
+    `insert into invitations_agence(dossier_id,cle,courriel_le) values($1,$2,clock_timestamp())`,
+    [dossier, cle],
+  )
+}
 test('la candidature du locataire sort avec sa collecte, jamais avec celle du garant ni le lien', async () => {
   const f = await fixtureCollecteDroits(db)
   await candidater(f.locataire, 'Organisme concerne')
@@ -91,8 +98,13 @@ test('la candidature du locataire sort avec sa collecte, jamais avec celle du ga
   await candidater(f.garant, 'Organisme tiers interdit')
   const r = await collecterDonneesDroits(db, f.brut)
   expect(r.dossiers[0]!.partie).toBe('garant')
-  expect(r.dossiers[0]!.candidature).toEqual({ garantie: null, dossierfacile: null })
+  expect(r.dossiers[0]!.candidature).toEqual({
+    garantie: null,
+    dossierfacile: null,
+    invitation: null,
+  })
   const sienne = r.dossiers[1]!.candidature
+  expect(sienne.invitation).toBeNull()
   expect(sienne.garantie).toMatchObject({ organisme: 'autre', nom: 'Organisme concerne' })
   expect(sienne.garantie?.declaree_le).toMatch(/^\d{4}-\d{2}-\d{2}T/)
   expect(sienne.dossierfacile).toMatchObject({ sorte: 'synthese', ouvertures: 3 })
@@ -114,7 +126,56 @@ test('un dossier sans candidature le dit, sans refuser la collecte', async () =>
   const f = await fixtureCollecteDroits(db)
   const r = await collecterDonneesDroits(db, f.brut)
   for (const dossier of r.dossiers)
-    expect(dossier.candidature).toEqual({ garantie: null, dossierfacile: null })
+    expect(dossier.candidature).toEqual({ garantie: null, dossierfacile: null, invitation: null })
+})
+test('l agence invitee sort avec la collecte du locataire, telle qu il l a designee, jamais avec celle du garant', async () => {
+  const f = await fixtureCollecteDroits(db)
+  await inviter(f.locataire, 'agence-attendue.test')
+  // Le dossier ou le demandeur est garant porte l'invitation d'un tiers.
+  await inviter(f.garant, 'agence-d-un-tiers.test')
+  const r = await collecterDonneesDroits(db, f.brut)
+  expect(r.dossiers[0]!.partie).toBe('garant')
+  expect(r.dossiers[0]!.candidature.invitation).toBeNull()
+  const sienne = r.dossiers[1]!.candidature.invitation
+  expect(sienne).toMatchObject({ agence: 'agence-attendue.test' })
+  expect(sienne?.invitee_le).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+  expect(sienne?.courriel_le).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+  // Ni le code du lien, ni rien d'autre que ces trois faits.
+  expect(Object.keys(sienne!).sort()).toEqual(['agence', 'courriel_le', 'invitee_le'])
+  expect(JSON.stringify(r)).not.toContain('agence-d-un-tiers.test')
+})
+test('une reponse qui porterait une invitation sur le dossier du garant est refusee en entier', async () => {
+  const f = await fixtureCollecteDroits(db)
+  await inviter(f.locataire, 'agence-attendue.test')
+  // La requete ne lit l'invitation que pour le locataire. Si elle cessait de
+  // le faire, la collecte ne livrerait pas la designation saisie par un tiers.
+  const relais: BaseCollecte = {
+    query: async (sql, params) => {
+      const r = await db.query<Record<string, unknown>>(sql, params)
+      if (!sql.includes('with selection')) return r
+      return {
+        ...r,
+        rows: r.rows.map((ligne) =>
+          ligne.partie === 'garant'
+            ? {
+                ...ligne,
+                candidature: {
+                  ...(ligne.candidature as Record<string, unknown>),
+                  invitation: {
+                    agence: 'agence-d-un-tiers.test',
+                    invitee_le: '2026-12-01T10:00:00+00:00',
+                    courriel_le: null,
+                  },
+                },
+              }
+            : ligne,
+        ),
+      }
+    },
+  }
+  await expect(collecterDonneesDroits(relais, f.brut)).rejects.toThrow(
+    'Collecte individuelle refusee.',
+  )
 })
 test('la portabilite garde ce que le locataire a donne, pas les ouvertures de l agence', async () => {
   const f = await fixtureCollecteDroits(db, 'portabilite')

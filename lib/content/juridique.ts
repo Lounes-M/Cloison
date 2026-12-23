@@ -18,7 +18,7 @@ export const versionConditions = 'conditions-2026-11-23'
 export const juridique = {
   aCompleter: 'À compléter',
   immatriculation: 'En cours d’immatriculation',
-  miseAJour: 'Dernière mise à jour : 17 décembre 2026.',
+  miseAJour: 'Dernière mise à jour : 23 décembre 2026.',
   navigation: 'Informations légales',
   liens: {
     mentions: { label: 'Mentions légales', href: '/mentions-legales' },
@@ -108,11 +108,14 @@ export const confidentialite = {
         // La candidature complete (migration 0112) : le lien DossierFacile et la garantie declaree.
         'Le locataire peut joindre à son dossier le lien de partage de son DossierFacile, le service public où il constitue son propre dossier de location. Cloison ne garde que ce lien, chiffré avant d’être enregistré : aucune pièce du locataire n’est copiée ni stockée ici. Seule l’agence rattachée au dossier peut l’ouvrir, sur le site de DossierFacile, auquel Cloison ne transmet rien. Chaque ouverture est comptée, et le locataire voit ce compte. Il peut remplacer ou retirer son lien. Le lien est effacé dès que le dossier est signé, refusé, clos ou confié à une autre agence, et au plus tard avec le dossier.',
         'Un locataire dont la garantie vient d’un organisme, et non d’une personne, peut le déclarer : Cloison enregistre le nom de l’organisme et la date, sans pièce ni numéro. C’est une déclaration, que Cloison ne vérifie pas. Seule l’agence rattachée au dossier la voit, et le locataire peut la retirer. Elle est effacée dès qu’un garant est désigné ou que le dossier n’est plus en cours, et au plus tard avec le dossier. Ce lien et cette déclaration sont facultatifs : ils font partie du dossier que le locataire transmet à l’agence, à sa demande.',
+        // Inviter mon agence (migration 0114) : la designation, le courriel unique et le refus.
+        'Le locataire dont l’agence n’est pas encore sur Cloison peut l’inviter, en la désignant par son domaine professionnel ou par son adresse e-mail. Cloison garde cette désignation avec le dossier, le temps de l’invitation, et le locataire peut la retirer. Rien du dossier n’est visible de cette agence tant que Cloison ne l’a pas vérifiée : le dossier lui est alors rattaché, comme le locataire l’a autorisé.',
+        'À la demande du locataire, Cloison écrit une fois à l’agence invitée, sans relance, à l’adresse qui la désigne ou à celle que le locataire indique dans son domaine. Ce courriel lui donne l’adresse e-mail du locataire, pour qu’elle sache qui l’invite, et rien de son dossier. Une adresse indiquée pour ce seul envoi n’est conservée chez Cloison que chiffrée, le temps de l’envoi. Cloison garde ensuite des empreintes de l’adresse et de son domaine, calculées avec une clé secrète, pour ne pas écrire deux fois à la même adresse ni trop souvent à une même agence. Le destinataire peut refuser toute nouvelle invitation depuis ce courriel : Cloison garde alors une empreinte de son adresse, qui ne sert qu’à ne plus lui écrire.',
         'Agence : adresse e-mail professionnelle de chaque collaborateur, rôle dans l’agence, et pour la vérification de l’agence, son SIREN et son numéro de carte professionnelle.',
         'Pour tous : la langue choisie, français ou anglais, pour afficher votre espace et vous écrire dans cette langue.',
         'Pour tous : un journal des consultations (qui a ouvert quoi, et quand) et, contre les abus, des empreintes d’adresse IP et d’adresse e-mail calculées avec une clé secrète, sans l’adresse elle-même.',
-        // La mesure du parcours (migrations 0109, 0110 et 0112) : ce que le journal porte, et rien de plus.
-        'Pour mesurer comment le service fonctionne, Cloison tient un journal des étapes franchies par chaque dossier : création, garant désigné ou garantie d’organisme déclarée, dossier du locataire partagé, premier dépôt, dossier complet, décision de l’agence, acte préparé, validé, signé. Chaque ligne porte un identifiant tiré au hasard, l’agence et l’heure, sans les minutes : ni nom, ni adresse, ni montant, ni identifiant du dossier. Elle dit aussi qui a ouvert le dossier, l’agence ou le locataire, et par où il a rejoint l’agence : son domaine, le lien de candidature d’un logement ou le QR code de ce lien.',
+        // La mesure du parcours (migrations 0109, 0110, 0112 et 0114) : ce que le journal porte, et rien de plus.
+        'Pour mesurer comment le service fonctionne, Cloison tient un journal des étapes franchies par chaque dossier : création, agence invitée, garant désigné ou garantie d’organisme déclarée, dossier du locataire partagé, premier dépôt, dossier complet, décision de l’agence, acte préparé, validé, signé. Chaque ligne porte un identifiant tiré au hasard, l’agence et l’heure, sans les minutes : ni nom, ni adresse, ni montant, ni identifiant du dossier. Elle dit aussi qui a ouvert le dossier, l’agence ou le locataire, et par où il a rejoint l’agence : son domaine, le lien de candidature d’un logement, le QR code de ce lien ou une invitation. Quand la personne qui ouvre un lien d’invitation indique qu’elle loue sans agence, ce journal le compte une fois pour le dossier, sans rien enregistrer sur elle.',
         'Aucune donnée de santé, d’opinion ou biométrique n’est demandée. La pièce d’identité n’est ni lue automatiquement ni comparée à un visage.',
       ],
     },
@@ -121,6 +124,7 @@ export const confidentialite = {
       titre: 'Pourquoi, et sur quelle base',
       paragraphes: [
         'Constituer un dossier de garantie locative à la demande du locataire et le transmettre à l’agence qu’il a choisie : mesures précontractuelles prises à sa demande. Pour le garant, qui dépose lui-même ses pièces : intérêt légitime de l’agence à vérifier la garantie qui lui est proposée.',
+        'Écrire une fois à l’agence qu’un locataire invite, pour qu’elle puisse recevoir son dossier : intérêt légitime du locataire et de Cloison. Ce courriel s’adresse à un professionnel, au sujet de son activité, et son destinataire peut refuser toute nouvelle invitation : Cloison ne garde alors que ce qu’il faut pour respecter ce refus.',
         'Fournir l’espace agence et facturer le service : exécution du contrat avec l’agence.',
         'Encaisser le paiement du locataire et tenir la comptabilité : exécution du contrat et obligations légales.',
         'Sécuriser le service, limiter les abus et garder la trace des consultations : intérêt légitime de Cloison et des personnes dont les pièces sont protégées.',
@@ -133,6 +137,7 @@ export const confidentialite = {
       paragraphes: [
         'Le locataire ne voit jamais les pièces, le revenu ni le ratio du garant : la base de données le refuse, pas seulement l’écran.',
         'L’agence rattachée au dossier consulte les pièces sous forme d’images, filigranées au nom de la personne qui les ouvre. Chaque ouverture est inscrite au journal, que le garant peut lire. L’agence ne reçoit jamais le fichier d’origine.',
+        'Une agence invitée par un locataire ne voit rien du dossier avant d’être vérifiée. L’équipe de Cloison voit quelles agences sont invitées, et par combien de dossiers, pour traiter leur inscription : l’adresse d’une agence qui n’a pas encore de compte lui est masquée.',
         'Les pièces sont chiffrées avant d’être stockées. La clé qui les protège est conservée chez un autre hébergeur que les pièces elles-mêmes.',
         'Les équipes de Cloison n’ouvrent une pièce que pour répondre à une demande d’exercice de vos droits ou à une obligation légale.',
       ],
@@ -144,6 +149,7 @@ export const confidentialite = {
         'Un dossier sans pièce est effacé 30 jours après son ouverture. Un dossier avec pièces est effacé trois mois après son ouverture : pièces, clés de chiffrement, engagements et journal des consultations disparaissent ensemble.',
         'Un lien d’accès au dossier vaut sept jours au plus, dans la limite de la durée du dossier, et le renvoyer révoque le précédent. Un brouillon d’engagement est conservé sept jours au plus.',
         'L’historique des changements d’accès dans une agence est conservé 90 jours. Les empreintes utilisées contre les abus ne durent que le temps de leur fenêtre, d’une heure au plus. Une demande de démonstration envoyée par une agence est effacée douze mois au plus après son envoi.',
+        'L’invitation d’une agence est effacée dès que le dossier rejoint une agence, que le locataire la retire ou que le dossier n’est plus en cours, et au plus tard avec le dossier. Les empreintes gardées après un courriel d’invitation sont effacées au bout de trente jours. L’empreinte d’une adresse qui a refusé toute invitation est conservée sans limite de durée : c’est elle qui permet de ne plus lui écrire.',
         'Le journal des étapes est détaché du dossier quand celui-ci est effacé : il ne reste que l’étape, l’agence et l’heure. Ces lignes sont effacées au bout de vingt-quatre mois.',
         'Les écritures comptables liées à un paiement sont conservées dix ans, comme l’exige la loi.',
       ],

@@ -60,16 +60,20 @@ const TRADUITES = [
   '/demarrer',
   '/connexion',
   '/candidater',
+  '/invitation',
   '/mentions-legales',
   '/confidentialite',
   '/conditions',
   '/accessibilite',
 ] as const
 
+/** Les pages a code : chaque adresse sous ce prefixe existe dans les deux langues. */
+const A_CODE: readonly string[] = ['/candidater', '/invitation']
+
 function estTraduite(chemin: string): boolean {
   return (
     chemin === '/' ||
-    TRADUITES.some((p) => chemin === p || (p === '/candidater' && chemin.startsWith(`${p}/`)))
+    TRADUITES.some((p) => chemin === p || (A_CODE.includes(p) && chemin.startsWith(`${p}/`)))
   )
 }
 

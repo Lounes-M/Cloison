@@ -11,7 +11,7 @@ import { prixActe, prixLocataire } from './tarifs'
 export const juridique = {
   aCompleter: 'To be completed',
   immatriculation: 'Registration in progress',
-  miseAJour: 'Last updated: 17 December 2026.',
+  miseAJour: 'Last updated: 23 December 2026.',
   navigation: 'Legal information',
   liens: {
     mentions: { label: 'Legal notice', href: '/mentions-legales' },
@@ -92,10 +92,12 @@ export const confidentialite = {
         'The agency may also hand the lease to the guarantor through Cloison, as French law requires of the landlord. This file is encrypted and read only by the agency and the guarantor: Cloison does not read its contents, and the tenant does not access it here. The date it was uploaded and the date of each opening by the guarantor are recorded. It is kept with the deed and erased with it.',
         'The tenant may attach to their file the sharing link of their DossierFacile, the French public service where they put their own rental file together. Cloison keeps only this link, encrypted before it is stored: no tenant document is copied or stored here. Only the agency attached to the file can open it, on the DossierFacile website, to which Cloison sends nothing. Each opening is counted, and the tenant sees that count. The tenant can replace or remove the link. It is erased as soon as the file is signed, refused, closed or handed to another agency, and at the latest with the file.',
         'A tenant whose guarantee comes from an organisation, not from a person, can declare it: Cloison records the name of the organisation and the date, with no document and no number. It is a declaration, which Cloison does not verify. Only the agency attached to the file sees it, and the tenant can remove it. It is erased as soon as a guarantor is named or the file is no longer in progress, and at the latest with the file. This link and this declaration are optional: they are part of the file the tenant sends to the agency, at the tenant’s request.',
+        'A tenant whose agency is not on Cloison yet can invite it, naming it by its work domain or by its email address. Cloison keeps this designation with the file for as long as the invitation lasts, and the tenant can withdraw it. Nothing in the file is visible to that agency until Cloison has verified it: the file is then linked to it, as the tenant authorised.',
+        'At the tenant’s request, Cloison writes once to the invited agency, with no reminder, at the address that designates it or at the one the tenant gives within its domain. This email gives the agency the tenant’s email address, so that it knows who is inviting it, and nothing from the file. An address given for this single email is only kept by Cloison encrypted, for the time it takes to send it. Cloison then keeps fingerprints of the address and of its domain, calculated with a secret key, so as not to write twice to the same address nor too often to the same agency. The recipient can refuse any further invitation from this email: Cloison then keeps a fingerprint of their address, used only to stop writing to it.',
         'Agency: work email address of each team member, role in the agency and, to verify the agency, its SIREN number and its professional licence number.',
         'For everyone: the language chosen, French or English, to display your space and to write to you in that language.',
         'For everyone: a log of viewings (who opened what, and when) and, against abuse, fingerprints of the IP address and email address calculated with a secret key, without the address itself.',
-        'To measure how the service works, Cloison keeps a log of the steps each file goes through: creation, guarantor named or organisation guarantee declared, tenant file shared, first upload, complete file, agency decision, deed prepared, approved, signed. Each line carries a random identifier, the agency and the hour, without the minutes: no name, no address, no amount and no file identifier. It also says who opened the file, the agency or the tenant, and how it reached the agency: its domain, the application link of a property or the QR code of that link.',
+        'To measure how the service works, Cloison keeps a log of the steps each file goes through: creation, agency invited, guarantor named or organisation guarantee declared, tenant file shared, first upload, complete file, agency decision, deed prepared, approved, signed. Each line carries a random identifier, the agency and the hour, without the minutes: no name, no address, no amount and no file identifier. It also says who opened the file, the agency or the tenant, and how it reached the agency: its domain, the application link of a property, the QR code of that link or an invitation. When the person who opens an invitation link says they let without an agency, this log counts it once for the file, and records nothing about them.',
         'No health, opinion or biometric data is requested. The identity document is neither read automatically nor compared with a face.',
       ],
     },
@@ -104,6 +106,7 @@ export const confidentialite = {
       titre: 'Why, and on what basis',
       paragraphes: [
         'Building a rental guarantee file at the tenant’s request and sending it to the agency they chose: pre-contractual steps taken at their request. For the guarantor, who uploads their documents personally: the agency’s legitimate interest in checking the guarantee offered to it.',
+        'Writing once to the agency a tenant invites, so that it can receive the file: legitimate interest of the tenant and of Cloison. This email is addressed to a professional, about their business, and its recipient can refuse any further invitation: Cloison then keeps only what it takes to honour that refusal.',
         'Providing the agency space and billing the service: performance of the contract with the agency.',
         'Collecting the tenant’s payment and keeping the accounts: performance of the contract and legal obligations.',
         'Securing the service, limiting abuse and keeping a trace of viewings: legitimate interest of Cloison and of the people whose documents are protected.',
@@ -116,6 +119,7 @@ export const confidentialite = {
       paragraphes: [
         'The tenant never sees the guarantor’s documents, income or ratio: the database refuses it, not just the screen.',
         'The agency linked to the file views the documents as images, watermarked with the name of the person opening them. Every opening is written to the log, which the guarantor can read. The agency never receives the original file.',
+        'An agency invited by a tenant sees nothing of the file before it is verified. The Cloison team sees which agencies are invited, and by how many files, to handle their registration: the address of an agency that has no account yet is masked from it.',
         'Documents are encrypted before being stored. The key that protects them is kept with a different hosting provider from the documents themselves.',
         'Cloison staff only open a document to answer a request to exercise your rights or to meet a legal obligation.',
       ],
@@ -127,6 +131,7 @@ export const confidentialite = {
         'A file with no document is deleted 30 days after it is opened. A file with documents is deleted three months after it is opened: documents, encryption keys, commitments and the log of viewings disappear together.',
         'An access link to the file is valid for seven days at most, within the life of the file, and sending it again revokes the previous one. A draft commitment is kept for seven days at most.',
         'The history of access changes within an agency is kept for 90 days. The fingerprints used against abuse only last for their window, one hour at most. A demonstration request sent by an agency is deleted twelve months at most after it is sent.',
+        'The invitation of an agency is erased as soon as the file joins an agency, the tenant withdraws it or the file is no longer in progress, and at the latest with the file. The fingerprints kept after an invitation email are erased after thirty days. The fingerprint of an address that refused any invitation is kept with no time limit: it is what makes it possible to stop writing to it.',
         'The log of steps is detached from the file when the file is deleted: only the step, the agency and the hour remain. These lines are deleted after twenty-four months.',
         'Accounting entries linked to a payment are kept for ten years, as the law requires.',
       ],

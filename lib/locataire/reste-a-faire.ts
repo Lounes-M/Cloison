@@ -51,17 +51,23 @@ export type FaitsDossier = {
    * dossier n'attend ni garant ni pieces, c'est l'agence qui a la main.
    */
   garantieDeclaree?: boolean
+  /**
+   * Le locataire a invite son agence (migration 0114) : le dossier lui sera
+   * rattache des qu'elle sera verifiee. Son geste est fait, il attend.
+   */
+  agenceInvitee?: boolean
 }
 
 /** Ce que le locataire peut encore faire, et l'ancre ou le faire. */
 export type EtapeLocataire = 'loyer' | 'paiement' | 'garant' | 'rattachement'
 
 /** Le message d'attente, quand il ne reste aucun geste. */
-export type AttenteLocataire = 'depot' | 'decision' | 'insuffisant' | 'garantie'
+export type AttenteLocataire = 'depot' | 'decision' | 'insuffisant' | 'garantie' | 'invitation'
 
 /**
  * La phrase du bandeau. `insuffisantSansAgence` et `rattachement` sont les
- * seules qui changent selon qu'une agence suit deja le dossier.
+ * seules qui changent selon qu'une agence suit deja le dossier ; `invitation`
+ * remplace `rattachement` quand le locataire a deja invite la sienne.
  */
 export type CleExplication =
   | 'garantie'
@@ -71,6 +77,7 @@ export type CleExplication =
   | 'attente'
   | 'depot'
   | 'rattachement'
+  | 'invitation'
   | 'decision'
   | 'insuffisant'
   | 'insuffisantSansAgence'
@@ -112,6 +119,7 @@ function cleDe(etape: EtapeDossier, faits: FaitsDossier): CleExplication {
   if (etape === 'insuffisant') {
     return faits.agence || faits.demonstration ? 'insuffisant' : 'insuffisantSansAgence'
   }
+  if (etape === 'rattachement' && faits.agenceInvitee) return 'invitation'
   return etape
 }
 
@@ -124,11 +132,13 @@ function gestesDe(etape: EtapeDossier, faits: FaitsDossier): EtapeLocataire[] {
   }
   if (etape === 'paiement') return ['paiement']
   if (etape === 'garant') return ['garant']
-  if (etape === 'rattachement') return ['rattachement']
+  // Le rattachement reste son geste tant qu'il n'a invite personne.
+  if (etape === 'rattachement') return faits.agenceInvitee ? [] : ['rattachement']
   return []
 }
 
-function attenteDe(etape: EtapeDossier): AttenteLocataire | null {
+function attenteDe(etape: EtapeDossier, faits: FaitsDossier): AttenteLocataire | null {
+  if (etape === 'rattachement') return faits.agenceInvitee ? 'invitation' : null
   if (etape === 'attente' || etape === 'depot') return 'depot'
   if (etape === 'decision') return 'decision'
   if (etape === 'insuffisant') return 'insuffisant'
@@ -148,7 +158,7 @@ export function suiviLocataire(faits: FaitsDossier): {
     etape,
     cle: cleDe(etape, faits),
     gestes: gestesDe(etape, faits),
-    attente: attenteDe(etape),
+    attente: attenteDe(etape, faits),
   }
 }
 

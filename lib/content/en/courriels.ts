@@ -26,6 +26,11 @@ export const locataire: typeof Fr.locataire = {
     texte:
       'The agency did not select this file. You can open a new one for another property, with another guarantor or the same one.',
   },
+  agence_rejointe: {
+    sujet: 'Your agency has joined Cloison',
+    texte:
+      'The agency you invited is now verified on Cloison. Your file is linked to it, as you authorised: it can review it. Return to your space through the link you received to follow what happens next.',
+  },
 }
 
 export const garant: typeof Fr.garant = {

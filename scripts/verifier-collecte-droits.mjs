@@ -39,11 +39,20 @@ export async function verifierCollecteDroits(db, connexion) {
   assert.equal(r.dossiers[0].engagement.revenu_net_mensuel_cents, '9007199254740993')
   assert.equal(r.dossiers[1].engagement, null)
   assert.equal(r.dossiers[1].pieces.length, 0)
-  assert.deepEqual(r.dossiers[0].candidature, { garantie: null, dossierfacile: null })
+  assert.deepEqual(r.dossiers[0].candidature, {
+    garantie: null,
+    dossierfacile: null,
+    invitation: null,
+  })
   const partage = r.dossiers[1].candidature.dossierfacile
   assert.deepEqual(
-    [r.dossiers[1].candidature.garantie, partage.sorte, partage.ouvertures],
-    [null, 'synthese', 1],
+    [
+      r.dossiers[1].candidature.garantie,
+      r.dossiers[1].candidature.invitation,
+      partage.sorte,
+      partage.ouvertures,
+    ],
+    [null, null, 'synthese', 1],
   )
   for (const instant of [partage.partage_le, partage.ouvert_le])
     assert(Number.isFinite(Date.parse(instant)))
