@@ -83,6 +83,18 @@ export const agence: Record<string, { sujet: (reference: string) => string; text
     texte:
       'Le garant a déposé ses pièces, mais son ratio est sous votre seuil. Le locataire en est informé. Un autre garant nécessite un nouveau dossier.',
   },
+  // La réponse du bailleur (migration 0117). Seule l’agence a un courriel pour
+  // elle : ni le locataire ni le garant n’ont de message sous ces deux clés.
+  bailleur_accepte: {
+    sujet: (reference) => `Dossier ${reference} : le bailleur accepte le candidat`,
+    texte:
+      'Le bailleur a répondu depuis le lien que votre agence lui a envoyé : il accepte ce candidat. Sa réponse et sa date figurent dans la fiche du dossier. C’est une réponse donnée en ligne, pas une signature.',
+  },
+  bailleur_discussion: {
+    sujet: (reference) => `Dossier ${reference} : le bailleur souhaite en parler`,
+    texte:
+      'Le bailleur a affiché la synthèse depuis le lien que votre agence lui a envoyé, et il souhaite en parler avec vous avant de se décider. Il pourra encore donner son accord en ligne ensuite.',
+  },
 }
 
 /** La cloture avant echeance : un courriel par porteur, jamais de lien. */

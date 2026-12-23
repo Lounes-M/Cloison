@@ -126,6 +126,39 @@ test('la candidature du locataire sort avec sa collecte, jamais avec celle du ga
   expect(r.sourcesNonCouvertes).toContain('lien_dossierfacile_scelle')
   expect(r.exclusionsTechniques).toEqual([])
 })
+test('les liens envoyes au bailleur ne sortent pas : la copie dit qu elle ne les couvre pas', async () => {
+  const f = await fixtureCollecteDroits(db)
+  const agence = randomUUID()
+  await db.query(
+    "insert into agences(id,nom,domaine,siren,carte_pro,statut,verifiee_le) values($1,'Agence fictive',$2,'123456789','CPI recette','verifiee',now())",
+    [agence, `${agence}.invalid`],
+  )
+  // Un lien parti, affiche, puis accepte : la table garde ce que le bailleur a vu.
+  for (const [dossier, jeton] of [
+    [f.garant, 'c'.repeat(64)],
+    [f.locataire, 'd'.repeat(64)],
+  ] as const)
+    await db.query(
+      `insert into accords_bailleur(dossier_id,agence_id,langue,expire_le,etat,empreinte_jeton,
+         destinataire,courriel_id,envoye_le,ouvert_le,consultable_jusqu_au,ouvertures,
+         accepte_le,vu,empreinte_vue)
+       values($1,$2,'fr',now()+interval '7 days','envoye',$3,'b***@bailleur-tiers.invalid',
+         gen_random_uuid(),now(),now(),now()+interval '30 minutes',1,now(),$4,$5)`,
+      [dossier, agence, jeton, JSON.stringify({ locataire: 'Vu par le bailleur' }), 'e'.repeat(64)],
+    )
+  const r = await collecterDonneesDroits(db, f.brut)
+  const sortie = JSON.stringify(r)
+  for (const absent of [
+    'bailleur-tiers',
+    'Vu par le bailleur',
+    'c'.repeat(64),
+    'd'.repeat(64),
+    'e'.repeat(64),
+  ])
+    expect(sortie).not.toContain(absent)
+  expect(r.sourcesNonCouvertes).toContain('liens_et_reponses_bailleur')
+  expect(r.inventaireComplet).toBe(false)
+})
 test('un dossier sans candidature le dit, sans refuser la collecte', async () => {
   const f = await fixtureCollecteDroits(db)
   const r = await collecterDonneesDroits(db, f.brut)

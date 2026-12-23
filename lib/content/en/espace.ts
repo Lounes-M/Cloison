@@ -253,6 +253,8 @@ export const actions: Textes<typeof Fr.actions> = {
   comparaison_revenus: 'compared the declared income with a document using AI',
   code_2ddoc_verifie: 'checked the 2D-Doc code of a tax notice',
   synthese_bailleur: 'downloaded the summary for the landlord',
+  accord_bailleur_demande: 'sent the landlord a link to the summary',
+  accord_bailleur_ouvert: 'displayed the summary',
   complement_demande: 'requested the replacement of a document',
   complement_fourni: 'provided a replacement document',
   complement_valide: 'approved a replacement document',
@@ -267,4 +269,5 @@ export const acteurs: Textes<typeof Fr.acteurs> = {
   agence: 'The agency',
   garant: 'The guarantor',
   locataire: 'The tenant',
+  bailleur: 'The landlord',
 }

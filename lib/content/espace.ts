@@ -277,6 +277,8 @@ export const actions: Record<string, string> = {
   comparaison_revenus: 'a comparé le revenu déclaré à un justificatif par IA',
   code_2ddoc_verifie: 'a vérifié le code 2D-Doc d’un avis d’imposition',
   synthese_bailleur: 'a téléchargé la synthèse pour le bailleur',
+  accord_bailleur_demande: 'a envoyé au bailleur un lien vers la synthèse',
+  accord_bailleur_ouvert: 'a affiché la synthèse',
   complement_demande: 'a demandé le remplacement d’une pièce',
   complement_fourni: 'a fourni une pièce de remplacement',
   complement_valide: 'a validé une pièce de remplacement',
@@ -291,4 +293,5 @@ export const acteurs: Record<string, string> = {
   agence: 'L’agence',
   garant: 'Le garant',
   locataire: 'Le locataire',
+  bailleur: 'Le bailleur',
 }

@@ -14,4 +14,6 @@ export const titres: Textes<typeof Fr> = {
   garant: 'Your upload',
   remise: 'Your personal data',
   monActe: 'Find my deed',
+  bailleur: 'Application presented by your agency',
+  bailleurInvalide: 'Link expired',
 }

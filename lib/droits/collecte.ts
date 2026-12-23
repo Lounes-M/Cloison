@@ -379,6 +379,9 @@ export async function collecterDonneesDroits(db: BaseCollecte, brut: string) {
           'paiements_et_prestataires',
           'correspondances',
           'journaux',
+          // Les liens envoyes au bailleur et sa reponse (0117) : ce qu'un
+          // locataire ou un garant peut en recevoir se decide a la main.
+          'liens_et_reponses_bailleur',
           'autres_dossiers_non_selectionnes',
         ],
       }

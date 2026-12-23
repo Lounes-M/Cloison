@@ -38,9 +38,13 @@ export const journal = {
     comparaison_revenus: 'Comparaison du revenu déclaré à un justificatif par IA demandée',
     code_2ddoc_verifie: 'Vérification du code 2D-Doc d’un avis d’imposition demandée',
     synthese_bailleur: 'Synthèse pour le bailleur téléchargée',
+    accord_bailleur_demande: 'Lien vers la synthèse envoyé au bailleur',
+    accord_bailleur_ouvert: 'Synthèse affichée',
   } as Record<string, string>,
-  acteurs: { agence: 'l’agence', garant: 'le garant', locataire: 'le locataire' } as Record<
-    string,
-    string
-  >,
+  acteurs: {
+    agence: 'l’agence',
+    garant: 'le garant',
+    locataire: 'le locataire',
+    bailleur: 'le bailleur',
+  } as Record<string, string>,
 }

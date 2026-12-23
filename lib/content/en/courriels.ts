@@ -77,6 +77,16 @@ export const agence: typeof Fr.agence = {
     texte:
       'The guarantor has uploaded their documents, but their ratio is below your threshold. The tenant has been informed. Another guarantor requires a new file.',
   },
+  bailleur_accepte: {
+    sujet: (reference) => `File ${reference}: the landlord accepts the applicant`,
+    texte:
+      'The landlord has answered from the link your agency sent them: they accept this applicant. Their answer and its date appear on the file page. It is an answer given online, not a signature.',
+  },
+  bailleur_discussion: {
+    sujet: (reference) => `File ${reference}: the landlord would like to discuss it`,
+    texte:
+      'The landlord has displayed the summary from the link your agency sent them, and would like to discuss it with you before deciding. They can still give their agreement online afterwards.',
+  },
 }
 
 export const cloture: { [P in keyof typeof Fr.cloture]: { sujet: string; texte: string } } = {

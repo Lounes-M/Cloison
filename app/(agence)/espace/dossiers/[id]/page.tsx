@@ -57,6 +57,10 @@ import { cn } from '@/lib/utils'
 import { PastillesSuivi } from '@/components/dossiers/PastillesSuivi'
 import { CandidatureLocataire } from '@/components/dossiers/CandidatureLocataire'
 import { lireCandidatures } from '@/lib/agences/candidatures'
+import { AccordBailleur } from '@/components/dossiers/AccordBailleur'
+import { lireAccordsBailleur, rubriqueBailleurVisible } from '@/lib/agences/accords-bailleur'
+import { accordBailleur as texteAccordBailleurFr } from '@/lib/content/accord-bailleur'
+import { accordBailleur as texteAccordBailleurEn } from '@/lib/content/en/accord-bailleur'
 import { candidatureComplete as candidatureCompleteFr } from '@/lib/content/candidature-complete'
 import { candidatureComplete as candidatureCompleteEn } from '@/lib/content/en/candidature-complete'
 import {
@@ -188,6 +192,7 @@ export default async function PageDossier({
     { data: relances, error: erreurRelances },
     { data: planification, error: erreurPlanification },
     candidatures,
+    accordsBailleur,
   ] = await Promise.all([
     supabase
       .from('dossiers')
@@ -234,6 +239,8 @@ export default async function PageDossier({
     // La candidature du locataire (0112), d'appoint elle aussi : sans elle,
     // la fiche s'affiche comme avant.
     lireCandidatures(supabase, [id]),
+    // Les liens envoyes au bailleur (0117), d'appoint aussi.
+    lireAccordsBailleur(supabase, id),
   ])
 
   if (
@@ -444,6 +451,18 @@ export default async function PageDossier({
           { id: 'engagement', titre: interfaceEspace.engagement },
           { id: 'pieces', titre: interfaceEspace.pieces },
           { id: 'decision', titre: interfaceEspace.decision },
+          ...(rubriqueBailleurVisible(
+            String(d.statut),
+            agence.statut === 'verifiee',
+            accordsBailleur.accords,
+          )
+            ? [
+                {
+                  id: 'bailleur',
+                  titre: choisir(langue, texteAccordBailleurFr, texteAccordBailleurEn).agence.titre,
+                },
+              ]
+            : []),
           ...(process.env.SIGNATURE_PARCOURS_ENABLED === 'true'
             ? [{ id: 'signature', titre: texteSignature.titre }]
             : []),
@@ -799,6 +818,16 @@ export default async function PageDossier({
           </a>
         </section>
       ) : null}
+
+      {/* Le meme contenu, envoye au bailleur par un lien auquel il repond (0117). */}
+      <AccordBailleur
+        dossierId={id}
+        statut={String(d.statut)}
+        demonstration={Boolean(d.demonstration)}
+        agenceVerifiee={agence.statut === 'verifiee'}
+        accords={accordsBailleur.accords}
+        panne={accordsBailleur.panne}
+      />
 
       {d.statut === 'transmis' && !d.demonstration ? (
         <section className="panneau-espace mt-8">

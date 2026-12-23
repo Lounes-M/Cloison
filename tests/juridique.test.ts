@@ -500,6 +500,127 @@ test('la politique decrit la candidature ailleurs : la recherche, la demande au 
   )
 })
 
+test('la politique decrit le lien envoye au bailleur : ce qu il lit, ce qui est garde de lui, et les durees', () => {
+  // L'accord du bailleur par lien (migration 0117) n'a pas d'interrupteur : la
+  // politique le decrit sans condition, signature ouverte ou non.
+  poser({ ...COMPLET, SIGNATURE_PARCOURS_ENABLED: '' })
+  const page = rendre(PageConfidentialite)
+  // Ce que le bailleur lit, et ce qu'il ne lit pas.
+  expect(page).toContain(
+    'L’agence peut envoyer au bailleur du logement un lien vers la synthèse d’un dossier complet',
+  )
+  expect(page).toContain(
+    'le nom du locataire et celui du garant, le loyer, l’étendue de l’engagement du garant, sa solvabilité sous la forme d’un ratio rapporté au loyer',
+  )
+  expect(page).toContain('Elle ne contient aucun justificatif ni aucun montant de revenu')
+  // Le geste, et sa trace que le garant lit.
+  expect(page).toContain(
+    'Le bailleur ne la lit qu’après l’avoir demandée sur la page de son lien, et chaque affichage est inscrit au journal du dossier, que le garant peut lire',
+  )
+  // Ce qui est garde du bailleur : pas son adresse.
+  expect(page).toContain(
+    'Bailleur : l’adresse e-mail que l’agence indique pour lui écrire, la date de chaque affichage de la synthèse et sa réponse',
+  )
+  expect(page).toContain(
+    'Cloison ne conserve pas son adresse : elle n’est gardée que chiffrée, le temps que le courriel parte',
+  )
+  expect(page).toContain('une forme masquée, sa première lettre et son domaine')
+  expect(page).toContain('Cloison garde la synthèse telle que le bailleur l’a acceptée')
+  expect(page).toContain(
+    'Cette réponse est donnée depuis un lien envoyé à une adresse : ce n’est pas une signature',
+  )
+  // La base legale, pour le dossier presente et pour le bailleur lui-meme.
+  expect(page).toContain(
+    'Présenter au bailleur la synthèse d’un dossier et recueillir sa réponse : intérêt légitime de l’agence, qui loue pour son compte, et du bailleur, avec qui le bail se conclut et envers qui le garant s’engage',
+  )
+  expect(page).toContain('La synthèse se limite à ce qu’il faut pour cette décision')
+  // Qui voit quoi : le lien ne passe pas par l'agence, la reponse ne va qu'a elle.
+  expect(page).toContain(
+    'ne voit que la synthèse du dossier : ni les pièces, ni le revenu du garant, ni le journal',
+  )
+  expect(page).toContain('l’agence ne le détient pas, et elle peut le retirer')
+  expect(page).toContain(
+    'La réponse du bailleur n’est transmise qu’à l’agence : ni le locataire ni le garant ne la voient ici',
+  )
+  expect(page).toContain(
+    'Le garant lit dans son historique qu’un lien a été envoyé au bailleur, et quand la synthèse a été affichée',
+  )
+  // Les durees, celles de la base : sept jours, trente minutes, et rien apres le dossier.
+  expect(page).toContain(
+    'Un lien envoyé au bailleur vaut sept jours au plus, dans la limite de la durée du dossier, et l’agence peut le retirer avant',
+  )
+  expect(page).toContain('La synthèse reste affichée trente minutes après chaque demande')
+  expect(page).toContain(
+    'Le lien, le décompte de ses affichages et la réponse du bailleur sont conservés avec le dossier et effacés avec lui, même quand un acte signé est conservé plus longtemps',
+  )
+  expect(page).toContain(
+    'Ils sont effacés aussi quand le dossier est confié à une autre agence : seules restent alors, dans l’historique du dossier, la mention de l’envoi et celle de chaque affichage',
+  )
+  // Le cookie du lien est annonce avec les autres, et sa duree avec les leurs.
+  expect(page).toContain('celui qui porte le lien envoyé à un bailleur')
+  expect(page).toContain(
+    'Les cookies d’accès au dossier, à l’acte signé et au lien d’un bailleur durent sept jours au plus',
+  )
+
+  const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
+  expect(anglais).toContain(
+    'The agency can send the landlord of the property a link to the summary of a complete file',
+  )
+  expect(anglais).toContain('It contains no supporting document and no income amount')
+  expect(anglais).toContain(
+    'each display is recorded in the file log, which the guarantor can read',
+  )
+  expect(anglais).toContain(
+    'Cloison does not keep their address: it is only held encrypted, for as long as it takes the email to leave',
+  )
+  expect(anglais).toContain(
+    'This answer is given from a link sent to an address: it is not a signature',
+  )
+  expect(anglais).toContain('with whom the lease is concluded and to whom the guarantor commits')
+  expect(anglais).toContain('the agency does not hold it, and it can withdraw it')
+  expect(anglais).toContain(
+    'The landlord’s answer is passed on to the agency only: neither the tenant nor the guarantor sees it here',
+  )
+  expect(anglais).toContain('A link sent to the landlord is valid for seven days at most')
+  expect(anglais).toContain('The summary stays displayed for thirty minutes after each request')
+  expect(anglais).toContain(
+    'are kept with the file and erased with it, even when a signed deed is kept longer',
+  )
+  expect(anglais).toContain(
+    'They are also erased when the file is handed to another agency: only the record that a link was sent, and of each display, then remains in the file history',
+  )
+  expect(anglais).toContain('the one that carries the link sent to a landlord')
+  expect(anglais).toContain(
+    'The access cookies for the file, for the signed deed and for a landlord’s link last seven days at most',
+  )
+
+  // Ce que la politique promet, la migration le fait.
+  const migration = readFileSync('supabase/migrations/0117_accord_bailleur.sql', 'utf8')
+  // Aucun role ne lit la table des liens : la reponse ne se lit que par l'agence, dans sa fiche.
+  expect(migration).toContain(
+    'alter table public.accords_bailleur enable row level security;\nrevoke all on public.accords_bailleur\n  from public, anon, authenticated, porteur_lien, serveur, depot_piece, service_role,\n       archive_signature, porteur_acte;',
+  )
+  expect(migration).not.toMatch(
+    /grant\s+(select|insert|update|delete|all)[^;]*public\.accords_bailleur\b/,
+  )
+  expect(migration).not.toMatch(/create policy[^;]*accords_bailleur/)
+  // Sept jours bornes par le dossier, trente minutes d'affichage.
+  expect(migration).toContain("least(clock_timestamp() + interval '7 days', d.expire_le))")
+  expect(migration).toContain("consultable_jusqu_au = clock_timestamp() + interval '30 minutes',")
+  // Le lien et la reponse partent avec le dossier, avec le coffre d'un dossier
+  // signe, et quand le dossier change d'agence.
+  expect(migration).toContain(
+    'dossier_id uuid not null references public.dossiers (id) on delete cascade,',
+  )
+  expect(migration).toContain(
+    'create trigger accords_bailleur_nettoyes after update on public.dossiers\n  for each row when (old.agence_id is distinct from new.agence_id\n                     or (old.coffre_purge_le is null and new.coffre_purge_le is not null))\n  execute function public.nettoyer_accords_bailleur();',
+  )
+  expect(migration).toContain('delete from public.accords_bailleur where dossier_id = new.id;')
+  // L'historique, lui, ne perd rien au changement d'agence : aucune ligne du
+  // journal n'est retiree par cette migration.
+  expect(migration).not.toMatch(/delete\s+from\s+public\.journal_acces/)
+})
+
 test('les conditions disent qu un paiement vaut pour toute la recherche, comme la base le decide', () => {
   poser(COMPLET)
   const html = rendre(PageConditions)

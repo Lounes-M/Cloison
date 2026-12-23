@@ -7,6 +7,7 @@ import { fixtureCandidature } from './parcours-candidature-navigateur.mjs'
 import { fixtureDeparts } from './parcours-departs-navigateur.mjs'
 import { fixtureInvitation } from './parcours-invitation-navigateur.mjs'
 import { fixtureAilleurs } from './parcours-ailleurs-navigateur.mjs'
+import { fixtureBailleur } from './parcours-bailleur-navigateur.mjs'
 import { parcourirBrouillon } from './parcours-brouillon-navigateur.mjs'
 import { parcourirOcrSelectif } from './parcours-ocr-selectif.mjs'
 import { parcourirDepot } from './parcours-depot-navigateur.mjs'
@@ -89,6 +90,7 @@ const candidature = fixtureCandidature(id)
 const departs = fixtureDeparts(id)
 const invitation = fixtureInvitation(id, cleFictive)
 const ailleurs = await fixtureAilleurs(id, cleFictive)
+const bailleur = fixtureBailleur(id, cleFictive)
 const api = createServer(async (req, res) => {
   if (lenteur) await new Promise((r) => setTimeout(r, lenteur))
   const blocs = []
@@ -100,6 +102,7 @@ const api = createServer(async (req, res) => {
   if (departs.traiter(req, res, brut)) return
   if (invitation.traiter(req, res, brut)) return
   if (ailleurs.traiter(req, res, brut)) return
+  if (bailleur.traiter(req, res, brut)) return
   const entree = blocs.length ? JSON.parse(brut.toString('utf8')) : {}
   res.setHeader('Content-Type', 'application/json')
   const url = new URL(req.url, 'http://127.0.0.1'),
@@ -215,6 +218,9 @@ const api = createServer(async (req, res) => {
     valeur = null
   // Connecteur Apimo ouvert sur le serveur, agence sans identifiants : rien ne part chez Apimo.
   else if (path.endsWith('/rpc/acces_apimo')) valeur = null
+  // Aucun lien envoye au bailleur hors de son parcours (0117) : la fiche propose l'envoi.
+  else if (path.endsWith('/rpc/accords_bailleur_du_dossier'))
+    valeur = { envoi: 'ouvert', liens: [] }
   else if (path.endsWith('/rpc/etat_codes_recuperation')) valeur = jeuCodes
   else if (path.endsWith('/rpc/remplacer_codes_recuperation')) {
     assert.equal(entree.empreintes.length, 10)
@@ -763,6 +769,7 @@ try {
             departs,
             invitation,
             ailleurs,
+            bailleur,
           )
           await parcourirBrouillon(page, relais.site, moteur, largeur, {
             reinitialiser: () => {
