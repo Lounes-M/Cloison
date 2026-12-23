@@ -32,6 +32,10 @@ const COMPTEURS = [
   'origine_invitation',
   'agences_invitees',
   'bailleurs_particuliers',
+  // Candidater ailleurs (0115).
+  'candidatures_ailleurs',
+  'dossiers_presentes',
+  'presentations_refusees',
 ]
 
 /**

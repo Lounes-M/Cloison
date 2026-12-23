@@ -108,6 +108,73 @@ test.each(['echeance', 'epuise'])(
     }
   },
 )
+/** La base du premier test, ou `demande_de_presentation` repond ce qu'on lui dit. */
+const avecDemande = (reponse: { data: unknown; error: unknown }, nature = 'depot') =>
+  d.rpc.mockImplementation(async (n: string) =>
+    n === 'demande_de_presentation'
+      ? reponse
+      : {
+          data:
+            n === 'programmer_rappels'
+              ? 1
+              : n === 'rappels_a_preparer'
+                ? [{ ...rappel, nature }]
+                : n === 'rappels_locataire_a_preparer'
+                  ? []
+                  : n === 'mettre_rappel_en_file'
+                    ? 'prepare'
+                    : 0,
+          error: null,
+        },
+  )
+test('une demande de presentation en attente change les mots de la relance du garant (0115)', async () => {
+  avecDemande({ data: 'Autre Agence', error: null })
+  expect(await preparerRappels(db)).toEqual({ echecs: 0 })
+  // La relance est celle de la nouvelle candidature : c'est de ce cote que
+  // la demande se lit.
+  expect(d.rpc).toHaveBeenCalledWith('demande_de_presentation', {
+    le_dossier: dossier,
+    a_la_source: false,
+  })
+  const contenu = JSON.parse(d.sceller.mock.calls[0]![0].toString())
+  expect(contenu.subject).toBe('Une demande Cloison attend votre réponse')
+  expect(contenu.text).toContain('présenter votre dossier à Autre Agence')
+  // Il n'a rien a deposer dans cette candidature : la relance ne le dit plus.
+  expect(contenu.text).not.toContain('Votre dépôt ou une correction')
+  // Toujours ni capacite, ni lien vers un dossier.
+  expect(contenu.text).not.toContain('https://')
+  expect(contenu.html).not.toMatch(/\/lien\/|\/espace\//)
+  expect(contenu.to).toEqual(['garant@example.invalid'])
+})
+test.each([
+  ['aucune demande', { data: null, error: null }],
+  ['une base d avant la 0115', { data: null, error: { code: 'PGRST202' } }],
+  ['une panne de lecture', { data: null, error: { code: '57014' } }],
+  ['une reponse qui n est pas un nom', { data: { nom: 'Autre Agence' }, error: null }],
+  ['un nom demesure', { data: 'a'.repeat(121), error: null }],
+])('%s : la relance du garant garde ses mots habituels', async (_cas, reponse) => {
+  const erreurs = vi.spyOn(console, 'error').mockImplementation(() => {})
+  avecDemande(reponse)
+  expect(await preparerRappels(db)).toEqual({ echecs: 0 })
+  const contenu = JSON.parse(d.sceller.mock.calls[0]![0].toString())
+  expect(contenu.subject).toBe('Votre dépôt Cloison attend votre retour')
+  expect(contenu.text).toContain('Votre dépôt ou une correction')
+  for (const [message, ...reste] of erreurs.mock.calls) {
+    expect(message).toBe('[courriel] demande de presentation illisible')
+    expect(reste).toEqual([])
+  }
+  erreurs.mockRestore()
+})
+test.each(['echeance', 'epuise'])(
+  'un rappel d agence (%s) ne lit aucune demande de presentation',
+  async (nature) => {
+    avecDemande({ data: 'Autre Agence', error: null }, nature)
+    await preparerRappels(db)
+    expect(d.rpc).not.toHaveBeenCalledWith('demande_de_presentation', expect.anything())
+    const contenu = JSON.parse(d.sceller.mock.calls[0]![0].toString())
+    expect(contenu.text).not.toContain('Autre Agence')
+  },
+)
 test.each([null, -1, 21, 1.5, '1'])('refuse un compte de planification %s', async (data) => {
   d.rpc.mockImplementation(async (n: string) => ({
     data: n === 'programmer_rappels' ? data : n === 'rappels_a_preparer' ? [rappel] : 'prepare',

@@ -7,8 +7,20 @@ import { fetchBorne } from '@/lib/http/fetch-borne'
 import { estUuidCanonique } from '@/lib/validation/uuid'
 import type { Capacite } from './jeton'
 
+/**
+ * Le consentement sous lequel une piece est copiee : la copie volontaire,
+ * piece par piece (0056), ou la presentation du dossier a une autre agence
+ * (0115), que la base n'inscrit que sous un accord en cours du garant.
+ */
+export type VersionCopie = 'copie-v1' | 'presentation-v1'
+
 /** Cette capacite de depot n'est jamais envoyee au navigateur. */
-export type ProvenanceCopie = { source: Capacite; piece: string; empreinte: string }
+export type ProvenanceCopie = {
+  source: Capacite
+  piece: string
+  empreinte: string
+  version?: VersionCopie
+}
 export async function clientStockage(capacite: Capacite, copie?: ProvenanceCopie) {
   if (capacite.partie !== 'garant') throw new Error('Garant requis')
   if (
@@ -18,13 +30,14 @@ export async function clientStockage(capacite: Capacite, copie?: ProvenanceCopie
       !estUuidCanonique(copie.source.dossierId) ||
       !estUuidCanonique(copie.source.jti) ||
       !estUuidCanonique(copie.piece) ||
-      !/^[a-f0-9]{64}$/.test(copie.empreinte))
+      !/^[a-f0-9]{64}$/.test(copie.empreinte) ||
+      !['copie-v1', 'presentation-v1', undefined].includes(copie.version))
   )
     throw new Error('Copie non autorisee')
   const jeton = await new SignJWT({
     ...(copie
       ? {
-          copie_version: 'copie-v1',
+          copie_version: copie.version ?? 'copie-v1',
           copie_dossier: copie.source.dossierId,
           copie_jti: copie.source.jti,
           copie_piece: copie.piece,

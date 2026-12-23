@@ -808,6 +808,9 @@ describe('ce que l exploitant lit', () => {
       origine_invitation: 0,
       agences_invitees: 0,
       bailleurs_particuliers: 0,
+      candidatures_ailleurs: 0,
+      dossiers_presentes: 0,
+      presentations_refusees: 0,
       // [2, 4, 10], [3, 1, 2], [21, 4], [26, 9], [4, 10], puis un seul parcours.
       h_garant: 4,
       h_depot: 2,

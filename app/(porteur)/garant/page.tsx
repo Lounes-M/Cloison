@@ -10,6 +10,11 @@ import { SommaireDossier } from '@/components/layout/SommaireDossier'
 import { interfaceEspace as interfaceEspaceFr } from '@/lib/content/interface'
 import { SuiviSignature } from '@/components/dossiers/SuiviSignature'
 import { FormulaireReutilisation } from '@/components/forms/FormulaireReutilisation'
+import {
+  PanneauPresentations,
+  lireIssuePresentation,
+} from '@/components/dossiers/PanneauPresentations'
+import { lireMesPresentations } from '@/lib/candidatures/lecture'
 import { Complements } from '@/components/dossiers/Complements'
 import { SupportDossier } from '@/components/dossiers/SupportDossier'
 import { type Complement } from '@/lib/content/complements'
@@ -213,6 +218,10 @@ export default async function PageGarant({
   const attendAgence = garantAttendAgence(String(dossier.statut), faitsAgence)
   const suivi = await agenceDuDossier(supabase)
   const coloc = suivi ? await maColocation(supabase) : null
+  // Les demandes de presentation (0115) : celles qui attendent le garant dans
+  // sa candidature d'origine, et d'ou viennent ses pieces dans une candidature
+  // nee d'une presentation. Une lecture d'appoint, comme les autres.
+  const presentations = dossier.demonstration ? null : await lireMesPresentations(supabase)
 
   // La preparation reste possible pendant le depot, des qu'un plafond existe.
   // Apres transmission les conditions et la mention sont figees par la base.
@@ -298,6 +307,14 @@ export default async function PageGarant({
         <Icone nom="cadenas" className="mt-0.5 size-5 shrink-0" />
         <p className="text-[14px] leading-relaxed font-medium">{depot.discretion}</p>
       </div>
+
+      {presentations ? (
+        <PanneauPresentations
+          dossierId={dossierId}
+          presentations={presentations}
+          issue={lireIssuePresentation(parametres?.presentation)}
+        />
+      ) : null}
 
       {!ouvert ? (
         <div className="bg-sun outlined shadow-brut mt-8 rounded-[18px] p-6">

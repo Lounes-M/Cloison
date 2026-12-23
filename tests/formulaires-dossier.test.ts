@@ -224,7 +224,11 @@ function dossierLocataire() {
       error: null,
     })),
   }
-  h.client.mockReturnValue({ from: () => q })
+  // Une base d'avant la 0115 : elle ne connait pas la recherche, et la regle
+  // de l'ecran decide du paiement. Les autres cas sont dans
+  // `verdict-paiement.test.ts`.
+  const rpc = vi.fn(async () => ({ data: null, error: { code: 'PGRST202' } }))
+  h.client.mockReturnValue({ from: () => q, rpc })
 }
 test.each<Record<string, string>>([
   {},

@@ -40,6 +40,25 @@ test('atteste source et destination avec signature et expiration courte', async 
   expect(p.exp! - maintenant).toBeGreaterThanOrEqual(299)
   expect(p.exp! - maintenant).toBeLessThanOrEqual(300)
 })
+test('la presentation d un dossier se signe sous son propre consentement (0115)', async () => {
+  await clientStockage(cible, {
+    source,
+    piece: source.dossierId,
+    empreinte: 'a'.repeat(64),
+    version: 'presentation-v1',
+  })
+  const auth = h.create.mock.calls[0]![2].global.headers.Authorization
+  const { payload: p } = await jwtVerify(
+    auth.slice(7),
+    new TextEncoder().encode('secret-fictif-test-local-uniquement'),
+  )
+  expect(p).toMatchObject({
+    role: 'depot_piece',
+    dossier_id: cible.dossierId,
+    copie_dossier: source.dossierId,
+    copie_version: 'presentation-v1',
+  })
+})
 test('un depot ordinaire ne porte aucune autorisation de copie', async () => {
   await clientStockage(cible)
   const auth = h.create.mock.calls[0]![2].global.headers.Authorization
@@ -49,10 +68,12 @@ test('un depot ordinaire ne porte aucune autorisation de copie', async () => {
   )
   expect(p.copie_version).toBeUndefined()
 })
-test.each(['role', 'meme', 'jti', 'piece', 'empreinte'])(
+test.each(['role', 'meme', 'jti', 'piece', 'empreinte', 'version'])(
   'refuse une attestation invalide : %s',
   async (cas) => {
     const copie = { source: { ...source }, piece: source.dossierId, empreinte: 'a'.repeat(64) }
+    // Un consentement que la base ne connait pas ne se signe pas.
+    if (cas === 'version') Object.assign(copie, { version: 'presentation-v2' })
     if (cas === 'role') Object.assign(copie.source, { partie: 'locataire' })
     if (cas === 'meme') copie.source.dossierId = cible.dossierId
     if (cas === 'jti') copie.source.jti = 'faux'

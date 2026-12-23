@@ -14,6 +14,17 @@ import { CandidatureLocataire } from '@/components/dossiers/CandidatureLocataire
 import { FormulaireDossierFacile } from '@/components/forms/FormulaireDossierFacile'
 import { FormulaireGarantieDeclaree } from '@/components/forms/FormulaireGarantieDeclaree'
 import { candidatureComplete } from '@/lib/content/candidature-complete'
+import { PanneauCandidatures } from '@/components/dossiers/PanneauCandidatures'
+import { PanneauPresentations } from '@/components/dossiers/PanneauPresentations'
+import { FormulaireAutreCandidature } from '@/components/forms/FormulaireAutreCandidature'
+import { ReponsePresentation } from '@/components/forms/ReponsePresentation'
+import { autreCandidature } from '@/lib/content/autre-candidature'
+import { paiementLocataire } from '@/lib/content/tarifs'
+import {
+  demanderPresentationAuGarant,
+  entrerDansCandidature,
+  retirerDemandePresentation,
+} from '@/lib/locataire/action-autre-candidature'
 import PageLocataire from '@/app/(porteur)/locataire/page'
 import PageGarant from '@/app/(porteur)/garant/page'
 import PageEspace from '@/app/(agence)/espace/page'
@@ -121,6 +132,10 @@ function client() {
       if (nom === 'ma_candidature' && reponses.candidature) return reponses.candidature
       if (nom === 'candidatures_des_dossiers' && reponses.candidatures) return reponses.candidatures
       if (nom === 'dossiers_a_garantie_declaree' && reponses.declares) return reponses.declares
+      // La recherche du locataire et les demandes faites au garant (0115) : la
+      // base rend `null` hors d'une recherche, jamais une liste vide.
+      if (nom === 'mes_candidatures') return reponses.recherche ?? { data: null, error: null }
+      if (nom === 'mes_presentations') return reponses.presentations ?? { data: null, error: null }
       return { data: [], error: null }
     }),
   }
@@ -1610,5 +1625,464 @@ describe('la candidature complete (0112)', () => {
     ).rejects.toThrow('Chargement du dossier indisponible.')
     vi.restoreAllMocks()
     doublures.client.mockImplementation(client)
+  })
+})
+
+describe('candidater ailleurs sans tout refaire (0115)', () => {
+  const D1 = '11111111-1111-4111-8111-111111111111'
+  // La candidature affichee, telle que la base la nomme : un vrai uuid, que
+  // la lecture verifie, a la difference de l'identifiant fictif des pages.
+  const D2 = '22222222-2222-4222-8222-222222222222'
+  const INSTANT = '2026-12-22T23:30:00+00:00'
+  const t = autreCandidature.locataire
+  const enLocataire = () =>
+    doublures.capacite.mockResolvedValue({
+      jeton: 'fictif',
+      capacite: { partie: 'locataire', dossierId: ID },
+    })
+  const dossierLu = (v: Record<string, unknown>) => {
+    reponses.dossiers = {
+      data: { ...(reponses.dossiers!.data as object), ...v },
+      error: null,
+    }
+  }
+  const rattache = {
+    agence_id: ID,
+    rattache_par_locataire: true,
+    paye_le: '2026-11-24T10:00:00Z',
+    loyer_cents: 85000,
+  }
+  const recherche = (v: Record<string, unknown> = {}) => {
+    reponses.recherche = {
+      data: {
+        a_regler: false,
+        reglee: true,
+        ouvrable: true,
+        candidatures: [],
+        presentation: null,
+        proposable: false,
+        garant_origine: null,
+        ...v,
+      },
+      error: null,
+    }
+  }
+  const deux = [
+    {
+      dossier: D1,
+      reference: 'CLO-AAAA-1111',
+      agence: 'Agence Exemple',
+      logement: null,
+      statut: 'refuse',
+      ouverte_le: '2026-12-01T10:00:00+00:00',
+      courante: false,
+    },
+    {
+      dossier: D2,
+      reference: 'CLO-BBBB-2222',
+      agence: 'Autre Agence',
+      logement: 'T2 rue des Lilas',
+      statut: 'ouvert',
+      ouverte_le: INSTANT,
+      courante: true,
+    },
+  ]
+  const demande = (etat: string, v: Record<string, unknown> = {}) => ({
+    etat,
+    demandee_le: INSTANT,
+    repondue_le: etat === 'demandee' ? null : INSTANT,
+    agence: 'Autre Agence',
+    garant: 'garant@example.test',
+    ...v,
+  })
+  const page = (parametres: Record<string, string> = {}) =>
+    PageLocataire({ searchParams: Promise.resolve(parametres) })
+  const formulaires = (noeud: ReactNode) =>
+    elements(noeud)
+      .filter((e) => e.type === 'form')
+      .map((e) => e.props.action)
+
+  beforeEach(enLocataire)
+
+  test('hors d une recherche, l ecran du locataire est celui d avant', async () => {
+    dossierLu(rattache)
+    const rendu = await page()
+    expect(doublures.rpc).toHaveBeenCalledWith('mes_candidatures', undefined)
+    expect(elements(rendu).some((e) => e.type === PanneauCandidatures)).toBe(false)
+    expect(formulaireGarant(rendu)).toBeDefined()
+    expect(texteVisible(rendu)).not.toContain(t.titre)
+  })
+
+  test('un dossier rattache propose d ouvrir une autre candidature', async () => {
+    dossierLu({ ...rattache, email_garant: 'garant@example.test', garant_verrouille: true })
+    recherche()
+    const rendu = await page()
+    const panneau = elements(rendu).find((e) => e.type === PanneauCandidatures)
+    expect(panneau?.props).toMatchObject({
+      dossierId: ID,
+      refuse: false,
+      couverte: false,
+      // Le garant a commence son dossier ici : la demande partira vers lui.
+      garant: 'garant@example.test',
+    })
+    const deplie = await deplier(rendu, [PanneauCandidatures])
+    const formulaire = elements(deplie).find((e) => e.type === FormulaireAutreCandidature)
+    expect(formulaire?.props).toEqual({
+      dossierId: ID,
+      reglee: true,
+      garant: 'garant@example.test',
+    })
+    const texte = texteVisible(deplie)
+    expect(texte).toContain(t.titre)
+    expect(texte).toContain(t.aide)
+    // Une seule candidature : pas de liste a parcourir.
+    expect(texte).not.toContain(t.listeTitre)
+  })
+
+  test('un garant qui n a encore rien depose n est pas annonce comme destinataire', async () => {
+    dossierLu({ ...rattache, email_garant: 'garant@example.test', garant_verrouille: false })
+    recherche()
+    const panneau = elements(await page()).find((e) => e.type === PanneauCandidatures)
+    expect(panneau?.props.garant).toBeNull()
+  })
+
+  test('la liste des candidatures mene de l une a l autre, d un geste', async () => {
+    dossierLu(rattache)
+    recherche({ candidatures: deux })
+    const deplie = await deplier(await page(), [PanneauCandidatures])
+    const texte = texteVisible(deplie)
+    expect(texte).toContain(t.listeTitre)
+    expect(texte).toContain('Agence Exemple')
+    expect(texte).toContain('Autre Agence · T2 rue des Lilas')
+    // Le jour est celui de Paris : 23 h 30 UTC le 22 est deja le 23.
+    expect(texte).toContain('Ouverte le 23 décembre 2026')
+    expect(texte).toContain('CLO-AAAA-1111')
+    expect(texte).toContain(t.courante)
+    // Un seul formulaire de passage : on n'entre pas dans la candidature ou
+    // l'on est deja.
+    const passages = elements(deplie).filter(
+      (e) => e.type === 'form' && e.props.action === entrerDansCandidature,
+    )
+    expect(passages).toHaveLength(1)
+    const champs = Object.fromEntries(
+      elements(passages[0]!.props.children as ReactNode)
+        .filter((e) => e.type === 'input')
+        .map((e) => [e.props.name, e.props.value]),
+    )
+    expect(champs).toEqual({ dossier: ID, candidature: D1 })
+  })
+
+  test('apres un refus, l ecran pointe vers la suite au lieu de s arreter la', async () => {
+    dossierLu({ ...rattache, statut: 'refuse' })
+    recherche({ candidatures: [{ ...deux[0], courante: true }] })
+    const deplie = await deplier(await page(), [PanneauCandidatures])
+    const texte = texteVisible(deplie)
+    expect(texte).toContain(t.apresRefus)
+    expect(texte).toContain(t.aideRefus)
+    expect(elements(deplie).some((e) => e.type === 'a' && e.props.href === '#candidatures')).toBe(
+      true,
+    )
+    expect(elements(deplie).some((e) => e.type === FormulaireAutreCandidature)).toBe(true)
+  })
+
+  test('au plafond, le formulaire laisse la place a l explication', async () => {
+    dossierLu(rattache)
+    recherche({
+      ouvrable: false,
+      candidatures: Array.from({ length: 5 }, (_, i) => ({
+        ...deux[1],
+        dossier: `11111111-1111-4111-8111-00000000000${i}`,
+        courante: i === 0,
+      })),
+    })
+    const deplie = await deplier(await page(), [PanneauCandidatures])
+    expect(texteVisible(deplie)).toContain(t.plafond)
+    expect(elements(deplie).some((e) => e.type === FormulaireAutreCandidature)).toBe(false)
+  })
+
+  test('la base tranche le paiement : une recherche reglee couvre cette candidature', async () => {
+    // Rattache par le locataire et non regle : la regle de l'ecran, qui ne
+    // voit que ce dossier, demanderait 9 euros.
+    dossierLu({ ...rattache, paye_le: null })
+    const sans = texteVisible(await page())
+    expect(sans).toContain(paiementLocataire.attente)
+
+    recherche({ a_regler: false, candidatures: deux })
+    const rendu = await page()
+    expect(texteVisible(rendu)).not.toContain(paiementLocataire.attente)
+    const panneau = elements(rendu).find((e) => e.type === PanneauCandidatures)
+    expect(panneau?.props.couverte).toBe(true)
+    expect(texteVisible(await deplier(rendu, [PanneauCandidatures]))).toContain(t.couverte)
+  })
+
+  test('et dans l autre sens : la base dit a regler, l ecran le demande', async () => {
+    dossierLu({ ...rattache, paye_le: null, rattache_par_locataire: false })
+    expect(texteVisible(await page())).not.toContain(paiementLocataire.attente)
+    recherche({ a_regler: true, reglee: false, candidatures: deux })
+    expect(texteVisible(await page())).toContain(paiementLocataire.attente)
+  })
+
+  test('a l arrivee dans la nouvelle candidature, le locataire lit ou il est et ce qui est parti', async () => {
+    dossierLu({ ...rattache, email_garant: 'garant@example.test' })
+    recherche({ candidatures: deux, presentation: demande('demandee') })
+    const texte = texteVisible(await page({ candidature: 'ouverte' }))
+    expect(texte).toContain(t.messages.ouverte('Autre Agence'))
+    expect(texte).toContain(t.messages.demandePartie('garant@example.test'))
+  })
+
+  test('sans garant a qui demander, l arrivee dit ce qu il reste a faire', async () => {
+    dossierLu(rattache)
+    recherche({ candidatures: deux })
+    expect(texteVisible(await page({ candidature: 'ouverte' }))).toContain(
+      t.messages.garantADesigner,
+    )
+    dossierLu({ ...rattache, paye_le: null })
+    recherche({ candidatures: deux, a_regler: true, reglee: false })
+    expect(texteVisible(await page({ candidature: 'ouverte' }))).toContain(t.messages.reglerDabord)
+  })
+
+  test('une bascule impossible se dit, sans rien inventer', async () => {
+    dossierLu(rattache)
+    recherche({ candidatures: deux })
+    expect(texteVisible(await page({ candidature: 'indisponible' }))).toContain(t.erreurs.bascule)
+    expect(texteVisible(await page({ candidature: 'autre' }))).not.toContain(t.erreurs.bascule)
+  })
+
+  test('une demande en attente prend la place du formulaire du garant', async () => {
+    dossierLu({ ...rattache, email_garant: 'garant@example.test' })
+    recherche({ candidatures: deux, presentation: demande('demandee') })
+    const rendu = await page()
+    expect(formulaireGarant(rendu)).toBeUndefined()
+    const texte = texteVisible(rendu)
+    expect(texte).toContain(
+      t.presentation.demandee.texte('garant@example.test', 'Autre Agence', '23 décembre 2026'),
+    )
+    expect(texte).toContain(t.presentation.demandee.autreAide)
+    // Deux gestes : la redemander, ou y renoncer pour designer quelqu'un d'autre.
+    const actions = formulaires(rendu)
+    expect(actions).toContain(demanderPresentationAuGarant)
+    expect(actions).toContain(retirerDemandePresentation)
+  })
+
+  test('un garant deja connu ailleurs est propose, sans retirer le formulaire', async () => {
+    dossierLu(rattache)
+    recherche({
+      candidatures: deux,
+      proposable: true,
+      garant_origine: 'garant@example.test',
+    })
+    const rendu = await page()
+    const texte = texteVisible(rendu)
+    expect(texte).toContain(t.presentation.proposer.texte('garant@example.test'))
+    expect(texte).toContain(t.presentation.proposer.ou)
+    expect(formulaires(rendu)).toContain(demanderPresentationAuGarant)
+    expect(formulaires(rendu)).not.toContain(retirerDemandePresentation)
+    expect(formulaireGarant(rendu)).toBeDefined()
+  })
+
+  test('apres un refus du garant, le locataire le lit et peut designer quelqu un d autre', async () => {
+    dossierLu(rattache)
+    recherche({ candidatures: deux, presentation: demande('refusee', { garant: null }) })
+    const rendu = await page()
+    expect(texteVisible(rendu)).toContain(t.presentation.refusee)
+    expect(formulaireGarant(rendu)).toMatchObject({ garantActuel: null })
+    expect(formulaires(rendu)).not.toContain(demanderPresentationAuGarant)
+  })
+
+  test('apres son accord, le locataire lit que les pieces sont copiees, sans les voir', async () => {
+    dossierLu({ ...rattache, email_garant: 'garant@example.test', garant_verrouille: true })
+    recherche({ candidatures: deux, presentation: demande('acceptee') })
+    const rendu = await page()
+    expect(texteVisible(rendu)).toContain(
+      t.presentation.acceptee('Autre Agence', '23 décembre 2026'),
+    )
+    expect(formulaireGarant(rendu)).toMatchObject({ garantActuel: 'garant@example.test' })
+  })
+
+  test.each([
+    ['demandee', t.presentation.messages.demandee],
+    ['retiree', t.presentation.messages.retiree],
+    ['limite', t.presentation.messages.limite],
+    ['indisponible', t.presentation.messages.indisponible],
+  ])('le retour d un geste se lit dans la section du garant : %s', async (issue, message) => {
+    dossierLu(rattache)
+    recherche({ candidatures: deux })
+    expect(texteVisible(await page({ presentation: issue }))).toContain(message)
+  })
+
+  test('tant que la candidature attend son reglement, la demande ne se propose pas', async () => {
+    dossierLu({ ...rattache, paye_le: null })
+    recherche({
+      a_regler: true,
+      reglee: false,
+      candidatures: deux,
+      proposable: true,
+      garant_origine: 'garant@example.test',
+    })
+    const rendu = await page()
+    expect(texteVisible(rendu)).toContain(paiementLocataire.attente)
+    expect(formulaires(rendu)).not.toContain(demanderPresentationAuGarant)
+  })
+
+  test('un dossier de demonstration ne lit aucune recherche', async () => {
+    dossierLu({ demonstration: true })
+    await page()
+    expect(doublures.rpc).not.toHaveBeenCalledWith('mes_candidatures', undefined)
+  })
+
+  describe('dans l espace du garant', () => {
+    const g = autreCandidature.garant
+    const enGarant = () =>
+      doublures.capacite.mockResolvedValue({
+        jeton: 'fictif',
+        capacite: { partie: 'garant', dossierId: ID },
+      })
+    const presentations = (v: Record<string, unknown> = {}) => {
+      reponses.presentations = {
+        data: { demandes: [], recue: null, attendue: null, ...v },
+        error: null,
+      }
+    }
+    const attendue = (v: Record<string, unknown> = {}) => ({
+      dossier: D1,
+      agence: 'Autre Agence',
+      logement: 'T2 rue des Lilas',
+      locataire: 'locataire@example.test',
+      etat: 'demandee',
+      demandee_le: INSTANT,
+      repondue_le: null,
+      terminee_le: null,
+      copiees: 0,
+      echecs: null,
+      a_copier: 3,
+      ...v,
+    })
+    const garant = (parametres: Record<string, string> = {}) =>
+      PageGarant({ searchParams: Promise.resolve(parametres) })
+
+    beforeEach(enGarant)
+
+    test('sans demande, son espace est celui d avant', async () => {
+      const rendu = await deplier(await garant(), [PanneauPresentations])
+      expect(doublures.rpc).toHaveBeenCalledWith('mes_presentations', undefined)
+      expect(elements(rendu).some((e) => e.type === ReponsePresentation)).toBe(false)
+      presentations()
+      const vide = await deplier(await garant(), [PanneauPresentations])
+      expect(elements(vide).some((e) => e.type === ReponsePresentation)).toBe(false)
+      expect(texteVisible(vide)).not.toContain(g.titre(1))
+    })
+
+    test('une demande l attend, nominative, liee a sa candidature d origine', async () => {
+      presentations({ demandes: [attendue()] })
+      const rendu = await deplier(await garant(), [PanneauPresentations])
+      expect(texteVisible(rendu)).toContain(g.titre(1))
+      const reponse = elements(rendu).find((e) => e.type === ReponsePresentation)
+      expect(reponse?.props).toEqual({
+        dossierId: ID,
+        demande: {
+          dossier: D1,
+          agence: 'Autre Agence',
+          logement: 'T2 rue des Lilas',
+          locataire: 'locataire@example.test',
+          acceptee: false,
+          aCopier: 3,
+        },
+      })
+    })
+
+    test('une copie interrompue se reprend, et ses reponses passees restent lisibles', async () => {
+      presentations({
+        demandes: [
+          attendue({ etat: 'acceptee', repondue_le: INSTANT, copiees: 1, a_copier: 2 }),
+          attendue({
+            dossier: '33333333-3333-4333-8333-333333333333',
+            agence: 'Agence Exemple',
+            etat: 'refusee',
+            repondue_le: INSTANT,
+            a_copier: 0,
+          }),
+          attendue({
+            dossier: '55555555-5555-4555-8555-555555555555',
+            agence: 'Troisieme Agence',
+            etat: 'acceptee',
+            repondue_le: INSTANT,
+            terminee_le: INSTANT,
+            copiees: 3,
+            echecs: 0,
+            a_copier: 0,
+          }),
+        ],
+      })
+      const rendu = await deplier(await garant(), [PanneauPresentations])
+      const reponses = elements(rendu).filter((e) => e.type === ReponsePresentation)
+      // Seule la copie en cours attend encore un geste.
+      expect(reponses).toHaveLength(1)
+      expect(reponses[0]!.props.demande).toMatchObject({ acceptee: true, aCopier: 2 })
+      const texte = texteVisible(rendu)
+      expect(texte).toContain(g.reponses.titre)
+      expect(texte).toContain(g.reponses.refusee('Agence Exemple', '23 décembre 2026'))
+      expect(texte).toContain(g.reponses.acceptee('Troisieme Agence', '23 décembre 2026', 3))
+    })
+
+    test('apres un refus, il lit que rien n a ete copie', async () => {
+      presentations()
+      const rendu = await deplier(await garant({ presentation: 'refusee' }), [PanneauPresentations])
+      expect(texteVisible(rendu)).toContain(g.messages.refusee)
+    })
+
+    test.each([
+      ['faite', { copiees: 3, echecs: 0 }, g.recue.faite('Autre Agence', 3)],
+      ['partielle', { copiees: 2, echecs: 1 }, g.recue.partielle('Autre Agence', 2, 1)],
+      ['faite', { copiees: 0, echecs: 0 }, g.recue.vide('Autre Agence')],
+    ])(
+      'dans la nouvelle candidature, le bilan de la copie (%s) et d ou viennent ses pieces',
+      async (issue, bilan, message) => {
+        presentations({
+          recue: {
+            agence: 'Autre Agence',
+            acceptee_le: INSTANT,
+            terminee_le: INSTANT,
+            origine: 'CLO-AAAA-1111',
+            ...bilan,
+          },
+        })
+        const arrivee = texteVisible(
+          await deplier(await garant({ presentation: issue }), [PanneauPresentations]),
+        )
+        expect(arrivee).toContain(message)
+        expect(arrivee).toContain(g.recue.origine('CLO-AAAA-1111'))
+        expect(arrivee).toContain(g.recue.retour)
+        // Plus tard, sans le retour de l'action : l'origine reste dite, pas le bilan.
+        const ensuite = texteVisible(await deplier(await garant(), [PanneauPresentations]))
+        expect(ensuite).toContain(g.recue.origine('CLO-AAAA-1111'))
+        expect(ensuite).not.toContain(message)
+        expect(ensuite).not.toContain(g.recue.retour)
+      },
+    )
+
+    test('une candidature d origine disparue ne laisse pas de reference vide', async () => {
+      presentations({
+        recue: {
+          agence: 'Autre Agence',
+          acceptee_le: INSTANT,
+          terminee_le: INSTANT,
+          copiees: 3,
+          echecs: 0,
+          origine: null,
+        },
+      })
+      expect(texteVisible(await deplier(await garant(), [PanneauPresentations]))).toContain(
+        g.recue.origineDisparue,
+      )
+    })
+
+    test('un dossier de demonstration ne lit aucune demande', async () => {
+      reponses.dossiers = {
+        data: { ...(reponses.dossiers!.data as object), demonstration: true },
+        error: null,
+      }
+      await garant()
+      expect(doublures.rpc).not.toHaveBeenCalledWith('mes_presentations', undefined)
+    })
   })
 })

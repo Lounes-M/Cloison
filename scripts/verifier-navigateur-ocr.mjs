@@ -6,6 +6,7 @@ import {
 import { fixtureCandidature } from './parcours-candidature-navigateur.mjs'
 import { fixtureDeparts } from './parcours-departs-navigateur.mjs'
 import { fixtureInvitation } from './parcours-invitation-navigateur.mjs'
+import { fixtureAilleurs } from './parcours-ailleurs-navigateur.mjs'
 import { parcourirBrouillon } from './parcours-brouillon-navigateur.mjs'
 import { parcourirOcrSelectif } from './parcours-ocr-selectif.mjs'
 import { parcourirDepot } from './parcours-depot-navigateur.mjs'
@@ -87,6 +88,7 @@ const actes = fixtureActes(id, cleFictive)
 const candidature = fixtureCandidature(id)
 const departs = fixtureDeparts(id)
 const invitation = fixtureInvitation(id, cleFictive)
+const ailleurs = await fixtureAilleurs(id, cleFictive)
 const api = createServer(async (req, res) => {
   if (lenteur) await new Promise((r) => setTimeout(r, lenteur))
   const blocs = []
@@ -97,6 +99,7 @@ const api = createServer(async (req, res) => {
   if (candidature.traiter(req, res, brut)) return
   if (departs.traiter(req, res, brut)) return
   if (invitation.traiter(req, res, brut)) return
+  if (ailleurs.traiter(req, res, brut)) return
   const entree = blocs.length ? JSON.parse(brut.toString('utf8')) : {}
   res.setHeader('Content-Type', 'application/json')
   const url = new URL(req.url, 'http://127.0.0.1'),
@@ -206,6 +209,10 @@ const api = createServer(async (req, res) => {
   else if (path.endsWith('/rpc/regler_ma_langue') || path.endsWith('/rpc/regler_langue_dossier'))
     valeur = true
   else if (path.endsWith('/rpc/ma_langue') || path.endsWith('/rpc/langue_dossier')) valeur = null
+  // Ni recherche ni presentation hors de leur parcours (0115) : `null`, ce que la
+  // base rend a qui n'en a pas. L'ecran garde alors sa propre regle de paiement.
+  else if (path.endsWith('/rpc/mes_candidatures') || path.endsWith('/rpc/mes_presentations'))
+    valeur = null
   // Connecteur Apimo ouvert sur le serveur, agence sans identifiants : rien ne part chez Apimo.
   else if (path.endsWith('/rpc/acces_apimo')) valeur = null
   else if (path.endsWith('/rpc/etat_codes_recuperation')) valeur = jeuCodes
@@ -752,6 +759,7 @@ try {
             candidature,
             departs,
             invitation,
+            ailleurs,
           )
           await parcourirBrouillon(page, relais.site, moteur, largeur, {
             reinitialiser: () => {

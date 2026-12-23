@@ -39,6 +39,11 @@ export const courrielsRappels: Textes<typeof Fr.courrielsRappels> = {
     texte:
       'The guarantor of this file has received their three automatic reminders without resuming their upload. Cloison will not remind them again: contacting them directly may unblock things. The file is marked “Reminders used up” in your space.',
   },
+  presentation: {
+    sujet: 'A Cloison request is waiting for your answer',
+    texte: (agence: string) =>
+      `The tenant you are guaranteeing has asked you to present your file to ${agence}, and their request is waiting for your answer. Open your space with the link you received with that request to accept or decline. If that link has expired, ask the tenant to send you the request again from their space. No supporting document should be sent by email.`,
+  },
   reference: 'File reference',
   expiration: 'Retention deadline',
 }

@@ -27,13 +27,20 @@ export const locataire: Record<string, { sujet: string; texte: string }> = {
   refuse: {
     sujet: 'Ton dossier n’a pas été retenu',
     texte:
-      'L’agence n’a pas retenu ce dossier. Tu peux en ouvrir un nouveau pour un autre logement, avec un autre garant ou le même.',
+      'L’agence n’a pas retenu ce dossier. Depuis ton espace, tu peux candidater auprès d’une autre agence ou pour un autre logement sans tout refaire : ton garant pourra y présenter les pièces qu’il a déjà déposées, avec son accord.',
   },
   // L’agence invitee par le locataire vient d’etre verifiee (migration 0114).
   agence_rejointe: {
     sujet: 'Ton agence a rejoint Cloison',
     texte:
       'L’agence que tu avais invitée est maintenant vérifiée sur Cloison. Ton dossier lui est rattaché, comme tu l’avais autorisé : elle peut le consulter. Reviens dans ton espace par le lien que tu as reçu pour suivre la suite.',
+  },
+  // Le garant a refuse de presenter son dossier a l’agence d’une autre
+  // candidature (migration 0115). Rien d’autre n’est dit de son refus.
+  presentation_refusee: {
+    sujet: 'Ton garant ne présentera pas son dossier pour cette candidature',
+    texte:
+      'Ton garant a préféré ne pas présenter son dossier à l’agence de cette candidature. Rien n’a été copié. Reviens dans ton espace par le lien que tu as reçu pour désigner une autre personne.',
   },
 }
 

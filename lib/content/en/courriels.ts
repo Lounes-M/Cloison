@@ -24,12 +24,17 @@ export const locataire: typeof Fr.locataire = {
   refuse: {
     sujet: 'Your file was not selected',
     texte:
-      'The agency did not select this file. You can open a new one for another property, with another guarantor or the same one.',
+      'The agency did not select this file. From your space, you can apply to another agency or for another home without starting over: your guarantor will be able to present the documents they have already uploaded, with their consent.',
   },
   agence_rejointe: {
     sujet: 'Your agency has joined Cloison',
     texte:
       'The agency you invited is now verified on Cloison. Your file is linked to it, as you authorised: it can review it. Return to your space through the link you received to follow what happens next.',
+  },
+  presentation_refusee: {
+    sujet: 'Your guarantor will not present their file for this application',
+    texte:
+      'Your guarantor preferred not to present their file to the agency of this application. Nothing was copied. Return to your space through the link you received to name someone else.',
   },
 }
 

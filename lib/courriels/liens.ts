@@ -112,23 +112,56 @@ export function envoyerLienGarant({
   url,
   reference,
   demandePar,
+  presentation,
+  presentee,
   expireLe,
   livraison,
   langue = 'fr',
-}: Envoi & { demandePar: string }): Promise<boolean> {
+}: Envoi & {
+  demandePar: string
+  /**
+   * L'agence a qui le locataire demande au garant de presenter son dossier
+   * (migration 0115). Le lien est le meme ; le courriel porte la demande au
+   * lieu de l'invitation a deposer.
+   */
+  presentation?: string | null
+  /**
+   * L'agence a qui le garant a deja accepte de presenter son dossier : ce
+   * lien est celui de la nouvelle candidature, ou ses pieces sont copiees.
+   * Une demande en attente passe avant.
+   */
+  presentee?: string | null
+}): Promise<boolean> {
   const liens = choisir(langue, liensFr, liensEn)
   const gabarit = choisir(langue, gabaritFr, gabaritEn)
-  const sujet = liens.garant.sujet(demandePar, reference)
+  const message = presentation
+    ? {
+        sujet: liens.presentation.sujet(demandePar, presentation, reference),
+        titre: liens.presentation.titre,
+        paragraphes: [
+          liens.presentation.demande(demandePar, presentation),
+          liens.presentation.lien,
+        ],
+      }
+    : presentee
+      ? {
+          sujet: liens.presentee.sujet(presentee, reference),
+          titre: liens.presentee.titre,
+          paragraphes: [liens.presentee.accord(demandePar, presentee), liens.presentee.lien],
+        }
+      : {
+          sujet: liens.garant.sujet(demandePar, reference),
+          titre: liens.garant.titre,
+          paragraphes: [liens.garant.designe(demandePar), liens.garant.lien],
+        }
   return expedier(
     a,
-    sujet,
+    message.sujet,
     composerCourriel(
       {
         langue,
         espace: 'garant',
-        sujet,
-        titre: liens.garant.titre,
-        paragraphes: [liens.garant.designe(demandePar), liens.garant.lien],
+        ...message,
         bouton: { url },
         notes: [validite(langue, expireLe)],
         details: [{ libelle: gabarit.reference, valeur: reference }],

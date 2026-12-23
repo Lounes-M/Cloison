@@ -13,7 +13,7 @@
 
 import { prixActe, prixLocataire } from './tarifs'
 
-export const versionConditions = 'conditions-2026-11-23'
+export const versionConditions = 'conditions-2026-12-23'
 
 export const juridique = {
   aCompleter: 'À compléter',
@@ -111,6 +111,10 @@ export const confidentialite = {
         // Inviter mon agence (migration 0114) : la designation, le courriel unique et le refus.
         'Le locataire dont l’agence n’est pas encore sur Cloison peut l’inviter, en la désignant par son domaine professionnel ou par son adresse e-mail. Cloison garde cette désignation avec le dossier, le temps de l’invitation, et le locataire peut la retirer. Rien du dossier n’est visible de cette agence tant que Cloison ne l’a pas vérifiée : le dossier lui est alors rattaché, comme le locataire l’a autorisé.',
         'À la demande du locataire, Cloison écrit une fois à l’agence invitée, sans relance, à l’adresse qui la désigne ou à celle que le locataire indique dans son domaine. Ce courriel lui donne l’adresse e-mail du locataire, pour qu’elle sache qui l’invite, et rien de son dossier. Une adresse indiquée pour ce seul envoi n’est conservée chez Cloison que chiffrée, le temps de l’envoi. Cloison garde ensuite des empreintes de l’adresse et de son domaine, calculées avec une clé secrète, pour ne pas écrire deux fois à la même adresse ni trop souvent à une même agence. Le destinataire peut refuser toute nouvelle invitation depuis ce courriel : Cloison garde alors une empreinte de son adresse, qui ne sert qu’à ne plus lui écrire.',
+        // Candidater ailleurs (migration 0115) : la recherche du locataire, la demande faite au garant et sa reponse.
+        'Le locataire peut ouvrir, depuis son dossier, une nouvelle candidature pour une autre agence ou un autre logement. Cloison garde alors le lien entre ses candidatures : lesquelles vont ensemble, quand chacune a été ouverte et depuis laquelle. Ce lien lui sert à passer de l’une à l’autre et à ne régler qu’une fois. Aucune agence ne voit les autres candidatures : chacune ne connaît que le dossier qui lui est adressé.',
+        'Pour une nouvelle candidature, le locataire peut demander à son garant de présenter son dossier à la nouvelle agence : l’adresse e-mail du garant y figure dès cette demande, comme lorsqu’un locataire désigne son garant. Le garant reçoit une demande qui nomme cette agence et y répond lui-même, depuis son espace. S’il accepte, ses pièces sont copiées dans la nouvelle candidature et chiffrées à nouveau, sous la clé de celle-ci : la nouvelle agence les consulte comme celles de tout dossier, en images filigranées, et chaque ouverture est inscrite au journal. Seules les pièces sont copiées : le garant déclare ses revenus et écrit sa mention pour chaque bail. S’il refuse, rien n’est copié, son adresse est retirée de la nouvelle candidature et le locataire en est prévenu, sans motif.',
+        'Cloison enregistre la réponse du garant, agence par agence : son accord ou son refus, sa date, la version du texte qu’il a approuvé et le bilan de la copie. Pour chaque pièce copiée, Cloison garde aussi la pièce dont elle vient, la date de son dépôt et une empreinte de son contenu : seul le garant les lit. Chaque pièce déchiffrée pour cette copie est inscrite au journal de la candidature d’où elle vient, comme une ouverture par le garant.',
         'Agence : adresse e-mail professionnelle de chaque collaborateur, rôle dans l’agence, et pour la vérification de l’agence, son SIREN et son numéro de carte professionnelle.',
         'Pour tous : la langue choisie, français ou anglais, pour afficher votre espace et vous écrire dans cette langue.',
         'Pour tous : un journal des consultations (qui a ouvert quoi, et quand) et, contre les abus, des empreintes d’adresse IP et d’adresse e-mail calculées avec une clé secrète, sans l’adresse elle-même.',
@@ -125,6 +129,7 @@ export const confidentialite = {
       paragraphes: [
         'Constituer un dossier de garantie locative à la demande du locataire et le transmettre à l’agence qu’il a choisie : mesures précontractuelles prises à sa demande. Pour le garant, qui dépose lui-même ses pièces : intérêt légitime de l’agence à vérifier la garantie qui lui est proposée.',
         'Écrire une fois à l’agence qu’un locataire invite, pour qu’elle puisse recevoir son dossier : intérêt légitime du locataire et de Cloison. Ce courriel s’adresse à un professionnel, au sujet de son activité, et son destinataire peut refuser toute nouvelle invitation : Cloison ne garde alors que ce qu’il faut pour respecter ce refus.',
+        'Présenter à une autre agence le dossier d’un garant, quand le locataire candidate ailleurs : même base que pour tout dossier, l’intérêt légitime de cette agence à vérifier la garantie qui lui est proposée. La copie n’a lieu qu’avec l’accord du garant, donné pour cette agence et enregistré. Son refus ne change rien à ses autres dossiers.',
         'Fournir l’espace agence et facturer le service : exécution du contrat avec l’agence.',
         'Encaisser le paiement du locataire et tenir la comptabilité : exécution du contrat et obligations légales.',
         'Sécuriser le service, limiter les abus et garder la trace des consultations : intérêt légitime de Cloison et des personnes dont les pièces sont protégées.',
@@ -138,6 +143,7 @@ export const confidentialite = {
         'Le locataire ne voit jamais les pièces, le revenu ni le ratio du garant : la base de données le refuse, pas seulement l’écran.',
         'L’agence rattachée au dossier consulte les pièces sous forme d’images, filigranées au nom de la personne qui les ouvre. Chaque ouverture est inscrite au journal, que le garant peut lire. L’agence ne reçoit jamais le fichier d’origine.',
         'Une agence invitée par un locataire ne voit rien du dossier avant d’être vérifiée. L’équipe de Cloison voit quelles agences sont invitées, et par combien de dossiers, pour traiter leur inscription : l’adresse d’une agence qui n’a pas encore de compte lui est masquée.',
+        'Quand un locataire candidate auprès de plusieurs agences, chacune ne voit que son propre dossier : ni les autres candidatures, ni les autres agences. Les pièces d’un garant ne sont présentées à une autre agence que s’il l’accepte ou les y dépose lui-même, agence par agence.',
         'Les pièces sont chiffrées avant d’être stockées. La clé qui les protège est conservée chez un autre hébergeur que les pièces elles-mêmes.',
         'Les équipes de Cloison n’ouvrent une pièce que pour répondre à une demande d’exercice de vos droits ou à une obligation légale.',
       ],
@@ -150,6 +156,7 @@ export const confidentialite = {
         'Un lien d’accès au dossier vaut sept jours au plus, dans la limite de la durée du dossier, et le renvoyer révoque le précédent. Un brouillon d’engagement est conservé sept jours au plus.',
         'L’historique des changements d’accès dans une agence est conservé 90 jours. Les empreintes utilisées contre les abus ne durent que le temps de leur fenêtre, d’une heure au plus. Une demande de démonstration envoyée par une agence est effacée douze mois au plus après son envoi.',
         'L’invitation d’une agence est effacée dès que le dossier rejoint une agence, que le locataire la retire ou que le dossier n’est plus en cours, et au plus tard avec le dossier. Les empreintes gardées après un courriel d’invitation sont effacées au bout de trente jours. L’empreinte d’une adresse qui a refusé toute invitation est conservée sans limite de durée : c’est elle qui permet de ne plus lui écrire.',
+        'Le lien entre les candidatures d’un locataire est effacé avec chacune d’elles et disparaît avec la dernière. Une demande de présentation restée sans réponse est effacée si le locataire la retire ou change de garant. La réponse du garant, accord ou refus, est conservée avec la candidature à laquelle elle répond et effacée avec elle. Ni ce lien ni cette réponse ne survivent au dossier, même quand un acte signé est conservé plus longtemps.',
         'Le journal des étapes est détaché du dossier quand celui-ci est effacé : il ne reste que l’étape, l’agence et l’heure. Ces lignes sont effacées au bout de vingt-quatre mois.',
         'Les écritures comptables liées à un paiement sont conservées dix ans, comme l’exige la loi.',
       ],
@@ -232,6 +239,8 @@ export const conditions = {
       paragraphes: [
         'Vous obtenez un dossier valable trois mois à compter de son ouverture, dans lequel votre garant dépose ses pièces sans que vous les voyiez, et dont vous suivez l’avancement.',
         `Un dossier que vous ouvrez vous-même coûte ${prixLocataire}, une fois, payé par carte avant que le lien de votre garant parte. Un dossier ouvert par une agence ne vous coûte rien.`,
+        // Candidater ailleurs (migration 0115) : un seul paiement par recherche.
+        'Ce paiement vaut pour toute votre recherche : les candidatures que vous ouvrez ensuite depuis votre dossier, pour une autre agence ou un autre logement, ne vous coûtent rien de plus. Chaque candidature reste un dossier à part, valable trois mois à compter de sa propre ouverture.',
         'Vous fournissez une adresse e-mail à laquelle vous avez accès, désignez comme garant une personne qui a accepté de l’être et saisissez un loyer exact. Votre lien d’accès est personnel : ne le transmettez pas.',
       ],
     },

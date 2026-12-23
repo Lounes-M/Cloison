@@ -41,6 +41,12 @@ export const questions = {
             'Oui, quand ton dossier est suivi par une agence. Tu désignes alors un second garant depuis ton espace. Chacun dépose ses pièces de son côté, sans voir celles de l’autre, et l’agence juge les deux ensemble.',
         },
         {
+          // Candidater ailleurs (migration 0115) : une autre candidature, le meme garant, un seul paiement.
+          question: 'Je candidate auprès d’une autre agence : je dois tout refaire ?',
+          reponse:
+            'Non. Depuis ton espace, ouvre une nouvelle candidature pour une autre agence ou un autre logement. Ton garant reçoit une demande : s’il l’accepte, ses pièces sont présentées à la nouvelle agence sans qu’il les dépose à nouveau. Chaque agence ne voit que son propre dossier, et tu ne règles qu’une fois pour toutes tes candidatures.',
+        },
+        {
           question: 'J’ai perdu le lien de mon dossier.',
           reponse:
             'Passe par « Retrouver mon dossier » avec ton adresse et la référence reçue par e-mail : si le dossier est encore actif, un nouveau lien t’est envoyé.',
@@ -70,6 +76,11 @@ export const questions = {
           question: 'Combien de temps sont-elles conservées ?',
           reponse:
             'Trois mois au plus après l’ouverture du dossier. Si l’agence clôt le dossier plus tôt, l’accès est coupé tout de suite et les données partent à la purge suivante.',
+        },
+        {
+          question: 'On me demande de présenter mon dossier à une autre agence.',
+          reponse:
+            'Le locataire candidate ailleurs et vous demande d’y présenter les pièces que vous avez déjà déposées. Vous choisissez. Si vous acceptez, elles sont copiées pour cette agence, qui les consulte comme la première, en copies filigranées : seul le dépôt vous est épargné, vous déclarez vos revenus et écrivez votre mention pour chaque bail. Si vous refusez, rien n’est transmis et rien ne change pour le premier dossier.',
         },
         {
           question: 'Mon lien ne fonctionne plus.',

@@ -42,6 +42,33 @@ describe('courrielsPour', () => {
     expect(envois[0]!.texte).not.toContain(DOSSIER.email_locataire)
   })
 
+  test('presentation refusee : le locataire seul, sans lien, sans chiffre, sans rien du garant (0115)', () => {
+    const envois = courrielsPour(
+      { ...DOSSIER, statut: 'presentation_refusee', email_garant: null },
+      ['marie@agence-lyon3.fr'],
+    )
+    // L'agence n'apprend pas qu'un garant a refuse : seul le locataire le lit.
+    expect(envois.map((e) => e.a)).toEqual(['locataire@exemple.fr'])
+    const { sujet, texte, html } = envois[0]!
+    expect(sujet).toBe('Ton garant ne présentera pas son dossier pour cette candidature')
+    expect(texte).toContain('Rien n’a été copié.')
+    expect(`${texte}${html}`).not.toMatch(/\/lien\/|\/espace\//)
+    // La reference du dossier mise a part, aucun chiffre ni motif.
+    expect(texte.replace(DOSSIER.reference, '')).not.toMatch(/\d|ratio|seuil|revenu/i)
+    // Un garant designe entre-temps ne recoit pas l'annonce d'un refus qui
+    // n'est pas le sien.
+    expect(
+      courrielsPour({ ...DOSSIER, statut: 'presentation_refusee' }, []).map((e) => e.categorie),
+    ).toEqual(['locataire'])
+    // En anglais, le locataire le lit en anglais.
+    const [enAnglais] = courrielsPour(
+      { ...DOSSIER, statut: 'presentation_refusee', email_garant: null },
+      [],
+      () => 'en',
+    )
+    expect(enAnglais!.sujet).toBe('Your guarantor will not present their file for this application')
+  })
+
   test('garant insuffisant : le locataire et l agence, sans le pourquoi', () => {
     const envois = courrielsPour({ ...DOSSIER, statut: 'garant_insuffisant' }, ['a@b.fr'])
     const auLocataire = envois.find((e) => e.a === 'locataire@exemple.fr')!

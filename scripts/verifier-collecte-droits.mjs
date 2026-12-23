@@ -43,16 +43,24 @@ export async function verifierCollecteDroits(db, connexion) {
     garantie: null,
     dossierfacile: null,
     invitation: null,
+    recherche: null,
+    demande_presentation: null,
   })
+  // Candidater ailleurs (0115) : les reponses d'un garant sortent avec sa
+  // collecte, meme vides, et jamais avec celle d'un locataire.
+  assert.deepEqual(r.dossiers[0].presentations, { demandes: [], recue: null })
+  assert.equal(r.dossiers[1].presentations, null)
   const partage = r.dossiers[1].candidature.dossierfacile
   assert.deepEqual(
     [
       r.dossiers[1].candidature.garantie,
       r.dossiers[1].candidature.invitation,
+      r.dossiers[1].candidature.recherche,
+      r.dossiers[1].candidature.demande_presentation,
       partage.sorte,
       partage.ouvertures,
     ],
-    [null, null, 'synthese', 1],
+    [null, null, null, null, 'synthese', 1],
   )
   for (const instant of [partage.partage_le, partage.ouvert_le])
     assert(Number.isFinite(Date.parse(instant)))

@@ -4,6 +4,7 @@ import { parcourirActes } from './parcours-actes-navigateur.mjs'
 import { parcourirCandidature } from './parcours-candidature-navigateur.mjs'
 import { parcourirDeparts } from './parcours-departs-navigateur.mjs'
 import { parcourirInvitation } from './parcours-invitation-navigateur.mjs'
+import { parcourirAilleurs } from './parcours-ailleurs-navigateur.mjs'
 import assert from 'node:assert/strict'
 import { mkdir, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -127,6 +128,7 @@ export async function parcourirInterface(
   candidature,
   departs,
   invitation,
+  ailleurs,
 ) {
   const audience = surveillerAudience(page)
   const routesVues = new Set()
@@ -406,6 +408,8 @@ export async function parcourirInterface(
   await parcourirCandidature(page, site, id, moteur, largeur, candidature, visiter)
   // Inviter mon agence (0114) : le dossier sans agence, le lien, le courriel et son refus.
   await parcourirInvitation(page, site, id, moteur, largeur, invitation, visiter)
+  // Candidater ailleurs (0115) : la nouvelle candidature, la demande au garant, la copie.
+  await parcourirAilleurs(page, site, id, moteur, largeur, ailleurs, visiter)
   await parcourirActes(page, site, id, moteur, largeur, actes, visiter)
   // La bascule de langue des espaces : un formulaire, donc sans JavaScript
   // requis. Elle change l'affichage tout de suite, et les memes controles de

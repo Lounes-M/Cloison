@@ -2,6 +2,7 @@ import { maColocation } from '@/lib/acces/ma-colocation'
 import { colocation as texteColocationFr } from '@/lib/content/colocation'
 import { colocation as texteColocationEn } from '@/lib/content/en/colocation'
 import { SommaireDossier } from '@/components/layout/SommaireDossier'
+import { PanneauCandidatures } from '@/components/dossiers/PanneauCandidatures'
 import { PanneauInvitation } from '@/components/dossiers/PanneauInvitation'
 import { ResteAFaireLocataire } from '@/components/dossiers/ResteAFaireLocataire'
 import { suiviLocataire, type CleExplication } from '@/lib/locataire/reste-a-faire'
@@ -26,7 +27,14 @@ import { candidatureComplete as candidatureCompleteFr } from '@/lib/content/cand
 import { candidatureComplete as candidatureCompleteEn } from '@/lib/content/en/candidature-complete'
 import { invitation as invitationEn } from '@/lib/content/en/invitation'
 import { invitation as invitationFr } from '@/lib/content/invitation'
+import { aReglerSelon, lireMesCandidatures } from '@/lib/candidatures/lecture'
+import { autreCandidature as autreCandidatureFr } from '@/lib/content/autre-candidature'
+import { autreCandidature as autreCandidatureEn } from '@/lib/content/en/autre-candidature'
 import { lireMonInvitation } from '@/lib/invitations/lecture'
+import {
+  demanderPresentationAuGarant,
+  retirerDemandePresentation,
+} from '@/lib/locataire/action-autre-candidature'
 import { lireMaCandidature } from '@/lib/locataire/candidature'
 import {
   bandeauOuvert as bandeauOuvertFr,
@@ -128,7 +136,7 @@ const tons = {
 export default async function PageLocataire({
   searchParams,
 }: {
-  searchParams: Promise<{ paiement?: string }>
+  searchParams: Promise<{ paiement?: string; candidature?: string; presentation?: string }>
 }) {
   const langue = await langueEspace()
   const statuts = choisir(langue, statutsFr, statutsEn)
@@ -145,8 +153,9 @@ export default async function PageLocataire({
   const texteCandidature = candidatureComplete.locataire
   const texteInvitation = choisir(langue, invitationFr, invitationEn).locataire
   const candidatureNouvelOnglet = candidatureComplete.nouvelOnglet
+  const texteRecherche = choisir(langue, autreCandidatureFr, autreCandidatureEn).locataire
 
-  const { paiement } = await searchParams
+  const { paiement, candidature: issueCandidature, presentation: issue } = await searchParams
   const porteur = await capaciteDepuisCookies()
   if (!porteur) redirect('/lien-invalide')
   if (porteur.capacite.partie !== 'locataire') redirect('/garant')
@@ -207,11 +216,17 @@ export default async function PageLocataire({
       ? await lireMonInvitation(supabase)
       : null
 
+  // La recherche du locataire (0115) : ses autres candidatures, la demande
+  // faite a son garant, et ce que la base dit du paiement de celle-ci. Une
+  // lecture d'appoint : sans elle, la regle de l'ecran decide, comme avant.
+  const recherche = dossier.demonstration ? null : await lireMesCandidatures(supabase)
+  const presentation = recherche?.presentation ?? null
+
   const statut = statuts[String(dossier.statut)] ?? statuts.ouvert!
   const faits = {
     statut: String(dossier.statut),
     loyerDeclare: dossier.loyer_cents != null,
-    aRegler: resteARegler(dossier),
+    aRegler: aReglerSelon(recherche, resteARegler(dossier)),
     garantDesigne: Boolean(dossier.email_garant),
     agence: Boolean(dossier.agence_id),
     demonstration: Boolean(dossier.demonstration),
@@ -274,6 +289,23 @@ export default async function PageLocataire({
     year: 'numeric',
     timeZone: 'Europe/Paris',
   })
+
+  // Une demande faite au garant attend sa reponse : le formulaire habituel
+  // laisse la place a son suivi. Apres un refus, il revient.
+  const demandeEnCours = ouvert && presentation?.etat === 'demandee'
+  const proposerPresentation =
+    ouvert && recherche?.proposable === true && recherche.garant_origine !== null
+  const candidatureCourante = recherche?.candidatures.find((c) => c.courante) ?? null
+  const afficherCandidatures = Boolean(
+    recherche && (recherche.ouvrable || recherche.candidatures.length > 1),
+  )
+  const instantDeParis = (instant: string) =>
+    new Date(instant).toLocaleDateString(locale(langue), {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'Europe/Paris',
+    })
 
   const restant = ouvert ? lecture.gestes : null
   const saisieLoyer = ouvert && !dossier.loyer_verrouille && !coloc
@@ -393,9 +425,36 @@ export default async function PageLocataire({
       </p>
       <h1 className="font-display mt-2 text-3xl md:text-4xl">{espace.titre}</h1>
 
+      {issueCandidature === 'ouverte' && recherche ? (
+        <p role="status" className="message-succes mt-6">
+          {candidatureCourante?.agence
+            ? texteRecherche.messages.ouverte(candidatureCourante.agence)
+            : texteRecherche.messages.ouverteSansNom}{' '}
+          {demandeEnCours && presentation?.garant
+            ? texteRecherche.messages.demandePartie(presentation.garant)
+            : aRegler
+              ? texteRecherche.messages.reglerDabord
+              : garant
+                ? ''
+                : texteRecherche.messages.garantADesigner}
+        </p>
+      ) : null}
+      {issueCandidature === 'indisponible' ? (
+        <p role="alert" className="message-erreur mt-6">
+          {texteRecherche.erreurs.bascule}
+        </p>
+      ) : null}
+
       <div className={cn('outlined shadow-brut mt-8 rounded-[18px] p-6', tons[statut.ton])}>
         <p className="text-xl font-bold">{statut.libelle}</p>
         <p className="mt-2 text-[15px] leading-relaxed font-medium">{explication}</p>
+        {dossier.statut === 'refuse' && recherche?.ouvrable ? (
+          <p className="mt-3 text-[15px] font-bold">
+            <a href="#candidatures" className="underline underline-offset-4">
+              {texteRecherche.apresRefus}
+            </a>
+          </p>
+        ) : null}
       </div>
       {suivi ? (
         <p className="mt-4 text-[14px] leading-relaxed font-semibold">
@@ -426,6 +485,7 @@ export default async function PageLocataire({
           ...(dossierLocataire
             ? [{ id: 'dossierfacile', titre: texteCandidature.dossierfacile.sommaire }]
             : []),
+          ...(afficherCandidatures ? [{ id: 'candidatures', titre: texteRecherche.titre }] : []),
         ]}
       />
       <section id="logement" tabIndex={-1} className="panneau-espace mt-6">
@@ -486,13 +546,79 @@ export default async function PageLocataire({
             {garant ? espace.garantDesigne(garant) : espace.garantAucun}
           </p>
         )}
+        {issue === 'demandee' ? (
+          <p role="status" className="message-succes mb-4">
+            {texteRecherche.presentation.messages.demandee}
+          </p>
+        ) : issue === 'retiree' ? (
+          <p role="status" className="message-info mb-4">
+            {texteRecherche.presentation.messages.retiree}
+          </p>
+        ) : issue === 'limite' || issue === 'indisponible' ? (
+          <p role="alert" className="message-erreur mb-4">
+            {texteRecherche.presentation.messages[issue]}
+          </p>
+        ) : null}
         {garantie ? null : aRegler ? (
           <p className="border-sun bg-sun/15 rounded-r-xl border-l-4 px-4 py-3 text-[14px] leading-relaxed font-medium">
             {paiementLocataire.attente}
           </p>
+        ) : demandeEnCours && presentation ? (
+          <div>
+            <p className="message-info">
+              {presentation.garant
+                ? texteRecherche.presentation.demandee.texte(
+                    presentation.garant,
+                    presentation.agence ?? texteRecherche.sansAgence,
+                    instantDeParis(presentation.demandee_le),
+                  )
+                : texteRecherche.presentation.demandee.sansGarant(
+                    presentation.agence ?? texteRecherche.sansAgence,
+                    instantDeParis(presentation.demandee_le),
+                  )}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <form action={demanderPresentationAuGarant}>
+                <input type="hidden" name="dossier" value={porteur.capacite.dossierId} />
+                <button type="submit" className="btn btn-secondaire">
+                  {texteRecherche.presentation.demandee.renvoyer}
+                </button>
+              </form>
+              <form action={retirerDemandePresentation}>
+                <input type="hidden" name="dossier" value={porteur.capacite.dossierId} />
+                <button type="submit" className="btn btn-secondaire">
+                  {texteRecherche.presentation.demandee.autre}
+                </button>
+              </form>
+            </div>
+            <p className="text-muted mt-3 text-[13px] leading-relaxed font-medium">
+              {texteRecherche.presentation.demandee.autreAide}
+            </p>
+          </div>
         ) : ouvert ||
           (garant && ['transmis', 'signe', 'refuse'].includes(String(dossier.statut))) ? (
           <>
+            {proposerPresentation && recherche?.garant_origine ? (
+              <>
+                <div className="bg-sky outlined rounded-xl p-4">
+                  <p className="text-[14px] leading-relaxed font-medium">
+                    {texteRecherche.presentation.proposer.texte(recherche.garant_origine)}
+                  </p>
+                  <form action={demanderPresentationAuGarant} className="mt-3">
+                    <input type="hidden" name="dossier" value={porteur.capacite.dossierId} />
+                    <button type="submit" className="btn btn-principal">
+                      {texteRecherche.presentation.proposer.bouton}
+                    </button>
+                  </form>
+                </div>
+                <p className="mt-6 mb-4 text-[14px] font-bold">
+                  {texteRecherche.presentation.proposer.ou}
+                </p>
+              </>
+            ) : null}
+            {ouvert && presentation?.etat === 'refusee' && !garant ? (
+              <p className="message-info mb-6">{texteRecherche.presentation.refusee}</p>
+            ) : null}
             <FormulaireGarant
               dossierId={porteur.capacite.dossierId}
               garantActuel={garant}
@@ -503,6 +629,14 @@ export default async function PageLocataire({
               <p className="mt-3 text-sm">{espace.garantAssocie}</p>
             ) : ouvert && garant ? (
               <p className="mt-3 text-sm">{espace.garantCorrigeable}</p>
+            ) : null}
+            {presentation?.etat === 'acceptee' && presentation.repondue_le ? (
+              <p className="mt-3 text-sm">
+                {texteRecherche.presentation.acceptee(
+                  presentation.agence ?? texteRecherche.sansAgence,
+                  instantDeParis(presentation.repondue_le),
+                )}
+              </p>
             ) : null}
           </>
         ) : (
@@ -565,6 +699,16 @@ export default async function PageLocataire({
             </p>
           ) : null}
         </section>
+      ) : null}
+
+      {recherche && afficherCandidatures ? (
+        <PanneauCandidatures
+          dossierId={porteur.capacite.dossierId}
+          recherche={recherche}
+          refuse={dossier.statut === 'refuse'}
+          couverte={!aRegler && !dossier.paye_le && resteARegler(dossier)}
+          garant={dossier.garant_verrouille && garant && !aRegler ? garant : null}
+        />
       ) : null}
 
       {rattachementSecondaire && (proposerCandidature || proposerContinuite) ? (

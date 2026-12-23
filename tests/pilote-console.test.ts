@@ -63,6 +63,9 @@ const ZERO = {
   origine_invitation: 0,
   agences_invitees: 0,
   bailleurs_particuliers: 0,
+  candidatures_ailleurs: 0,
+  dossiers_presentes: 0,
+  presentations_refusees: 0,
   ...Object.fromEntries(DELAIS.map((delai) => [delai.cle, null])),
 }
 const ligne = (valeurs: Partial<LignePilote> = {}): LignePilote =>
@@ -214,6 +217,18 @@ describe('ce que la console accepte de la base', () => {
       rapport({ total: { ...total, bailleurs_particuliers: 6 } }),
     ],
     ['un compteur d invitation decimal', rapport({ total: { ...total, agences_invitees: 1.5 } })],
+    [
+      'plus de candidatures ouvertes depuis une autre que de dossiers',
+      rapport({ total: { ...total, candidatures_ailleurs: 6 } }),
+    ],
+    [
+      'plus de dossiers presentes que de dossiers',
+      rapport({ total: { ...total, dossiers_presentes: 6 } }),
+    ],
+    [
+      'un compteur de presentation negatif',
+      rapport({ total: { ...total, presentations_refusees: -1 } }),
+    ],
     ['plus de dossiers sans issue que de dossiers', rapport({ total: { ...total, en_cours: 5 } })],
     [
       'des dossiers ni en cours ni sortis',
@@ -288,6 +303,50 @@ describe('ce que la console accepte de la base', () => {
       agences_invitees: 0,
       bailleurs_particuliers: 0,
     })
+  })
+
+  test('une base qui ne connait pas encore la 0115 rend un rapport sans ses compteurs : ils valent zero', () => {
+    const sans = (l: LignePilote) => {
+      const {
+        candidatures_ailleurs: _c,
+        dossiers_presentes: _d,
+        presentations_refusees: _p,
+        ...reste
+      } = l
+      return reste
+    }
+    const ancien = rapport({
+      total: sans(total),
+      par_semaine: [cetteSemaine, semaineDAvant].map(sans),
+      par_agence: [logis, autre, sansAgence].map(sans),
+    })
+    expect(ancien.total).not.toHaveProperty('candidatures_ailleurs')
+    expect(lirePilote(ancien)).toEqual(rapport())
+    const lignes = [{ ...sans(cetteSemaine), agence_id: LOGIS, agence: 'Logis' }]
+    const e = { genere_le: '2026-12-16T10:30:00+00:00', semaines: 12, lignes }
+    expect(lireExportPilote(e)!.lignes[0]).toMatchObject({
+      candidatures_ailleurs: 0,
+      dossiers_presentes: 0,
+      presentations_refusees: 0,
+    })
+  })
+
+  test('les trois compteurs de « candidater ailleurs » se lisent, sans toucher aux origines', () => {
+    const avec = {
+      ...total,
+      candidatures_ailleurs: 2,
+      dossiers_presentes: 1,
+      presentations_refusees: 1,
+    }
+    const lu = lirePilote(rapport({ total: avec }))
+    expect(lu!.total).toMatchObject({
+      candidatures_ailleurs: 2,
+      dossiers_presentes: 1,
+      presentations_refusees: 1,
+    })
+    // Une candidature ouverte depuis une autre garde son origine habituelle :
+    // le lien d'une annonce, ou l'agence designee par le locataire.
+    expect(originesConnues(lu!.total!)).toBe(originesConnues(total))
   })
 
   test('les trois compteurs de l invitation se lisent, et son origine compte parmi les origines connues', () => {
@@ -399,6 +458,9 @@ describe('ce que la console en dit', () => {
           dossiers_locataire_partages: 2,
           agences_invitees: 3,
           bailleurs_particuliers: 1,
+          candidatures_ailleurs: 2,
+          dossiers_presentes: 1,
+          presentations_refusees: 1,
         },
         { ...semaineDAvant, complements: 2 },
       ],
@@ -409,28 +471,31 @@ describe('ce que la console en dit', () => {
     expect(lignes[3]).toBe('')
     const [entete, premiere, seconde] = lignes.map((l) => l.split(';'))
     // 3 colonnes de repere, 21 compteurs, 10 medianes, puis les 2 compteurs de
-    // la candidature complete et les 3 de l'invitation : ajoutes a la fin, ils
-    // ne deplacent aucune colonne.
-    expect(entete).toHaveLength(39)
+    // la candidature complete, les 3 de l'invitation et les 3 de « candidater
+    // ailleurs » : ajoutes a la fin, ils ne deplacent aucune colonne.
+    expect(entete).toHaveLength(42)
     expect(entete!.slice(24, 34)).toEqual(
       DELAIS.map((delai) => `"${delai.libelle} (médiane, heures)"`),
     )
-    expect(entete!.slice(-5)).toEqual([
+    expect(entete!.slice(-8)).toEqual([
       '"Garantie d’organisme déclarée"',
       '"Dossier du locataire partagé"',
       '"Rattachés après une invitation"',
       '"Agence invitée par le locataire"',
       '"Invitation ouverte par un bailleur particulier"',
+      '"Candidature ouverte depuis une autre"',
+      '"Dossier présenté par le garant"',
+      '"Présentation refusée par le garant"',
     ])
     // Une formule dans un nom d'agence devient du texte ; son point-virgule reste
     // entre guillemets, les cellules se comptent donc sur l'autre ligne.
     expect(lignes[1]!.startsWith(`"2026-12-14";"Texte : =Logis;""immo""";"${LOGIS}";"3";`)).toBe(
       true,
     )
-    expect(seconde).toHaveLength(39)
+    expect(seconde).toHaveLength(42)
     expect(seconde!.slice(0, 4)).toEqual(['"2026-12-07"', '"Sans agence"', '""', '"2"'])
-    expect(seconde!.slice(-5)).toEqual(['"0"', '"0"', '"0"', '"0"', '"0"'])
-    expect(lignes[1]!.endsWith(';"1";"2";"0";"3";"1"')).toBe(true)
+    expect(seconde!.slice(-8)).toEqual(Array.from({ length: 8 }, () => '"0"'))
+    expect(lignes[1]!.endsWith(';"1";"2";"0";"3";"1";"2";"1";"1"')).toBe(true)
     expect(premiere!.join(';')).toContain('"17,5"')
     expect(csv).toContain('"40"')
     expect(csv).not.toMatch(/\d\.\d/)

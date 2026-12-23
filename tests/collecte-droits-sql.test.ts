@@ -71,6 +71,14 @@ test('la portabilite exclut les valeurs calculees et signale cette exclusion', a
   expect(r.dossiers[0]!.engagement?.calcule_le).toBeNull()
   expect(r.exclusionsTechniques).toContain('ratio_calcule')
 })
+/** Un dossier sans rien de ce que la candidature peut porter (0112, 0114, 0115). */
+const CANDIDATURE_VIDE = {
+  garantie: null,
+  dossierfacile: null,
+  invitation: null,
+  recherche: null,
+  demande_presentation: null,
+}
 // La candidature complete (0112) : ce que le locataire a donne lui-meme.
 const SCELLE = Buffer.from('lien-scelle-interdit'.repeat(4)).toString('base64')
 async function candidater(dossier: string, nom: string) {
@@ -98,11 +106,7 @@ test('la candidature du locataire sort avec sa collecte, jamais avec celle du ga
   await candidater(f.garant, 'Organisme tiers interdit')
   const r = await collecterDonneesDroits(db, f.brut)
   expect(r.dossiers[0]!.partie).toBe('garant')
-  expect(r.dossiers[0]!.candidature).toEqual({
-    garantie: null,
-    dossierfacile: null,
-    invitation: null,
-  })
+  expect(r.dossiers[0]!.candidature).toEqual(CANDIDATURE_VIDE)
   const sienne = r.dossiers[1]!.candidature
   expect(sienne.invitation).toBeNull()
   expect(sienne.garantie).toMatchObject({ organisme: 'autre', nom: 'Organisme concerne' })
@@ -125,8 +129,7 @@ test('la candidature du locataire sort avec sa collecte, jamais avec celle du ga
 test('un dossier sans candidature le dit, sans refuser la collecte', async () => {
   const f = await fixtureCollecteDroits(db)
   const r = await collecterDonneesDroits(db, f.brut)
-  for (const dossier of r.dossiers)
-    expect(dossier.candidature).toEqual({ garantie: null, dossierfacile: null, invitation: null })
+  for (const dossier of r.dossiers) expect(dossier.candidature).toEqual(CANDIDATURE_VIDE)
 })
 test('l agence invitee sort avec la collecte du locataire, telle qu il l a designee, jamais avec celle du garant', async () => {
   const f = await fixtureCollecteDroits(db)
@@ -176,6 +179,313 @@ test('une reponse qui porterait une invitation sur le dossier du garant est refu
   await expect(collecterDonneesDroits(relais, f.brut)).rejects.toThrow(
     'Collecte individuelle refusee.',
   )
+})
+// Candidater ailleurs (0115) : la recherche du locataire, et les reponses du
+// garant aux demandes de presentation.
+async function agenceVerifiee(nom: string) {
+  const { rows } = await db.query<{ id: string }>(
+    `insert into agences(nom,domaine,statut,siren,carte_pro,verifiee_le)
+    values($1,$2,'verifiee','123456789','CPI 1234',clock_timestamp()) returning id`,
+    [nom, `${randomUUID()}.invalid`],
+  )
+  return rows[0]!.id
+}
+async function nouveauDossier(colonnes: Record<string, unknown>) {
+  const cles = Object.keys(colonnes)
+  const { rows } = await db.query<{ id: string; reference: string }>(
+    `insert into dossiers(${cles.join(',')}) values(${cles.map((_, i) => `$${i + 1}`).join(',')})
+    returning id,reference`,
+    Object.values(colonnes),
+  )
+  return rows[0]!
+}
+async function presenter(
+  cible: string,
+  source: string,
+  agence: string,
+  etat: 'demandee' | 'acceptee' | 'refusee',
+  bilan: [number, number] | null = null,
+) {
+  await db.query(
+    `insert into presentations_garant(dossier_id,source_id,agence_id,etat,repondue_le,
+      consentement_version,terminee_le,pieces_copiees,pieces_en_echec)
+    values($1,$2,$3,$4,
+      case when $4<>'demandee' then clock_timestamp() end,
+      case when $4='acceptee' then 'presentation-v1' end,
+      case when $5::int is not null then clock_timestamp() end,$5::int,$6::int)`,
+    [cible, source, agence, etat, bilan?.[0] ?? null, bilan?.[1] ?? null],
+  )
+  // Comme `accepter_presentation` : un accord fige le garant de la candidature
+  // qui recoit ses pieces.
+  if (etat === 'acceptee')
+    await db.query('update dossiers set garant_verrouille=true where id=$1', [cible])
+}
+test('la recherche du locataire sort avec sa collecte : ses candidatures, sa demande, rien du garant', async () => {
+  const f = await fixtureCollecteDroits(db)
+  const email = f.decision.destinataire.email
+  const agence = await agenceVerifiee('Agence de la recherche')
+  // Sa candidature d'origine est le dossier de la fixture ; il en ouvre une autre.
+  const { rows } = await db.query<{ id: string }>(
+    'insert into recherches default values returning id',
+  )
+  const autre = await nouveauDossier({ email_locataire: email, agence_id: agence })
+  await db.query('insert into candidatures_recherche(dossier_id,recherche_id) values($1,$2)', [
+    f.locataire,
+    rows[0]!.id,
+  ])
+  await db.query(
+    'insert into candidatures_recherche(dossier_id,recherche_id,origine_id) values($1,$2,$3)',
+    [autre.id, rows[0]!.id, f.locataire],
+  )
+  await presenter(autre.id, f.locataire, agence, 'refusee')
+  f.decision.dossiers.push({ id: autre.id, partie: 'locataire' })
+  // Une candidature dont l'origine serait le dossier d'un autre : rien ne le
+  // produit, et la reference de ce dossier ne sortirait pas pour autant.
+  const tiers = await nouveauDossier({ email_locataire: 'locataire-tiers@example.invalid' })
+  const troisieme = await nouveauDossier({ email_locataire: email, agence_id: agence })
+  await db.query(
+    'insert into candidatures_recherche(dossier_id,recherche_id,origine_id) values($1,$2,$3)',
+    [troisieme.id, rows[0]!.id, tiers.id],
+  )
+  f.decision.dossiers.push({ id: troisieme.id, partie: 'locataire' })
+  const r = await collecterDonneesDroits(db, await reapprouver(f))
+  expect(r.dossiers[3]!.candidature.recherche).toMatchObject({ origine: null })
+  expect(JSON.stringify(r)).not.toContain(tiers.reference)
+
+  const origine = r.dossiers[1]!
+  expect(origine.candidature.recherche).toMatchObject({ origine: null })
+  expect(origine.candidature.recherche?.ouverte_le).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+  expect(origine.candidature.demande_presentation).toBeNull()
+  const nouvelle = r.dossiers[2]!
+  const reference = (
+    await db.query<{ reference: string }>('select reference from dossiers where id=$1', [
+      f.locataire,
+    ])
+  ).rows[0]!.reference
+  // La candidature d'ou il l'a ouverte est une des siennes : sa reference sort.
+  expect(nouvelle.candidature.recherche).toMatchObject({ origine: reference })
+  expect(nouvelle.candidature.recherche?.inscrite_le).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+  // Sa demande et ou elle en est : trois faits, rien de ce qui a ete copie.
+  expect(nouvelle.candidature.demande_presentation).toMatchObject({ etat: 'refusee' })
+  expect(Object.keys(nouvelle.candidature.demande_presentation!).sort()).toEqual([
+    'demandee_le',
+    'etat',
+    'repondue_le',
+  ])
+  // Les reponses d'un garant ne sortent jamais avec la collecte d'un locataire.
+  expect(origine.presentations).toBeNull()
+  expect(nouvelle.presentations).toBeNull()
+})
+test('les reponses du garant sortent avec sa collecte, agence par agence, jamais avec celle du locataire', async () => {
+  const f = await fixtureCollecteDroits(db)
+  const email = f.decision.destinataire.email
+  const [premiere, seconde, tierce] = await Promise.all(
+    ['Agence acceptee', 'Agence refusee', 'Agence d un tiers'].map(agenceVerifiee),
+  )
+  await db.query('update dossiers set garant_verrouille=true where id=$1', [f.garant])
+  // Deux demandes dont sa candidature est la source : un accord, un refus.
+  const acceptee = await nouveauDossier({
+    email_locataire: 'locataire-tiers@example.invalid',
+    email_garant: email,
+    agence_id: premiere,
+  })
+  const refusee = await nouveauDossier({
+    email_locataire: 'locataire-tiers@example.invalid',
+    agence_id: seconde,
+  })
+  await presenter(acceptee.id, f.garant, premiere!, 'acceptee', [3, 1])
+  await presenter(refusee.id, f.garant, seconde!, 'refusee')
+  // La demande faite au garant d'un tiers ne le concerne pas.
+  await db.query('update dossiers set garant_verrouille=true where id=$1', [f.etranger])
+  const ailleurs = await nouveauDossier({
+    email_locataire: 'locataire-tiers@example.invalid',
+    agence_id: tierce,
+  })
+  await presenter(ailleurs.id, f.etranger, tierce!, 'refusee')
+  f.decision.dossiers.push({ id: acceptee.id, partie: 'garant' })
+  // La candidature ou il est garant appartient a la recherche de son
+  // locataire : cette recherche ne sort pas avec sa collecte a lui.
+  const { rows: recherches } = await db.query<{ id: string }>(
+    'insert into recherches default values returning id',
+  )
+  await db.query('insert into candidatures_recherche(dossier_id,recherche_id) values($1,$2)', [
+    f.garant,
+    recherches[0]!.id,
+  ])
+  // Une candidature ou il a deja depose, et dont la demande n'a pas son
+  // accord : rien n'y est « recu », et l'agence de la demande ne sort pas.
+  const enAttente = await nouveauDossier({
+    email_locataire: 'locataire-tiers@example.invalid',
+    email_garant: email,
+    agence_id: tierce,
+  })
+  await presenter(enAttente.id, f.etranger, tierce!, 'demandee')
+  await db.query('update dossiers set garant_verrouille=true where id=$1', [enAttente.id])
+  f.decision.dossiers.push({ id: enAttente.id, partie: 'garant' })
+  const r = await collecterDonneesDroits(db, await reapprouver(f))
+  expect(r.dossiers[0]!.candidature.recherche).toBeNull()
+  expect(r.dossiers[3]!.presentations).toEqual({ demandes: [], recue: null })
+
+  const source = r.dossiers[0]!
+  expect(source.partie).toBe('garant')
+  expect(source.presentations?.recue).toBeNull()
+  expect(source.presentations?.demandes.map((d) => [d.agence, d.etat, d.consentement])).toEqual([
+    ['Agence acceptee', 'acceptee', 'presentation-v1'],
+    ['Agence refusee', 'refusee', null],
+  ])
+  expect(source.presentations?.demandes[0]).toMatchObject({
+    pieces_copiees: 3,
+    pieces_en_echec: 1,
+  })
+  expect(source.presentations?.demandes[0]!.repondue_le).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+  // Ni le locataire qui a demande, ni la candidature destinataire.
+  expect(Object.keys(source.presentations!.demandes[0]!).sort()).toEqual([
+    'agence',
+    'consentement',
+    'demandee_le',
+    'etat',
+    'pieces_copiees',
+    'pieces_en_echec',
+    'repondue_le',
+    'terminee_le',
+  ])
+  // Dans la candidature qui a recu ses pieces : l'accord, et d'ou elles viennent.
+  const reference = (
+    await db.query<{ reference: string }>('select reference from dossiers where id=$1', [f.garant])
+  ).rows[0]!.reference
+  expect(r.dossiers[2]!.presentations).toMatchObject({
+    demandes: [],
+    recue: {
+      agence: 'Agence acceptee',
+      consentement: 'presentation-v1',
+      pieces_copiees: 3,
+      pieces_en_echec: 1,
+      origine: reference,
+    },
+  })
+  expect(r.dossiers[1]!.presentations).toBeNull()
+  expect(JSON.stringify(r)).not.toContain('Agence d un tiers')
+  expect(JSON.stringify(r)).not.toContain('locataire-tiers@example.invalid')
+})
+test('la portabilite garde les reponses du garant, pas le bilan que Cloison a observe', async () => {
+  const f = await fixtureCollecteDroits(db, 'portabilite')
+  const agence = await agenceVerifiee('Agence acceptee')
+  await db.query('update dossiers set garant_verrouille=true where id=$1', [f.garant])
+  const cible = await nouveauDossier({
+    email_locataire: 'locataire-tiers@example.invalid',
+    agence_id: agence,
+  })
+  await presenter(cible.id, f.garant, agence, 'acceptee', [2, 0])
+  // La candidature qui a recu ses pieces est aussi a lui : le bilan n'y sort pas non plus.
+  await db.query('update dossiers set email_garant=$2 where id=$1', [
+    cible.id,
+    f.decision.destinataire.email,
+  ])
+  f.decision.dossiers.push({ id: cible.id, partie: 'garant' })
+  const r = await collecterDonneesDroits(db, await reapprouver(f))
+  expect(r.dossiers[0]!.presentations?.demandes).toEqual([
+    expect.objectContaining({
+      agence: 'Agence acceptee',
+      etat: 'acceptee',
+      consentement: 'presentation-v1',
+      pieces_copiees: null,
+      pieces_en_echec: null,
+    }),
+  ])
+  expect(r.dossiers[2]!.presentations?.recue).toMatchObject({
+    agence: 'Agence acceptee',
+    consentement: 'presentation-v1',
+    pieces_copiees: null,
+    pieces_en_echec: null,
+  })
+  expect(r.exclusionsTechniques).toContain('bilan_copie_presentation')
+})
+test('un garant qui n est plus fige dans sa candidature ne recoit pas les reponses d un autre', async () => {
+  const f = await fixtureCollecteDroits(db)
+  const agence = await agenceVerifiee('Agence acceptee')
+  const cible = await nouveauDossier({
+    email_locataire: 'locataire-tiers@example.invalid',
+    agence_id: agence,
+  })
+  // Une demande n'existe que pour un garant fige, et un accord fige le garant
+  // de la candidature qui recoit. Sans ce verrou, l'adresse du garant a pu
+  // changer depuis : la collecte ne presume pas que la reponse est la sienne.
+  await presenter(cible.id, f.garant, agence, 'refusee')
+  const recue = await nouveauDossier({
+    email_locataire: 'locataire-tiers@example.invalid',
+    email_garant: f.decision.destinataire.email,
+    agence_id: agence,
+  })
+  await presenter(recue.id, f.etranger, agence, 'acceptee', [1, 0])
+  await db.query('update dossiers set garant_verrouille=false where id=any($1::uuid[])', [
+    [f.garant, recue.id],
+  ])
+  f.decision.dossiers.push({ id: recue.id, partie: 'garant' })
+  const r = await collecterDonneesDroits(db, await reapprouver(f))
+  expect(r.dossiers[0]!.presentations).toEqual({ demandes: [], recue: null })
+  expect(r.dossiers[2]!.presentations).toEqual({ demandes: [], recue: null })
+  // Le verrou revenu, les deux reponses sortent : c'est bien lui qui les filtrait.
+  await db.query('update dossiers set garant_verrouille=true where id=any($1::uuid[])', [
+    [f.garant, recue.id],
+  ])
+  const apres = await collecterDonneesDroits(db, await reapprouver(f))
+  expect(apres.dossiers[0]!.presentations?.demandes).toHaveLength(1)
+  // La source de cet accord est le dossier d'un tiers : sa reference ne sort pas.
+  expect(apres.dossiers[2]!.presentations?.recue).toMatchObject({
+    agence: 'Agence acceptee',
+    origine: null,
+  })
+})
+test('une reponse qui porterait la recherche ou les reponses d un garant du mauvais cote est refusee en entier', async () => {
+  const f = await fixtureCollecteDroits(db)
+  const falsifier = (modifier: (ligne: Record<string, unknown>) => Record<string, unknown>) =>
+    ({
+      query: async (sql, params) => {
+        const r = await db.query<Record<string, unknown>>(sql, params)
+        return sql.includes('with selection') ? { ...r, rows: r.rows.map(modifier) } : r
+      },
+    }) satisfies BaseCollecte
+  const reponses = { demandes: [], recue: null }
+  for (const modifier of [
+    // La recherche d'un locataire sur le dossier ou le demandeur est garant.
+    (l: Record<string, unknown>) =>
+      l.partie === 'garant'
+        ? {
+            ...l,
+            candidature: {
+              ...(l.candidature as object),
+              recherche: {
+                ouverte_le: '2026-12-01T10:00:00+00:00',
+                inscrite_le: '2026-12-01T10:00:00+00:00',
+                origine: null,
+              },
+            },
+          }
+        : l,
+    // La demande d'un locataire sur le dossier ou le demandeur est garant.
+    (l: Record<string, unknown>) =>
+      l.partie === 'garant'
+        ? {
+            ...l,
+            candidature: {
+              ...(l.candidature as object),
+              demande_presentation: {
+                etat: 'demandee',
+                demandee_le: '2026-12-01T10:00:00+00:00',
+                repondue_le: null,
+              },
+            },
+          }
+        : l,
+    // Les reponses d'un garant dans la collecte d'un locataire.
+    (l: Record<string, unknown>) =>
+      l.partie === 'locataire' ? { ...l, presentations: reponses } : l,
+    // Une collecte de garant sans ses reponses.
+    (l: Record<string, unknown>) => (l.partie === 'garant' ? { ...l, presentations: null } : l),
+  ])
+    await expect(collecterDonneesDroits(falsifier(modifier), f.brut)).rejects.toThrow(
+      'Collecte individuelle refusee.',
+    )
 })
 test('la portabilite garde ce que le locataire a donne, pas les ouvertures de l agence', async () => {
   const f = await fixtureCollecteDroits(db, 'portabilite')

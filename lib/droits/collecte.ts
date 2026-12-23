@@ -106,6 +106,21 @@ const piece = z.strictObject({
   depose_le: instant,
   nombre_documents: z.number().int().positive(),
 })
+const ETATS_PRESENTATION = ['demandee', 'acceptee', 'refusee'] as const
+const compte = z.number().int().min(0).max(20).nullable()
+/** Une demande de presentation et la reponse du garant, telle qu'elle est conservee. */
+const reponsePresentation = z.strictObject({
+  agence: z.string().min(1).max(400),
+  etat: z.enum(ETATS_PRESENTATION),
+  demandee_le: instant,
+  repondue_le: instant.nullable(),
+  // La version du consentement note a l'accord ; `null` sans accord.
+  consentement: z.literal('presentation-v1').nullable(),
+  terminee_le: instant.nullable(),
+  // Le bilan de la copie : observe par Cloison, donc absent d'une portabilite.
+  pieces_copiees: compte,
+  pieces_en_echec: compte,
+})
 const ligne = z.strictObject({
   id: uuid,
   partie: z.enum(['locataire', 'garant']),
@@ -162,7 +177,38 @@ const ligne = z.strictObject({
         courriel_le: instant.nullable(),
       })
       .nullable(),
+    // La recherche a laquelle cette candidature appartient (0115), et la
+    // candidature d'ou le locataire l'a ouverte : une autre des siennes.
+    recherche: z
+      .strictObject({
+        ouverte_le: instant,
+        inscrite_le: instant,
+        origine: z.string().max(32).nullable(),
+      })
+      .nullable(),
+    // La demande qu'il a faite a son garant pour cette candidature, et ou
+    // elle en est. Rien de ce que le garant a copie.
+    demande_presentation: z
+      .strictObject({
+        etat: z.enum(ETATS_PRESENTATION),
+        demandee_le: instant,
+        repondue_le: instant.nullable(),
+      })
+      .nullable(),
   }),
+  // Ce que le garant a repondu aux demandes de presentation (0115) : son
+  // accord ou son refus, agence par agence. `demandes` pour la candidature
+  // d'ou viennent ses pieces, `recue` pour celle ou elles ont ete copiees.
+  // Rien du locataire qui a demande. `null` dans la collecte d'un locataire.
+  presentations: z
+    .strictObject({
+      demandes: z.array(reponsePresentation).max(50),
+      recue: reponsePresentation
+        .omit({ etat: true, demandee_le: true })
+        .extend({ origine: z.string().max(32).nullable() })
+        .nullable(),
+    })
+    .nullable(),
 })
 
 /** Collecte SQL de travail uniquement : ni secrets, ni documents Storage, ni remise. */
@@ -214,8 +260,38 @@ export async function collecterDonneesDroits(db: BaseCollecte, brut: string) {
             from public.liens_dossierfacile l where l.dossier_id=d.id and s.partie='locataire'),
           'invitation',(select jsonb_build_object('agence',v.cle,'invitee_le',v.creee_le,
             'courriel_le',v.courriel_le)
-            from public.invitations_agence v where v.dossier_id=d.id and s.partie='locataire')
-        ) candidature
+            from public.invitations_agence v where v.dossier_id=d.id and s.partie='locataire'),
+          'recherche',(select jsonb_build_object('ouverte_le',r.ouverte_le,
+            'inscrite_le',c.inscrite_le,
+            'origine',(select o.reference from public.dossiers o where o.id=c.origine_id
+              and lower(o.email_locataire)=lower(d.email_locataire)))
+            from public.candidatures_recherche c
+            join public.recherches r on r.id=c.recherche_id
+            where c.dossier_id=d.id and s.partie='locataire'),
+          'demande_presentation',(select jsonb_build_object('etat',g.etat,
+            'demandee_le',g.demandee_le,'repondue_le',g.repondue_le)
+            from public.presentations_garant g where g.dossier_id=d.id and s.partie='locataire')
+        ) candidature,
+        case when s.partie='garant' then jsonb_build_object(
+          'demandes',coalesce((select jsonb_agg(x.objet order by x.demandee_le,x.id) from (
+            select g.dossier_id id,g.demandee_le,jsonb_build_object('agence',a.nom,'etat',g.etat,
+              'demandee_le',g.demandee_le,'repondue_le',g.repondue_le,
+              'consentement',g.consentement_version,'terminee_le',g.terminee_le,
+              'pieces_copiees',case when $4='acces' then g.pieces_copiees else null end,
+              'pieces_en_echec',case when $4='acces' then g.pieces_en_echec else null end) objet
+            from public.presentations_garant g join public.agences a on a.id=g.agence_id
+            where g.source_id=d.id and d.garant_verrouille
+            order by g.demandee_le,g.dossier_id limit 51
+          ) x),'[]'::jsonb),
+          'recue',(select jsonb_build_object('agence',a.nom,'repondue_le',g.repondue_le,
+            'consentement',g.consentement_version,'terminee_le',g.terminee_le,
+            'pieces_copiees',case when $4='acces' then g.pieces_copiees else null end,
+            'pieces_en_echec',case when $4='acces' then g.pieces_en_echec else null end,
+            'origine',(select o.reference from public.dossiers o where o.id=g.source_id
+              and lower(o.email_garant)=lower(d.email_garant)))
+            from public.presentations_garant g join public.agences a on a.id=g.agence_id
+            where g.dossier_id=d.id and g.etat='acceptee' and d.garant_verrouille)
+        ) else null end presentations
         from selection s join public.dossiers d on d.id=s.id
         left join public.engagements e on e.dossier_id=d.id and s.partie='garant'
         where lower(case when s.partie='locataire' then d.email_locataire else d.email_garant end)=lower($3)
@@ -251,9 +327,14 @@ export async function collecterDonneesDroits(db: BaseCollecte, brut: string) {
           l.partie === 'garant' &&
           (l.candidature.garantie !== null ||
             l.candidature.dossierfacile !== null ||
-            l.candidature.invitation !== null)
+            l.candidature.invitation !== null ||
+            l.candidature.recherche !== null ||
+            l.candidature.demande_presentation !== null)
         )
           return refuser()
+        // Les reponses du garant ne sortent qu'avec sa propre collecte, et une
+        // collecte de garant les porte toujours, meme vides.
+        if ((l.partie === 'garant') !== (l.presentations !== null)) return refuser()
         return l
       })
       const comptes = d.comptes
@@ -279,6 +360,7 @@ export async function collecterDonneesDroits(db: BaseCollecte, brut: string) {
                 'ratio_calcule',
                 'date_calcul_ratio',
                 'ouvertures_dossierfacile',
+                'bilan_copie_presentation',
                 ...(comptes ? ['evenements_auth', 'rattachement_attribue'] : []),
               ]
             : [],

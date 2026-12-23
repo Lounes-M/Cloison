@@ -8,10 +8,11 @@ import PageAccessibilite from '@/app/(marketing)/accessibilite/page'
 import PageConditions from '@/app/(marketing)/conditions/page'
 import PageConfidentialite from '@/app/(marketing)/confidentialite/page'
 import PageMentionsLegales from '@/app/(marketing)/mentions-legales/page'
+import { PageConditions as PageConditionsLangue } from '@/components/pages/PageConditions'
 import { PageConfidentialite as PageConfidentialiteEn } from '@/components/pages/PageConfidentialite'
 import sitemap from '@/app/sitemap'
 import { footerLinks as footerLinksEn } from '@/lib/content/en/site'
-import { juridique } from '@/lib/content/juridique'
+import { juridique, versionConditions } from '@/lib/content/juridique'
 import { lien } from '@/lib/i18n'
 import { editeur, retentionSauvegardes } from '@/lib/juridique/editeur'
 import { footerLinks } from '@/lib/site'
@@ -382,6 +383,147 @@ test('la politique decrit l invitation d une agence : la designation, le courrie
   expect(anglais).toContain('are erased after thirty days')
   expect(anglais).toContain('is kept with no time limit')
   expect(anglais).toContain('the address of an agency that has no account yet is masked from it')
+})
+
+test('la politique decrit la candidature ailleurs : la recherche, la demande au garant, sa reponse et les durees', () => {
+  poser({ ...COMPLET, SIGNATURE_PARCOURS_ENABLED: '' })
+  const page = rendre(PageConfidentialite)
+  // La recherche : ce que Cloison garde, a quoi cela sert, et qui ne le voit pas.
+  expect(page).toContain(
+    'une nouvelle candidature pour une autre agence ou un autre logement. Cloison garde alors le lien entre ses candidatures',
+  )
+  expect(page).toContain('lesquelles vont ensemble, quand chacune a été ouverte et depuis laquelle')
+  expect(page).toContain(
+    'Aucune agence ne voit les autres candidatures : chacune ne connaît que le dossier qui lui est adressé',
+  )
+  // La demande : l'adresse du garant y figure des la demande, et il repond lui-meme.
+  expect(page).toContain(
+    'l’adresse e-mail du garant y figure dès cette demande, comme lorsqu’un locataire désigne son garant',
+  )
+  expect(page).toContain('une demande qui nomme cette agence et y répond lui-même')
+  expect(page).toContain('chiffrées à nouveau, sous la clé de celle-ci')
+  expect(page).toContain(
+    'Seules les pièces sont copiées : le garant déclare ses revenus et écrit sa mention pour chaque bail',
+  )
+  expect(page).toContain(
+    'S’il refuse, rien n’est copié, son adresse est retirée de la nouvelle candidature et le locataire en est prévenu, sans motif',
+  )
+  // Ce qui est garde de sa reponse, et la trace dans la candidature d'origine.
+  expect(page).toContain(
+    'son accord ou son refus, sa date, la version du texte qu’il a approuvé et le bilan de la copie',
+  )
+  expect(page).toContain(
+    'la pièce dont elle vient, la date de son dépôt et une empreinte de son contenu : seul le garant les lit',
+  )
+  expect(page).toContain(
+    'inscrite au journal de la candidature d’où elle vient, comme une ouverture par le garant',
+  )
+  // La base, qui voit quoi, et les durees.
+  expect(page).toContain(
+    'La copie n’a lieu qu’avec l’accord du garant, donné pour cette agence et enregistré',
+  )
+  expect(page).toContain('Son refus ne change rien à ses autres dossiers')
+  expect(page).toContain(
+    'chacune ne voit que son propre dossier : ni les autres candidatures, ni les autres agences',
+  )
+  expect(page).toContain('que s’il l’accepte ou les y dépose lui-même, agence par agence')
+  expect(page).toContain(
+    'Le lien entre les candidatures d’un locataire est effacé avec chacune d’elles et disparaît avec la dernière',
+  )
+  expect(page).toContain('est effacée si le locataire la retire ou change de garant')
+  expect(page).toContain(
+    'Ni ce lien ni cette réponse ne survivent au dossier, même quand un acte signé est conservé plus longtemps',
+  )
+
+  // Ce que la politique promet, la migration le fait.
+  const migration = readFileSync('supabase/migrations/0115_candidater_ailleurs.sql', 'utf8')
+  // Aucun role ne lit les trois tables : rien ne montre la recherche a une agence.
+  expect(migration).toContain(
+    'revoke all on public.recherches, public.candidatures_recherche, public.presentations_garant\n  from public, anon, authenticated, porteur_lien, serveur, depot_piece, service_role,\n       archive_signature, porteur_acte;',
+  )
+  expect(migration).not.toMatch(
+    /grant\s+(select|insert|update|delete|all)[^;]*public\.(recherches|candidatures_recherche|presentations_garant)/,
+  )
+  // Le lien et la reponse partent avec le dossier, et avec le coffre d'un dossier signe.
+  expect(migration).toContain(
+    'dossier_id uuid primary key references public.dossiers(id) on delete cascade,\n  recherche_id uuid not null references public.recherches(id) on delete cascade,',
+  )
+  expect(migration).toContain('create trigger recherche_videe after delete')
+  expect(migration).toContain(
+    'create trigger candidature_purgee after update of coffre_purge_le on public.dossiers',
+  )
+  expect(migration).toContain(
+    'delete from public.presentations_garant p where p.dossier_id = new.id;',
+  )
+  expect(migration).toContain(
+    'delete from public.candidatures_recherche c where c.dossier_id = new.id;',
+  )
+  // Une demande sans reponse suit le garant ; l'accord porte sa version.
+  expect(migration).toContain(
+    'create trigger presentation_suit_le_garant after update of email_garant on public.dossiers',
+  )
+  expect(migration).toContain(
+    "consentement_version text check (consentement_version = 'presentation-v1')",
+  )
+  expect(migration).toContain(
+    "constraint accord_et_sa_version check ((etat = 'acceptee') = (consentement_version is not null))",
+  )
+
+  const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
+  expect(anglais).toContain(
+    'a new application for another agency or another home. Cloison then keeps the link between their applications',
+  )
+  expect(anglais).toContain(
+    'No agency sees the other applications: each one knows only the file addressed to it',
+  )
+  expect(anglais).toContain(
+    'the guarantor’s email address appears in it from that request on, as when a tenant names their guarantor',
+  )
+  expect(anglais).toContain('encrypted again, under its own key')
+  expect(anglais).toContain(
+    'Only the documents are copied: the guarantor declares their income and writes their statement for each lease',
+  )
+  expect(anglais).toContain(
+    'their address is removed from the new application and the tenant is told, with no reason given',
+  )
+  expect(anglais).toContain(
+    'agreement or refusal, its date, the version of the text they approved and the outcome of the copy',
+  )
+  expect(anglais).toContain(
+    'The copy only takes place with the guarantor’s agreement, given for that agency and recorded',
+  )
+  expect(anglais).toContain(
+    'each one sees only its own file: neither the other applications nor the other agencies',
+  )
+  expect(anglais).toContain(
+    'Neither this link nor this answer outlives the file, even when a signed deed is kept longer',
+  )
+})
+
+test('les conditions disent qu un paiement vaut pour toute la recherche, comme la base le decide', () => {
+  poser(COMPLET)
+  const html = rendre(PageConditions)
+  expect(html).toContain(
+    'Ce paiement vaut pour toute votre recherche : les candidatures que vous ouvrez ensuite depuis votre dossier, pour une autre agence ou un autre logement, ne vous coûtent rien de plus',
+  )
+  expect(html).toContain(
+    'Chaque candidature reste un dossier à part, valable trois mois à compter de sa propre ouverture',
+  )
+  const anglais = rendre(() => PageConditionsLangue({ langue: 'en' }))
+  expect(anglais).toContain(
+    'This payment covers your whole search: the applications you then open from your file, for another agency or another home, cost you nothing more',
+  )
+  expect(anglais).toContain(
+    'Each application remains a separate file, valid for three months from the day it is opened',
+  )
+  // La regle tient dans la base : une candidature d'une recherche reglee n'est plus a regler.
+  const migration = readFileSync('supabase/migrations/0115_candidater_ailleurs.sql', 'utf8')
+  expect(migration).toContain('create trigger paiement_vaut_pour_la_recherche')
+  expect(migration).toMatch(
+    /create or replace function public\.dossier_a_regler\(le_dossier uuid\)[\s\S]*?s\.reglee_le is not null/,
+  )
+  // Le texte accepte au paiement a change : sa version aussi.
+  expect(versionConditions).toBe('conditions-2026-12-23')
 })
 
 test('les conditions annoncent la retractation au prorata, le tarif agence et le mediateur', () => {

@@ -82,6 +82,9 @@ test('copie seulement apres accord, validation et attestation de provenance', as
     source: expect.objectContaining({ dossierId: source }),
     piece,
     empreinte,
+    // La copie volontaire se signe sous son propre consentement, jamais sous
+    // celui d'une presentation (0115).
+    version: 'copie-v1',
   })
   expect(h.deposer).toHaveBeenCalledWith({}, cible, 'piece_identite', contenu, 1)
   expect(h.verifier).toHaveBeenCalledWith(contenu, 'application/pdf')
@@ -131,6 +134,18 @@ test('reponse perdue reconciliee par provenance', async () => {
 test('aucun succes si la confirmation manque', async () => {
   h.confirmation.mockReset().mockResolvedValue({ data: null, error: null })
   expect(await copierPiece(form())).toHaveProperty('statut', 'erreur')
+})
+test('une provenance qui atteste un autre contenu, ou aucune piece, ne confirme rien', async () => {
+  // La copie n'est tenue pour faite que si la base atteste ce contenu-ci.
+  for (const data of [
+    { piece_id: piece, empreinte_original: 'f'.repeat(64) },
+    { piece_id: 'pas-un-identifiant', empreinte_original: empreinte },
+  ]) {
+    h.deposer.mockClear()
+    h.confirmation.mockReset().mockResolvedValue({ data, error: null })
+    expect(await copierPiece(form())).toHaveProperty('statut', 'erreur')
+    expect(h.deposer).toHaveBeenCalledTimes(1)
+  }
 })
 test('panne constante sans details prives', async () => {
   h.lire.mockRejectedValue(new Error('JETON_PRIVE'))
