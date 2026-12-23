@@ -134,7 +134,10 @@ create table public.releves_actes (
   check ((document is null) = (document_le is null)),
   check (net_cents > 0 or paye_le is not null)
 );
-create index releves_actes_agence on public.releves_actes (agence_id, emis_le desc, id desc);
+-- Le numero departage deux releves emis au meme instant : il suit l'ordre
+-- d'emission, ce qu'un identifiant tire au hasard ne fait pas.
+create index releves_actes_agence
+  on public.releves_actes (agence_id, emis_le desc, numero desc);
 create index releves_actes_a_suivre on public.releves_actes (emis_le)
   where document is null or annonce_le is null or paye_le is null;
 
@@ -773,9 +776,9 @@ language sql stable security definer set search_path = '' as $$
            'prelevement_prevu_le', v.prelevement_prevu_le,
            'mandat', case when m.id is null then null else
              jsonb_build_object('reference', m.reference, 'iban_fin', m.iban_fin) end
-         ) order by v.emis_le, v.id), '[]'::jsonb)
+         ) order by v.emis_le, v.numero), '[]'::jsonb)
     from (select * from public.releves_actes x where x.document is null
-           order by x.emis_le, x.id limit 3) v
+           order by x.emis_le, x.numero limit 3) v
     left join public.mandats_prelevement m on m.id = v.mandat_id;
 $$;
 
@@ -1067,7 +1070,8 @@ $$;
 -- 7. Ce que l'agence lit
 -- ---------------------------------------------------------------------------
 
--- Les releves de l'agence, douze par page, du plus recent au plus ancien.
+-- Les releves de l'agence, douze par page, du plus recent au plus ancien ;
+-- a instant d'emission egal, du numero le plus grand au plus petit.
 -- `reglement` est l'etat de l'essai vivant ; `dernier_echec` le motif du
 -- dernier prelevement refuse quand plus aucun essai n'est vivant.
 create function public.releves_de_mon_agence(avant uuid default null) returns jsonb
@@ -1089,10 +1093,10 @@ language sql stable security definer set search_path = '' as $$
       left join public.reglements_releves q
         on q.releve_id = v.id and q.etat not in ('expire', 'echec')
      where v.agence_id = public.agence_courante()
-       and (avant is null or (v.emis_le, v.id) < (
-             select x.emis_le, x.id from public.releves_actes x
+       and (avant is null or (v.emis_le, v.numero) < (
+             select x.emis_le, x.numero from public.releves_actes x
               where x.id = avant and x.agence_id = public.agence_courante()))
-     order by v.emis_le desc, v.id desc limit 12) t;
+     order by v.emis_le desc, v.numero desc limit 12) t;
 $$;
 
 -- Le document d'un releve de l'agence, en base64 sur une seule ligne, ou nul.
@@ -1181,10 +1185,10 @@ language sql stable security definer set search_path = '' as $$
            'echeance_le', v.echeance_le, 'prelevement_prevu_le', v.prelevement_prevu_le,
            'reference', m.reference, 'iban_fin', m.iban_fin,
            'contacts', public.contacts_facturation(v.agence_id)
-         ) order by v.emis_le, v.id), '[]'::jsonb)
+         ) order by v.emis_le, v.numero), '[]'::jsonb)
     from (select * from public.releves_actes x
            where x.document is not null and x.annonce_le is null
-           order by x.emis_le, x.id limit 3) v
+           order by x.emis_le, x.numero limit 3) v
     left join public.mandats_prelevement m on m.id = v.mandat_id;
 $$;
 

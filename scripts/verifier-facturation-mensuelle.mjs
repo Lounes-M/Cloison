@@ -999,6 +999,41 @@ export async function verifierFacturationMensuelle(db, connexion, adresse, secre
       'OK : deux clotures simultanees, une seule emet, la suite des numeros reste continue',
     )
 
+    //    Des factures emises au meme instant se rangent par leur numero, et le
+    //    repere d'une page reprend juste apres lui. Une horloge a la milliseconde
+    //    suffit a les confondre : l'essai force ici cet instant commun.
+    const H = await agence('instant', '408888889')
+    await coordonnees(H)
+    for (const mois of [7, 6, 5, 4, 3]) await acte(H, mois)
+    assert.equal((await cloturer(10)).emis, 5)
+    await retoucher(
+      `update releves_actes
+          set emis_le = (select min(x.emis_le) from releves_actes x where x.agence_id = $1)
+        where agence_id = $1`,
+      [H.id],
+    )
+    const numerosH = (await relevesDe(H))
+      .map((v) => v.numero)
+      .sort()
+      .reverse()
+    const pageH = await obtenir(H.jetonMembre, 'releves_de_mon_agence', { avant: null })
+    assert.equal(new Set(pageH.map((v) => v.emis_le)).size, 1, 'Les instants devaient se confondre')
+    assert.deepEqual(
+      pageH.map((v) => v.numero),
+      numerosH,
+      'Au meme instant, le numero doit departager',
+    )
+    assert.deepEqual(
+      (await obtenir(H.jetonMembre, 'releves_de_mon_agence', { avant: pageH[1].id })).map(
+        (v) => v.numero,
+      ),
+      numerosH.slice(2),
+      'Le repere doit reprendre juste apres lui',
+    )
+    console.log(
+      'OK : cinq factures ramenees au meme instant se lisent par leur numero, page apres page',
+    )
+
     // 5. Une carte sur un acte et la cloture de son mois, dans les deux ordres.
     //    La carte d'abord : la cloture attend, puis reporte le mois.
     const D = await agence('carte', '402222223')

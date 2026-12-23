@@ -1828,6 +1828,40 @@ describe('la liste des factures de l agence', () => {
     expect((await page(premiere.at(-1)!.id)).map((x) => x.rang)).toEqual([1])
   })
 
+  test('des factures emises au meme instant se rangent par leur numero', async () => {
+    for (let mois = 1; mois <= 13; mois++) await acte(mois)
+    await coordonnees()
+    const depuis = await debutDuMois(14)
+    expect((await cloturer({ depuis, maximum: 10 })).emis).toBe(10)
+    expect((await cloturer({ depuis, maximum: 10 })).emis).toBe(3)
+    // Une horloge a la milliseconde donne deja le meme instant a deux factures
+    // d'une meme cloture. Ici toutes le partagent : seul le numero les range.
+    await redevenirProprietaire(db)
+    await db.exec('alter table public.releves_actes disable trigger releve_fige')
+    await db.exec(
+      'update public.releves_actes set emis_le = (select min(x.emis_le) from public.releves_actes x)',
+    )
+    await db.exec('alter table public.releves_actes enable trigger releve_fige')
+    expect(await un('select count(distinct emis_le)::integer from public.releves_actes')).toBe(1)
+    const rang = (x: { numero: string }) => Number(x.numero.slice(-6))
+    await devenir(db, 'authenticated', PAUL)
+    const page = (avant: string | null) =>
+      un<{ id: string; numero: string }[]>(`select public.releves_de_mon_agence($1)`, [avant])
+    const premiere = await page(null)
+    expect(premiere.map(rang)).toEqual([13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2])
+    expect((await page(premiere.at(-1)!.id)).map(rang)).toEqual([1])
+    // Les deux files du serveur avancent dans le meme ordre, la plus ancienne d'abord.
+    await devenir(db, 'serveur')
+    expect(
+      (await un<{ numero: string }[]>(`select public.releves_sans_document()`)).map(rang),
+    ).toEqual([1, 2, 3])
+    const tous = await releves()
+    for (const n of [13, 2, 7, 5]) expect(await consigner(tous[n - 1]!.id)).toBe(true)
+    expect(
+      (await un<{ numero: string }[]>(`select public.releves_a_annoncer()`)).map(rang),
+    ).toEqual([2, 5, 7])
+  })
+
   test('le curseur ne se lit que parmi les factures de l agence', async () => {
     await acte(2)
     await coordonnees()
