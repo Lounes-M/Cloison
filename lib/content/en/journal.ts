@@ -35,6 +35,8 @@ export const journal: Textes<typeof Fr> = {
     lecture_ia_garant: 'AI reading of an income document requested',
     comparaison_revenus: 'AI comparison of the declared income with a document requested',
     code_2ddoc_verifie: '2D-Doc code check of a tax notice requested',
+    employeur_controle: 'Check of a payslip’s employer in the business register requested',
+    proprietes_pdf_lues: 'Reading of a payslip’s file properties requested',
     synthese_bailleur: 'Summary for the landlord downloaded',
     accord_bailleur_demande: 'Link to the summary sent to the landlord',
     accord_bailleur_ouvert: 'Summary displayed',

@@ -13,6 +13,7 @@ document.addPage([200, 200])
 const contenu = Buffer.from(await document.save()).toString('base64')
 for (const route of [
   '(agence)/espace/pieces/[id]/route.js.nft.json',
+  '(agence)/espace/pieces/[id]/proprietes/route.js.nft.json',
   '(agence)/espace/dossiers/[id]/synthese/route.js.nft.json',
   '(porteur)/garant/page.js.nft.json',
   '(agence)/espace/dossiers/[id]/page.js.nft.json',
@@ -38,7 +39,7 @@ for (const route of [
       await copyFile(source, destination)
     }
     assert(moteurPresent, `Moteur absent de la trace ${route}`)
-    for (const operation of ['verifier', 'rasteriser', 'lire_code']) {
+    for (const operation of ['verifier', 'rasteriser', 'lire_code', 'lire_proprietes']) {
       const resultat = spawnSync(
         process.execPath,
         ['--max-old-space-size=128', 'workers/document.mjs'],
@@ -67,6 +68,11 @@ for (const route of [
       // Page blanche : le decodeur WebAssembly doit se charger depuis la trace
       // et ne rien trouver. Un binaire absent ferait echouer l'operation.
       if (operation === 'lire_code') assert.equal(sortie.code, '', `Code inattendu dans ${route}`)
+      // Le fichier d'essai vient d'etre ecrit une fois, par une bibliotheque qui se nomme.
+      if (operation === 'lire_proprietes') {
+        assert.equal(sortie.proprietes.enregistrements, 1, `Enregistrements dans ${route}`)
+        assert.match(sortie.proprietes.producteur, /pdf-lib/, `Logiciel absent dans ${route}`)
+      }
       if (operation === 'rasteriser') {
         const pdf = await PDFDocument.load(Buffer.from(sortie.pdf, 'base64'))
         assert.equal(pdf.getPageCount(), 1)

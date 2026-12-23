@@ -8,6 +8,7 @@ import { verifierInvitationAgence } from './verifier-invitation-agence.mjs'
 import { verifierCandidaterAilleurs } from './verifier-candidater-ailleurs.mjs'
 import { verifierFacturationMensuelle } from './verifier-facturation-mensuelle.mjs'
 import { verifierAccordBailleur } from './verifier-accord-bailleur.mjs'
+import { verifierIndicesBulletin } from './verifier-indices-bulletin.mjs'
 import { verifierReutilisationPieces } from './verifier-reutilisation-pieces.mjs'
 import { verifierBrouillonsEngagement } from './verifier-brouillons-engagement.mjs'
 import assert from 'node:assert/strict'
@@ -221,6 +222,7 @@ if (import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
       await verifierCandidaterAilleurs(db, connexion, adresse, secret)
       await verifierFacturationMensuelle(db, connexion, adresse, secret)
       await verifierAccordBailleur(db, connexion, adresse, secret)
+      await verifierIndicesBulletin(db, connexion, adresse, secret)
     }
   } finally {
     await db.end()

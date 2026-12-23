@@ -20,6 +20,7 @@ import { FormulaireAutreCandidature } from '@/components/forms/FormulaireAutreCa
 import { ReponsePresentation } from '@/components/forms/ReponsePresentation'
 import { autreCandidature } from '@/lib/content/autre-candidature'
 import { JustificatifAgence, JustificatifGarant } from '@/components/dossiers/JustificatifIdentite'
+import { IndicesBulletin } from '@/components/dossiers/IndicesBulletin'
 import { FormulaireComplement } from '@/components/forms/FormulaireComplement'
 import { complements } from '@/lib/content/complements'
 import { justificatifIdentite } from '@/lib/content/justificatif-identite'
@@ -2386,4 +2387,93 @@ describe('le justificatif France Identite (ADR 0038)', () => {
       },
     )
   })
+})
+
+describe('les indices sur un bulletin de paie (ADR 0039)', () => {
+  const P1 = '11111111-1111-4111-8111-111111111111'
+  const P2 = '22222222-2222-4222-8222-222222222222'
+  const de = (arbre: ReactNode, type: unknown) => elements(arbre).filter((e) => e.type === type)
+  const avecPieces = (...pieces: [type: string, reel: string][]) => {
+    reponses.dossiers = {
+      data: { ...(reponses.dossiers!.data as object), statut: 'complet', agence_id: ID },
+      error: null,
+    }
+    reponses.pieces = {
+      data: pieces.map(([type, type_reel], i) => ({
+        id: i === 0 ? P1 : P2,
+        type,
+        type_reel,
+        taille_octets: 120_000,
+        depose_le: '2026-09-02T10:00:00Z',
+        nombre_documents: 1,
+      })),
+      error: null,
+    }
+  }
+  const ouvrir = (employeur: boolean, proprietes: boolean) => {
+    vi.stubEnv('CONTROLE_EMPLOYEUR_ACTIF', employeur ? 'true' : '')
+    vi.stubEnv('LECTURE_PROPRIETES_PDF_ACTIVE', proprietes ? 'true' : '')
+  }
+  afterEach(() => vi.unstubAllEnvs())
+
+  test('sans activation, la fiche ne propose aucun indice', async () => {
+    ouvrir(false, false)
+    avecPieces(['bulletin_paie', 'application/pdf'])
+    expect(de(await dossier(), IndicesBulletin)).toHaveLength(0)
+  })
+
+  test('le panneau suit le bulletin de paie, et lui seul', async () => {
+    ouvrir(true, true)
+    avecPieces(['bulletin_paie', 'application/pdf'], ['avis_imposition', 'application/pdf'])
+    const page = await dossier()
+    const panneaux = de(page, IndicesBulletin)
+    expect(panneaux).toHaveLength(1)
+    expect(panneaux[0]!.props).toEqual({
+      pieceId: P1,
+      pdf: true,
+      employeur: true,
+      proprietes: true,
+    })
+    const lignes = elements(page).filter(
+      (e) => e.type === 'li' && de(e.props.children as ReactNode, FormulaireComplement).length > 0,
+    )
+    expect(lignes.map((l) => de(l.props.children as ReactNode, IndicesBulletin).length)).toEqual([
+      1, 0,
+    ])
+    // La nature reelle du fichier est demandee avec les pieces : elle decide du bouton.
+    expect(doublures.colonnes).toHaveBeenCalledWith(
+      'pieces',
+      'id, type, type_reel, taille_octets, depose_le, nombre_documents',
+    )
+  })
+
+  test.each([
+    ['le controle de l employeur', true, false],
+    ['la lecture des proprietes', false, true],
+  ])('%s s ouvre sans l autre', async (_nom, employeur, proprietes) => {
+    ouvrir(employeur, proprietes)
+    avecPieces(['bulletin_paie', 'application/pdf'])
+    expect(de(await dossier(), IndicesBulletin)[0]!.props).toMatchObject({ employeur, proprietes })
+  })
+
+  test.each(['image/jpeg', 'image/png'])(
+    'un bulletin depose en %s est annonce comme une image',
+    async (reel) => {
+      ouvrir(true, true)
+      avecPieces(['bulletin_paie', reel])
+      expect(de(await dossier(), IndicesBulletin)[0]!.props).toMatchObject({
+        pieceId: P1,
+        pdf: false,
+      })
+    },
+  )
+
+  test.each(['piece_identite', 'avis_imposition', 'contrat_travail', 'justificatif_domicile'])(
+    'aucun indice sous une piece « %s »',
+    async (type) => {
+      ouvrir(true, true)
+      avecPieces([type, 'application/pdf'])
+      expect(de(await dossier(), IndicesBulletin)).toHaveLength(0)
+    },
+  )
 })

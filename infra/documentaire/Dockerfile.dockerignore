@@ -13,3 +13,4 @@ workers/**
 !workers/validation-document.ts
 !workers/rasterisation.ts
 !workers/lecture-code.ts
+!workers/proprietes-pdf.ts

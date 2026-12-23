@@ -143,3 +143,66 @@ test('transmet la pagination et rend la reponse brute verifiee, refus compris', 
     'Demande',
   )
 })
+
+test('les proprietes d un PDF sortent relues champ par champ, ou pas du tout', async () => {
+  const proprietes = {
+    producteur: 'Moteur PDF fictif 3.2',
+    createur: 'Paie fictive 12',
+    creeLe: '2026-11-28T09:30:00Z',
+    modifieLe: null,
+    xmpProducteur: null,
+    xmpOutil: null,
+    xmpCreeLe: null,
+    xmpModifieLe: null,
+    enregistrements: 1,
+    signe: false,
+  }
+  const demande = (surcharge: Record<string, unknown> = {}) =>
+    Buffer.from(
+      JSON.stringify({
+        ...JSON.parse(entree.toString()),
+        operation: 'lire_proprietes',
+        ...surcharge,
+      }),
+    )
+  const repondreAvec = (sortie: string) =>
+    vi
+      .mocked(commandeDocker)
+      .mockImplementation(async (args) => Buffer.from(args[0] === 'start' ? sortie : ''))
+  const { traiterDocumentIsoleBrut, traiterDocumentIsole } =
+    await import('../scripts/traiter-document-isole.mjs')
+
+  const sortie = JSON.stringify({ ok: true, proprietes })
+  repondreAvec(sortie)
+  expect((await traiterDocumentIsoleBrut(demande(), image)).toString()).toBe(sortie)
+  expect(JSON.parse((await traiterDocumentIsole(demande(), image)).toString())).toEqual(proprietes)
+  // Le document entre par stdin, comme pour toute autre operation.
+  expect(vi.mocked(commandeDocker).mock.calls.at(-2)![1]).toEqual(demande())
+
+  // Un refus bien forme est transmis tel quel a l'appelant, qui le relit.
+  repondreAvec('{"ok":false,"pages":null}')
+  expect((await traiterDocumentIsoleBrut(demande(), image)).toString()).toBe(
+    '{"ok":false,"pages":null}',
+  )
+  await expect(traiterDocumentIsole(demande(), image)).rejects.toThrow('Document invalide')
+
+  // Un champ en trop, une chaine sur deux lignes ou la reponse d'une autre operation : rien ne sort.
+  for (const invalide of [
+    JSON.stringify({ ok: true, proprietes: { ...proprietes, titre: 'Titre du document' } }),
+    JSON.stringify({ ok: true, proprietes: { ...proprietes, createur: 'Ligne\nsuivante' } }),
+    JSON.stringify({ ok: true, proprietes, pdf: 'JVBERi0=' }),
+    '{"ok":true}',
+    '{"ok":true,"code":""}',
+  ]) {
+    repondreAvec(invalide)
+    await expect(traiterDocumentIsoleBrut(demande(), image)).rejects.toThrow('invalide')
+    await expect(traiterDocumentIsole(demande(), image)).rejects.toThrow('invalide')
+    expect(vi.mocked(commandeDocker).mock.lastCall?.[0][0]).toBe('rm')
+  }
+
+  // La pagination n'appartient qu'a la rasterisation, et une operation inconnue n'existe pas.
+  vi.mocked(commandeDocker).mockClear()
+  for (const refusee of [demande({ pagination: true }), demande({ operation: 'lire_tout' })])
+    await expect(traiterDocumentIsoleBrut(refusee, image)).rejects.toThrow('Demande')
+  expect(commandeDocker).not.toHaveBeenCalled()
+})

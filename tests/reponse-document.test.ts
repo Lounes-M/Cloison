@@ -1,6 +1,11 @@
 import { expect, test } from 'vitest'
 
-import { CODE_MAX, RefusDocumentaire, lireReponseDocumentaire } from '@/lib/coffre/reponse-document'
+import {
+  CODE_MAX,
+  RefusDocumentaire,
+  lireProprietesDocumentaires,
+  lireReponseDocumentaire,
+} from '@/lib/coffre/reponse-document'
 
 /**
  * La reponse du moteur documentaire isole est la seule chose qui revient du
@@ -186,4 +191,168 @@ test('le code est borne a CODE_MAX octets', () => {
   expect(() => lireReponseDocumentaire(sortie({ ok: true, code: b64(trop) }), 'lire_code')).toThrow(
     SORTIE_INVALIDE,
   )
+})
+
+/**
+ * Les proprietes d'un PDF : dix champs, relus un par un. Ce chemin ne doit
+ * laisser sortir ni texte du document, ni champ que le moteur aurait ajoute.
+ */
+const PROPRIETES = {
+  producteur: 'Moteur PDF fictif 3.2',
+  createur: 'Paie fictive 12',
+  creeLe: '2026-11-28T09:30:00Z',
+  modifieLe: null,
+  xmpProducteur: null,
+  xmpOutil: null,
+  xmpCreeLe: null,
+  xmpModifieLe: '2026-12-02T17:05:00Z',
+  enregistrements: 1,
+  signe: false,
+}
+const proprietes = (surcharge: Record<string, unknown> = {}) =>
+  sortie({ ok: true, proprietes: { ...PROPRIETES, ...surcharge } })
+
+test('les proprietes d un PDF sont rendues telles que le moteur les a lues', () => {
+  expect(lireProprietesDocumentaires(proprietes())).toEqual(PROPRIETES)
+  const vides = {
+    producteur: null,
+    createur: null,
+    creeLe: null,
+    modifieLe: null,
+    xmpProducteur: null,
+    xmpOutil: null,
+    xmpCreeLe: null,
+    xmpModifieLe: null,
+    enregistrements: 0,
+    signe: true,
+  }
+  expect(lireProprietesDocumentaires(proprietes(vides))).toEqual(vides)
+  // Les bornes : quatre-vingts caracteres, quatre-vingt-dix-neuf enregistrements.
+  expect(
+    lireProprietesDocumentaires(
+      proprietes({ producteur: '\u{1F4C4}'.repeat(80), enregistrements: 99 }),
+    ),
+  ).toMatchObject({ enregistrements: 99 })
+})
+
+test('un refus du moteur pour les proprietes reste un refus, pas une reponse invalide', () => {
+  expect(() => lireProprietesDocumentaires(sortie({ ok: false, pages: null }))).toThrow(
+    RefusDocumentaire,
+  )
+  expect(() => lireProprietesDocumentaires(sortie({ ok: false, pages: 41 }))).toThrow(
+    'Ce document compte 41 pages',
+  )
+  expect(() => lireProprietesDocumentaires(sortie({ ok: false, pages: '41' }))).toThrow(INVALIDE)
+})
+
+test.each([
+  ['sans proprietes', { ok: true }],
+  ['avec un champ de trop', { ok: true, proprietes: PROPRIETES, pdf: b64(PDF) }],
+  ['avec le champ d une autre operation', { ok: true, code: '' }],
+  ['un refus qui porte des proprietes', { ok: false, proprietes: PROPRIETES }],
+  ['un ok qui n est pas un booleen', { ok: 'true', proprietes: PROPRIETES }],
+])('la reponse aux proprietes %s est invalide', (_nom, valeur) => {
+  expect(() => lireProprietesDocumentaires(sortie(valeur))).toThrow(INVALIDE)
+})
+
+test.each([
+  ['un tableau', []],
+  ['null', null],
+  ['une chaine', 'Paie fictive'],
+])('des proprietes rendues comme %s sont refusees', (_nom, valeur) => {
+  expect(() => lireProprietesDocumentaires(sortie({ ok: true, proprietes: valeur }))).toThrow(
+    SORTIE_INVALIDE,
+  )
+})
+
+test('une propriete en trop ou en moins refuse le tout', () => {
+  expect(() => lireProprietesDocumentaires(proprietes({ titre: 'Titre du document' }))).toThrow(
+    SORTIE_INVALIDE,
+  )
+  const { signe: _signe, ...sansSigne } = PROPRIETES
+  expect(() => lireProprietesDocumentaires(sortie({ ok: true, proprietes: sansSigne }))).toThrow(
+    SORTIE_INVALIDE,
+  )
+  // Meme nombre de champs, mais un nom inconnu a la place d'un attendu.
+  expect(() =>
+    lireProprietesDocumentaires(sortie({ ok: true, proprietes: { ...sansSigne, auteur: null } })),
+  ).toThrow(SORTIE_INVALIDE)
+})
+
+test.each([
+  ['vide', ''],
+  ['sur deux lignes', 'Paie\nfictive'],
+  ['avec un caractere de controle', 'Paie\u0000fictive'],
+  ['avec une inversion du sens d ecriture', 'Paie\u202Efictive'],
+  ['avec un separateur de ligne Unicode', 'Paie\u2028fictive'],
+  ['bordee d espaces', ' Paie fictive'],
+  ['de quatre-vingt-un caracteres', 'a'.repeat(81)],
+  ['qui n est pas une chaine', 12],
+])('une chaine %s est refusee, pour chacun des quatre champs', (_nom, valeur) => {
+  for (const champ of ['producteur', 'createur', 'xmpProducteur', 'xmpOutil'])
+    expect(() => lireProprietesDocumentaires(proprietes({ [champ]: valeur }))).toThrow(
+      SORTIE_INVALIDE,
+    )
+})
+
+test.each([
+  '2026-11-28',
+  '2026-11-28T09:30:00+01:00',
+  '2026-11-28T09:30:00.000Z',
+  '2026-13-28T09:30:00Z',
+  '2026-11-32T09:30:00Z',
+  '2026-11-28T24:30:00Z',
+  // La forme est bonne, le jour n'existe pas.
+  '2026-02-31T09:30:00Z',
+  '2026-04-31T09:30:00Z',
+  '2025-02-29T09:30:00Z',
+  '1979-12-31T23:59:59Z',
+  '2101-01-01T00:00:00Z',
+  ' 2026-11-28T09:30:00Z',
+  '',
+  1795858200,
+])('un instant ecrit %s est refuse, pour chacun des quatre champs', (valeur) => {
+  for (const champ of ['creeLe', 'modifieLe', 'xmpCreeLe', 'xmpModifieLe'])
+    expect(() => lireProprietesDocumentaires(proprietes({ [champ]: valeur }))).toThrow(
+      SORTIE_INVALIDE,
+    )
+})
+
+test.each(['2024-02-29T23:59:59Z', '1980-01-01T00:00:00Z', '2100-12-31T23:59:59Z'])(
+  'un instant qui existe (%s) est rendu tel quel',
+  (valeur) => {
+    for (const champ of ['creeLe', 'modifieLe', 'xmpCreeLe', 'xmpModifieLe'])
+      expect(lireProprietesDocumentaires(proprietes({ [champ]: valeur }))).toMatchObject({
+        [champ]: valeur,
+      })
+  },
+)
+
+test.each([-1, 100, 1.5, '1', null, Number.MAX_SAFE_INTEGER])(
+  'un nombre d enregistrements de %s est refuse',
+  (enregistrements) => {
+    expect(() => lireProprietesDocumentaires(proprietes({ enregistrements }))).toThrow(
+      SORTIE_INVALIDE,
+    )
+  },
+)
+
+test.each([0, 1, 'true', null])('une signature annoncee par %s est refusee', (signe) => {
+  expect(() => lireProprietesDocumentaires(proprietes({ signe }))).toThrow(SORTIE_INVALIDE)
+})
+
+test('aucune erreur sur les proprietes ne recopie la sortie du moteur', () => {
+  for (const brute of [
+    Buffer.from('<html>contenu confidentiel</html>'),
+    proprietes({ producteur: 'contenu confidentiel\nsur deux lignes' }),
+    sortie({ ok: true, proprietes: PROPRIETES, texte: 'contenu confidentiel' }),
+  ]) {
+    let message = ''
+    try {
+      lireProprietesDocumentaires(brute)
+    } catch (erreur) {
+      message = erreur instanceof Error ? erreur.message : String(erreur)
+    }
+    expect([INVALIDE, SORTIE_INVALIDE]).toContain(message)
+  }
 })

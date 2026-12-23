@@ -37,6 +37,9 @@ export const journal = {
     lecture_ia_garant: 'Lecture IA d’un justificatif de revenus demandée',
     comparaison_revenus: 'Comparaison du revenu déclaré à un justificatif par IA demandée',
     code_2ddoc_verifie: 'Vérification du code 2D-Doc d’un avis d’imposition demandée',
+    employeur_controle:
+      'Contrôle de l’employeur d’un bulletin de paie à l’annuaire des entreprises demandé',
+    proprietes_pdf_lues: 'Lecture des propriétés du fichier d’un bulletin de paie demandée',
     synthese_bailleur: 'Synthèse pour le bailleur téléchargée',
     accord_bailleur_demande: 'Lien vers la synthèse envoyé au bailleur',
     accord_bailleur_ouvert: 'Synthèse affichée',

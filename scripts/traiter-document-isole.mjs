@@ -3,7 +3,11 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { commandeDocker } from './commande-docker-documentaire.mjs'
 import { profilConteneur } from './profil-conteneur-documentaire.mjs'
-import { lireReponseDocumentaire, RefusDocumentaire } from '../lib/coffre/reponse-document.ts'
+import {
+  lireProprietesDocumentaires,
+  lireReponseDocumentaire,
+  RefusDocumentaire,
+} from '../lib/coffre/reponse-document.ts'
 
 let actifs = 0
 let nettoyageIncertain = false
@@ -17,6 +21,9 @@ export function etatTraitementIsole() {
 /** Un conteneur neuf par document, sans service reseau ni activation Vercel. */
 export async function traiterDocumentIsole(entree, image) {
   const { sortie, demande } = await executerConteneur(entree, image)
+  // Les proprietes d'un PDF sortent relues champ par champ, en JSON.
+  if (demande.operation === 'lire_proprietes')
+    return Buffer.from(JSON.stringify(lireProprietesDocumentaires(sortie)))
   return demande.pagination
     ? lireReponseDocumentaire(sortie, 'rasteriser', true).pdf
     : lireReponseDocumentaire(sortie, demande.operation)
@@ -30,7 +37,8 @@ export async function traiterDocumentIsole(entree, image) {
 export async function traiterDocumentIsoleBrut(entree, image) {
   const { sortie, demande } = await executerConteneur(entree, image)
   try {
-    if (demande.pagination) lireReponseDocumentaire(sortie, 'rasteriser', true)
+    if (demande.operation === 'lire_proprietes') lireProprietesDocumentaires(sortie)
+    else if (demande.pagination) lireReponseDocumentaire(sortie, 'rasteriser', true)
     else lireReponseDocumentaire(sortie, demande.operation)
   } catch (erreur) {
     if (!(erreur instanceof RefusDocumentaire)) throw erreur
@@ -49,7 +57,7 @@ async function executerConteneur(entree, image) {
       !['contenu,filigrane,operation,type', 'contenu,filigrane,operation,pagination,type'].includes(
         Object.keys(demande).sort().join(','),
       ) ||
-      !['verifier', 'rasteriser', 'lire_code'].includes(demande.operation) ||
+      !['verifier', 'rasteriser', 'lire_code', 'lire_proprietes'].includes(demande.operation) ||
       (demande.pagination !== undefined &&
         (demande.pagination !== true || demande.operation !== 'rasteriser')) ||
       !['application/pdf', 'image/png', 'image/jpeg'].includes(demande.type) ||
@@ -111,7 +119,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       blocs.push(bloc)
     }
     const resultat = await traiterDocumentIsole(Buffer.concat(blocs), process.argv[2])
-    // PDF binaire sur stdout pour rasteriser, octets du code pour lire_code, sortie vide pour verifier.
+    // PDF binaire sur stdout pour rasteriser, octets du code pour lire_code, JSON
+    // des proprietes pour lire_proprietes, sortie vide pour verifier.
     process.stdout.write(resultat)
   } catch {
     process.stderr.write('Traitement isole refuse.\n')

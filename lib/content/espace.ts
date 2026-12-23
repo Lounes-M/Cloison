@@ -276,6 +276,8 @@ export const actions: Record<string, string> = {
   lecture_ia_garant: 'a demandé une lecture IA de ses revenus',
   comparaison_revenus: 'a comparé le revenu déclaré à un justificatif par IA',
   code_2ddoc_verifie: 'a vérifié le code 2D-Doc d’un avis d’imposition',
+  employeur_controle: 'a contrôlé l’employeur d’un bulletin de paie à l’annuaire des entreprises',
+  proprietes_pdf_lues: 'a lu les propriétés du fichier d’un bulletin de paie',
   synthese_bailleur: 'a téléchargé la synthèse pour le bailleur',
   accord_bailleur_demande: 'a envoyé au bailleur un lien vers la synthèse',
   accord_bailleur_ouvert: 'a affiché la synthèse',

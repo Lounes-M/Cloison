@@ -9,6 +9,7 @@ import { FormulaireComplement } from '@/components/forms/FormulaireComplement'
 import { CalendrierEcheance } from '@/components/dossiers/CalendrierEcheance'
 import { estUuidCanonique } from '@/lib/validation/uuid'
 import { SupportDossier } from '@/components/dossiers/SupportDossier'
+import { IndicesBulletin } from '@/components/dossiers/IndicesBulletin'
 import { LectureOcr } from '@/components/dossiers/LectureOcr'
 import { VerificationAvis } from '@/components/dossiers/VerificationAvis'
 import { ComparaisonRevenus } from '@/components/dossiers/ComparaisonRevenus'
@@ -22,6 +23,7 @@ import { configurationOcr } from '@/lib/ocr/openrouter'
 import { configurationComparaisonAgence } from '@/lib/ocr/extraction-revenus'
 import { estNatureLisible } from '@/lib/ocr/revenus'
 import { verification2dDocActive } from '@/lib/2ddoc/verification-agence'
+import { controleEmployeurActif, lectureProprietesPdfActive } from '@/lib/indices/activation'
 import { Complements } from '@/components/dossiers/Complements'
 import { complements as complementsFr, type Complement } from '@/lib/content/complements'
 import { complements as complementsEn } from '@/lib/content/en/complements'
@@ -216,7 +218,7 @@ export default async function PageDossier({
       .maybeSingle(),
     supabase
       .from('pieces')
-      .select('id, type, taille_octets, depose_le, nombre_documents')
+      .select('id, type, type_reel, taille_octets, depose_le, nombre_documents')
       .eq('dossier_id', id)
       .order('depose_le', { ascending: true }),
     supabase.rpc('journal_du_dossier', {
@@ -753,6 +755,16 @@ export default async function PageDossier({
                 {/* Seul l'avis d'imposition porte un 2D-Doc que nous verifions (0091). */}
                 {verification2dDocActive() && p.type === 'avis_imposition' ? (
                   <VerificationAvis pieceId={String(p.id)} />
+                ) : null}
+                {/* Le 2D-Doc ne couvre pas le bulletin de paie : deux indices, a la demande (ADR 0039). */}
+                {p.type === 'bulletin_paie' &&
+                (controleEmployeurActif() || lectureProprietesPdfActive()) ? (
+                  <IndicesBulletin
+                    pieceId={String(p.id)}
+                    pdf={p.type_reel === 'application/pdf'}
+                    employeur={controleEmployeurActif()}
+                    proprietes={lectureProprietesPdfActive()}
+                  />
                 ) : null}
                 {/* Le garant a pu deposer un justificatif France Identite : ce que l'agence y controle (ADR 0038). */}
                 {p.type === 'piece_identite' ? (

@@ -252,6 +252,8 @@ export const actions: Textes<typeof Fr.actions> = {
   lecture_ia_garant: 'requested an AI reading of their income documents',
   comparaison_revenus: 'compared the declared income with a document using AI',
   code_2ddoc_verifie: 'checked the 2D-Doc code of a tax notice',
+  employeur_controle: 'checked a payslip’s employer in the business register',
+  proprietes_pdf_lues: 'read the file properties of a payslip',
   synthese_bailleur: 'downloaded the summary for the landlord',
   accord_bailleur_demande: 'sent the landlord a link to the summary',
   accord_bailleur_ouvert: 'displayed the summary',

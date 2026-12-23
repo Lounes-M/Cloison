@@ -12,6 +12,7 @@ import { parcourirBrouillon } from './parcours-brouillon-navigateur.mjs'
 import { parcourirOcrSelectif } from './parcours-ocr-selectif.mjs'
 import { parcourirDepot } from './parcours-depot-navigateur.mjs'
 import { parcourirJustificatif } from './parcours-justificatif-navigateur.mjs'
+import { parcourirIndices } from './parcours-indices-navigateur.mjs'
 import { parcourirCalendrier } from './parcours-calendrier-navigateur.mjs'
 import { parcourirPilotage } from './parcours-pilotage-navigateur.mjs'
 import { parcourirQr } from './parcours-qr-navigateur.mjs'
@@ -71,6 +72,10 @@ let examensDocumentaires = [],
 // copiee depuis un autre de ses dossiers.
 let justificatif = { identite: false, copieDemandee: false, copiee: false },
   demandesDeRemplacement = []
+// Les indices sur un bulletin de paie (ADR 0039) : le fichier depose est un
+// PDF ou une image, et la base refuse chaque reservation, que l'on consigne.
+let indices = { image: false },
+  reservationsIndices = []
 const collegue = '22222222-2222-4222-8222-222222222222'
 let filtreDossiers = new URLSearchParams()
 let preference = { mode: 'tous', revision: null },
@@ -258,6 +263,7 @@ const api = createServer(async (req, res) => {
       {
         id,
         type: justificatif.identite ? 'piece_identite' : 'bulletin_paie',
+        type_reel: indices.image ? 'image/jpeg' : 'application/pdf',
         taille_octets: 100,
         nombre_documents: 1,
         depose_le: new Date().toISOString(),
@@ -284,7 +290,11 @@ const api = createServer(async (req, res) => {
     ]
   else if (path.endsWith('/rpc/journaliser')) valeur = id
   else if (path.endsWith('/rpc/reserver_lecture_ocr')) valeur = false
-  else if (path.endsWith('/rpc/responsables_des_dossiers'))
+  else if (path.endsWith('/rpc/reserver_indice_bulletin')) {
+    // Refusee : la vraie route s'arrete la, sans appel a l'annuaire ni dechiffrement.
+    reservationsIndices.push(entree)
+    valeur = false
+  } else if (path.endsWith('/rpc/responsables_des_dossiers'))
     valeur = [
       {
         dossier_id: id,
@@ -581,6 +591,9 @@ const next = spawn(
       SUPABASE_JWT_SECRET: 'fixture',
       CLE_MAITRESSE: cleFictive.toString('base64'),
       OCR_ACTIVE: 'true',
+      // Les deux indices sur un bulletin de paie (ADR 0039), ouverts pour leur parcours.
+      CONTROLE_EMPLOYEUR_ACTIF: 'true',
+      LECTURE_PROPRIETES_PDF_ACTIVE: 'true',
       CONNECTEUR_APIMO: 'true',
       SIGNATURE_PARCOURS_ENABLED: 'true',
       // Reglement ouvert sans cle Stripe : la reservation aboutit au refus prudent.
@@ -808,6 +821,13 @@ try {
               justificatif = valeur
             },
             demandes: () => demandesDeRemplacement,
+          })
+          await parcourirIndices(page, relais.site, id, moteur, largeur, {
+            regler: (valeur) => {
+              indices = valeur
+            },
+            reservations: () => reservationsIndices,
+            amont: site,
           })
           await parcourirReutilisation(page, relais.site, moteur, largeur, reutilisation)
           await parcourirChoixMfa(page, relais.site, moteur, largeur, {

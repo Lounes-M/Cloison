@@ -166,6 +166,45 @@ test('la politique annonce la lecture du code de l avis d imposition quand elle 
   expect(anglais).toContain('is not saved in the file and decides nothing')
 })
 
+test('la politique annonce chaque indice sur un bulletin de paie quand il tourne, pas avant', () => {
+  // Les deux indices (ADR 0039) s'activent a part : la politique decrit celui
+  // qui tourne, et s'en tait tant qu'il est eteint.
+  poser({ ...COMPLET, CONTROLE_EMPLOYEUR_ACTIF: '', LECTURE_PROPRIETES_PDF_ACTIVE: '' })
+  const eteinte = rendre(PageConfidentialite)
+  expect(eteinte).not.toContain('SIRET')
+  expect(eteinte).not.toContain('propriétés du fichier')
+
+  poser({ CONTROLE_EMPLOYEUR_ACTIF: 'true' })
+  const employeur = rendre(PageConfidentialite)
+  // A la demande de qui, ce qui part, vers qui, et ce qu'il en reste.
+  expect(employeur).toContain('À la demande explicite d’une agence')
+  expect(employeur).toContain('l’annuaire public des entreprises, un service de l’État')
+  expect(employeur).toContain('que l’agent lit sur un bulletin de paie et saisit lui-même')
+  expect(employeur).toContain('Seul ce numéro est transmis à l’annuaire')
+  expect(employeur).toContain('rien du garant ni de la pièce')
+  expect(employeur).toContain('La demande est inscrite au journal du dossier')
+  expect(employeur).toContain('Ni le numéro, ni la réponse ne sont enregistrés')
+  expect(employeur).not.toContain('propriétés du fichier')
+
+  poser({ CONTROLE_EMPLOYEUR_ACTIF: '', LECTURE_PROPRIETES_PDF_ACTIVE: 'true' })
+  const proprietes = rendre(PageConfidentialite)
+  expect(proprietes).not.toContain('SIRET')
+  expect(proprietes).toContain('les propriétés du fichier d’un bulletin de paie déposé en PDF')
+  expect(proprietes).toContain('« PDF d’origine » ou « non vérifiable »')
+  expect(proprietes).toContain('Aucune IA n’intervient')
+  expect(proprietes).toContain('la pièce n’est envoyée à aucun destinataire de plus')
+  expect(proprietes).toContain('Le résultat n’est pas enregistré et ne décide de rien')
+  // Deux reponses seulement : la politique n'en promet pas une troisieme.
+  expect(proprietes).not.toMatch(/\bfaux\b|falsifi/)
+
+  poser({ CONTROLE_EMPLOYEUR_ACTIF: 'true' })
+  const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
+  expect(anglais).toContain('Only that number is sent to the register')
+  expect(anglais).toContain('Neither the number nor the answer is saved')
+  expect(anglais).toContain('“original PDF” or “cannot be verified”')
+  expect(anglais).toContain('the document is sent to no additional recipient')
+})
+
 test('la politique annonce le registre des cautionnements avec la signature, pas avant', () => {
   // Ce que l'acte dit du locataire et du logement est garde avec lui, chiffre,
   // pour le registre de l'agence (0111) : la politique le dit des que la
