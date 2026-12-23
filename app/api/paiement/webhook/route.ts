@@ -7,6 +7,8 @@ import {
   traiterEvenementActe,
 } from '@/lib/paiement/stripe'
 import { extraireEvenementFinancier } from '@/lib/paiement/evenement-financier'
+import { facturationMensuelle } from '@/lib/paiement/activation-mensuelle'
+import { PRODUITS_RELEVES, traiterEvenementReleve } from '@/lib/paiement/stripe-releves'
 export const runtime = 'nodejs'
 export const maxDuration = 25
 
@@ -25,11 +27,25 @@ export async function POST(requete: NextRequest) {
       ))
     )
       return NextResponse.json({ recu: true })
-    // Le paiement agence ne doit jamais entrer dans le registre locataire.
+    // La facturation mensuelle (0116) : mandat, prelevement et carte d'un releve.
     if (
-      evenement.type.startsWith('checkout.session.') &&
-      'metadata' in evenement.data.object &&
-      evenement.data.object.metadata?.produit === 'cloison_acte'
+      facturationMensuelle() &&
+      (await traiterEvenementReleve(
+        evenement,
+        AbortSignal.any([requete.signal, AbortSignal.timeout(20000)]),
+      ))
+    )
+      return NextResponse.json({ recu: true })
+    // Le paiement agence ne doit jamais entrer dans le registre locataire, que la
+    // facturation mensuelle soit ouverte ou non : la session d'un releve porte une
+    // reference client en forme d'identifiant, comme celle d'un dossier. Seule une
+    // session peut y entrer : le registre ne lit aucun autre evenement de paiement.
+    const produit =
+      'metadata' in evenement.data.object ? evenement.data.object.metadata?.produit : undefined
+    if (
+      typeof produit === 'string' &&
+      (produit === 'cloison_acte' || (PRODUITS_RELEVES as readonly string[]).includes(produit)) &&
+      evenement.type.startsWith('checkout.session.')
     )
       return NextResponse.json({ recu: true })
     let financier

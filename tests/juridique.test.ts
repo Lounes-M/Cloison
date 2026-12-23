@@ -537,6 +537,103 @@ test('les conditions annoncent la retractation au prorata, le tarif agence et le
   expect(html).toContain('href="https://mediateur.example.fr/"')
 })
 
+test('les conditions de la facturation mensuelle sont permanentes, avec les delais de la base', () => {
+  // Des conditions de reglement ne dependent pas d'un drapeau : la version que
+  // le locataire accepte au paiement designe un seul texte, ouvert ou ferme.
+  const rendus = [
+    { FACTURATION_MENSUELLE_ENABLED: '', FACTURATION_MENSUELLE_DEPUIS: '' },
+    { FACTURATION_MENSUELLE_ENABLED: 'true', FACTURATION_MENSUELLE_DEPUIS: '2027-01' },
+  ].map((drapeau) => {
+    poser({ ...COMPLET, ...drapeau })
+    return [rendre(PageConditions), rendre(() => PageConditionsLangue({ langue: 'en' }))]
+  })
+  expect(rendus[0]).toEqual(rendus[1])
+  const [conditions, anglais] = rendus[0] as [string, string]
+  // Quand la facture sort, comment elle se regle, et ce que le mandat change.
+  expect(conditions).toContain(
+    'Lorsque la facturation mensuelle est en service, les actes signés au cours d’un mois sont regroupés sur une facture émise au début du mois suivant, payable dans les trente jours de son émission, par prélèvement SEPA ou par carte',
+  )
+  expect(conditions).toContain('Un acte déjà réglé par carte y figure comme réglé')
+  expect(conditions).toContain('au plus tôt cinq jours après son émission')
+  expect(conditions).toContain('au moins deux jours avant de la présenter')
+  expect(conditions).toContain('L’agence peut retirer son mandat à tout moment depuis son espace')
+  // Les penalites de retard figurent aux conditions comme sur la facture.
+  expect(conditions).toContain(
+    'au taux directeur de la Banque centrale européenne majoré de dix points',
+  )
+  expect(conditions).toContain('une indemnité forfaitaire de 40 € pour frais de recouvrement')
+  expect(conditions).toContain('Aucun escompte n’est accordé pour un paiement anticipé')
+  // Elles suivent le tarif de l'agence, dans sa section.
+  expect(conditions.indexOf('regroupés sur une facture')).toBeGreaterThan(
+    conditions.indexOf('Chaque acte signé et archivé coûte'),
+  )
+  expect(conditions.indexOf('regroupés sur une facture')).toBeLessThan(
+    conditions.indexOf('Le service peut être interrompu pour maintenance'),
+  )
+  expect(anglais).toContain(
+    'When monthly invoicing is in service, the deeds signed during a month are grouped on one invoice issued at the start of the following month, payable within thirty days of its issue',
+  )
+  expect(anglais).toContain('no earlier than five days after its issue')
+  expect(anglais).toContain('at least two days before submitting it')
+  expect(anglais).toContain('the European Central Bank’s key rate plus ten points')
+  expect(anglais).toContain('a fixed indemnity of €40 for recovery costs')
+
+  // Les delais annonces sont ceux que la base applique, et les penalites celles de la facture.
+  const migration = readFileSync('supabase/migrations/0116_facturation_mensuelle.sql', 'utf8')
+  expect(migration).toContain('delai_prelevement constant integer := 5;')
+  expect(migration).toContain('delai_echeance constant integer := 30;')
+  expect(migration).toContain("x.annonce_le <= clock_timestamp() - interval '2 days'")
+  const facture = readFileSync('lib/paiement/modele-facture.ts', 'utf8')
+  expect(facture).toContain(
+    'pénalités au taux directeur de la Banque centrale européenne majoré de dix points, exigibles sans rappel, et indemnité forfaitaire pour frais de recouvrement de 40 €',
+  )
+  expect(facture).toContain('Pas d’escompte pour paiement anticipé.')
+  // Le texte accepte au paiement change avec cette version, deja portee par la meme livraison.
+  expect(versionConditions).toBe('conditions-2026-12-23')
+})
+
+test('la politique annonce la facturation mensuelle des agences quand elle est ouverte, pas avant', () => {
+  // La politique decrit ce qui tourne : drapeau ferme, ou premier mois
+  // illisible, elle ne parle ni de coordonnees de facturation ni de mandat.
+  for (const ferme of [
+    { FACTURATION_MENSUELLE_ENABLED: '', FACTURATION_MENSUELLE_DEPUIS: '2027-01' },
+    { FACTURATION_MENSUELLE_ENABLED: 'true', FACTURATION_MENSUELLE_DEPUIS: '' },
+    { FACTURATION_MENSUELLE_ENABLED: 'true', FACTURATION_MENSUELLE_DEPUIS: '2027-13' },
+  ]) {
+    poser({ ...COMPLET, ...ferme })
+    const page = rendre(PageConfidentialite)
+    expect(page).not.toContain('prélèvement SEPA')
+    expect(page).not.toContain('coordonnées de facturation')
+    expect(rendre(() => PageConfidentialiteEn({ langue: 'en' }))).not.toContain('direct debit')
+  }
+
+  poser({ FACTURATION_MENSUELLE_ENABLED: 'true', FACTURATION_MENSUELLE_DEPUIS: '2027-01' })
+  const politique = rendre(PageConfidentialite)
+  // Ce qui est garde, ce que la facture dit d'un acte, a qui elle est annoncee, et dix ans.
+  expect(politique).toContain(
+    'Cloison enregistre les coordonnées de facturation de l’agence (raison sociale, adresse, numéro de TVA)',
+  )
+  expect(politique).toContain('sans nommer le locataire ni le garant')
+  expect(politique).toContain('quels que soient leurs réglages de notification')
+  expect(politique).toContain('la facture elle-même se télécharge depuis l’espace de l’agence')
+  expect(politique).toContain('conservés dix ans')
+  // Ce que Stripe recoit du mandat, et ce que Cloison en garde.
+  expect(politique).toContain(
+    'qui reçoit l’IBAN de l’agence, le nom du titulaire du compte et l’adresse e-mail de l’administrateur qui signe',
+  )
+  expect(politique).toContain(
+    'Cloison ne reçoit jamais l’IBAN : il n’en garde que les quatre derniers caractères, le pays du compte, la référence du mandat et sa date',
+  )
+  expect(politique).toContain('Cloison demande à Stripe de détacher le compte correspondant')
+  const policy = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
+  expect(policy).toContain('without naming the tenant or the guarantor')
+  expect(policy).toContain(
+    'Cloison never receives the IBAN: it only keeps its last four characters',
+  )
+  expect(policy).toContain('kept for ten years')
+  expect(policy).toContain('the invoice itself is downloaded from the agency’s space')
+})
+
 test('la politique dit la duree des sauvegardes, ou se tait et reste incomplete', () => {
   poser({ ...COMPLET, SAUVEGARDE_RETENTION_JOURS: '' })
   const muette = rendre(PageConfidentialite)

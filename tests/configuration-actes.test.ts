@@ -102,6 +102,55 @@ test.each([
   expect(erreurs(env, 'production').some((e) => e.includes(message))).toBe(true)
 })
 
+// La facturation mensuelle (0116) : memes exigences que le reglement a l'acte, plus un premier mois.
+const mensuelle = () => ({
+  ...production(),
+  FACTURATION_ACTES_ENABLED: 'false',
+  FACTURATION_MENSUELLE_ENABLED: 'true',
+  FACTURATION_MENSUELLE_DEPUIS: '2027-01',
+})
+
+test('la facturation mensuelle seule, ou avec le reglement a l acte, est conforme en production', () => {
+  expect(erreurs(mensuelle(), 'production')).toEqual([])
+  expect(erreurs({ ...mensuelle(), FACTURATION_ACTES_ENABLED: 'true' }, 'production')).toEqual([])
+  expect(erreurs({ ...mensuelle(), EDITEUR_TVA: 'fr 40 994493435' }, 'production')).toEqual([])
+  expect(verifierConfigurationActes(mensuelle(), 'production').drapeaux).toMatchObject({
+    FACTURATION_ACTES_ENABLED: false,
+    FACTURATION_MENSUELLE_ENABLED: true,
+  })
+})
+
+test.each([
+  ['FACTURATION_MENSUELLE_DEPUIS', undefined, 'FACTURATION_MENSUELLE_DEPUIS doit etre un mois'],
+  ['FACTURATION_MENSUELLE_DEPUIS', '2027-13', 'FACTURATION_MENSUELLE_DEPUIS doit etre un mois'],
+  ['FACTURATION_MENSUELLE_DEPUIS', '2027-1', 'FACTURATION_MENSUELLE_DEPUIS doit etre un mois'],
+  ['FACTURATION_MENSUELLE_DEPUIS', '2027-01-01', 'FACTURATION_MENSUELLE_DEPUIS doit etre un mois'],
+  ['FACTURATION_MENSUELLE_DEPUIS', 'janvier', 'FACTURATION_MENSUELLE_DEPUIS doit etre un mois'],
+  [
+    'FACTURATION_MENSUELLE_ENABLED',
+    'oui',
+    'FACTURATION_MENSUELLE_ENABLED doit valoir true ou false',
+  ],
+  ['SIGNATURE_PARCOURS_ENABLED', 'false', 'SIGNATURE_PARCOURS_ENABLED requis par la facturation'],
+  ['STRIPE_SECRET_KEY', 'sk_test_fictif', 'STRIPE_SECRET_KEY doit etre une cle de production'],
+  ['STRIPE_WEBHOOK_SECRET', undefined, 'STRIPE_WEBHOOK_SECRET manquante'],
+  ['EDITEUR_TVA', 'FR40', 'EDITEUR_TVA doit etre un numero de TVA francais'],
+  ['EDITEUR_TVA', 'DE123456789', 'EDITEUR_TVA doit etre un numero de TVA francais'],
+])('la production refuse la facturation mensuelle avec %s = %j', (nom, valeur, message) => {
+  const env = { ...mensuelle(), [nom]: valeur }
+  expect(erreurs(env, 'production').some((e) => e.includes(message))).toBe(true)
+})
+
+test('la facturation mensuelle est interdite en recette, et son premier mois ne compte que drapeau ouvert', () => {
+  expect(erreurs({ ...recette(), FACTURATION_MENSUELLE_ENABLED: 'true' }, 'recette')).toContain(
+    'FACTURATION_MENSUELLE_ENABLED interdit en recette',
+  )
+  // Drapeau ferme : un premier mois mal saisi ne ferme rien de plus.
+  expect(
+    erreurs({ ...production(), FACTURATION_MENSUELLE_DEPUIS: 'janvier' }, 'production'),
+  ).toEqual([])
+})
+
 test('le bilan ne contient aucune valeur de variable', () => {
   const env = { ...recette(), YOUTRUST_WEBHOOK_SUBSCRIPTION_ID: SECRET_YOUTRUST }
   const texte = JSON.stringify(verifierConfigurationActes(env, 'production'))

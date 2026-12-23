@@ -82,3 +82,22 @@ test('sans authentification aucun traitement ne demarre', async () => {
   await expect(traiterActes('')).rejects.toThrow('Authentification absente')
   expect(f).not.toHaveBeenCalled()
 })
+test.each([
+  { actif: false, traites: 0, echecs: 0, releves: 7 },
+  { actif: true, traites: 3, echecs: 0, releves: 0 },
+])(
+  'le compte des releves accompagne les reglements sans entrer dans leur borne : %j',
+  async (reponse) => {
+    // La facturation mensuelle (0116) rend son propre compte : `traites` reste
+    // celui des reglements a l'acte, seul borne a trois.
+    let appel = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        const courant = appel++
+        return courant === 2 ? Response.json(reponse) : succes(courant)
+      }),
+    )
+    expect(await traiterActes('secret-fictif')).toEqual({ confirme: true })
+  },
+)

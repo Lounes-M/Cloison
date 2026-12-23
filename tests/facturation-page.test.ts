@@ -48,6 +48,8 @@ async function rendre() {
 }
 
 beforeEach(() => {
+  // La facturation mensuelle (0116) a ses propres essais : ici, la page d'avant.
+  vi.stubEnv('FACTURATION_MENSUELLE_ENABLED', 'false')
   doublures.contexte.mockResolvedValue({
     etat: 'rattache',
     agence: { statut: 'verifiee' },

@@ -4,6 +4,7 @@ import { verification2dDocActive } from '@/lib/2ddoc/activation'
 import { identiteEditeur as identiteEn } from '@/lib/content/en/juridique'
 import { identiteEditeur as identiteFr } from '@/lib/content/juridique'
 import { choisir, type Langue } from '@/lib/i18n'
+import { facturationMensuelle } from '@/lib/paiement/activation-mensuelle'
 
 /**
  * L'identite de l'editeur, telle que les pages juridiques l'affichent.
@@ -112,6 +113,8 @@ export function traitementsFacultatifs() {
     moteurDocumentaire: process.env.DOCUMENTAIRE_DISTANT_URL?.trim()
       ? { hebergeur: lire('DOCUMENTAIRE_DISTANT_HEBERGEUR') }
       : null,
+    // La facturation mensuelle des agences (0116) : ses delais et ce que Stripe recoit du mandat.
+    facturationMensuelle: facturationMensuelle() !== null,
   }
 }
 

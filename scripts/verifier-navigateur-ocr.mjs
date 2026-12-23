@@ -554,6 +554,9 @@ const next = spawn(
       SIGNATURE_PARCOURS_ENABLED: 'true',
       // Reglement ouvert sans cle Stripe : la reservation aboutit au refus prudent.
       FACTURATION_ACTES_ENABLED: 'true',
+      // La facturation mensuelle (0116), ouverte de meme, depuis octobre 2026.
+      FACTURATION_MENSUELLE_ENABLED: 'true',
+      FACTURATION_MENSUELLE_DEPUIS: '2026-10',
       SIGNATURE_ENVIRONMENT: 'sandbox',
       SIGNATURE_REGISTRE_ENABLED: 'true',
       ACTE_MODELE_VERSION: 'recette-v1',

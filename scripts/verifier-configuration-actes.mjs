@@ -7,6 +7,7 @@ const DRAPEAUX = [
   'SIGNATURE_REGISTRE_ENABLED',
   'SIGNATURE_PARCOURS_ENABLED',
   'FACTURATION_ACTES_ENABLED',
+  'FACTURATION_MENSUELLE_ENABLED',
 ]
 const present = (env, nom) => typeof env[nom] === 'string' && env[nom].trim() !== ''
 const cleStripeReelle = (v) => typeof v === 'string' && /^(sk|rk)_live_/.test(v)
@@ -73,16 +74,31 @@ export function verifierConfigurationActes(env, profil) {
     if (!present(env, 'CRON_SECRET')) refuser('CRON_SECRET manquante pour le traitement des actes')
   }
 
+  const facturation = actif.FACTURATION_ACTES_ENABLED || actif.FACTURATION_MENSUELLE_ENABLED
   if (profil === 'recette') {
     // La sandbox ne cree jamais de creance ; une cle Stripe reelle n'a rien a y faire.
     if (actif.FACTURATION_ACTES_ENABLED) refuser('FACTURATION_ACTES_ENABLED interdit en recette')
+    if (actif.FACTURATION_MENSUELLE_ENABLED)
+      refuser('FACTURATION_MENSUELLE_ENABLED interdit en recette')
     if (cleStripeReelle(env.STRIPE_SECRET_KEY)) refuser('Cle Stripe de production en recette')
-  } else if (actif.FACTURATION_ACTES_ENABLED) {
+  } else if (facturation) {
     if (!actif.SIGNATURE_PARCOURS_ENABLED)
       refuser('SIGNATURE_PARCOURS_ENABLED requis par la facturation')
     if (!cleStripeReelle(env.STRIPE_SECRET_KEY))
       refuser('STRIPE_SECRET_KEY doit etre une cle de production')
     if (!present(env, 'STRIPE_WEBHOOK_SECRET')) refuser('STRIPE_WEBHOOK_SECRET manquante')
+  }
+  if (actif.FACTURATION_MENSUELLE_ENABLED) {
+    // Sans premier mois lisible, le code garde la facturation mensuelle fermee : le drapeau
+    // semblerait ouvert sans rien emettre.
+    if (!/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test((env.FACTURATION_MENSUELLE_DEPUIS ?? '').trim()))
+      refuser('FACTURATION_MENSUELLE_DEPUIS doit etre un mois au format AAAA-MM')
+    // Le numero de TVA de l'editeur decide du regime des factures : mal saisi, aucune ne sort.
+    const tva = (env.EDITEUR_TVA ?? '').replace(/\s+/g, '').toUpperCase()
+    if (tva !== '' && !/^FR[0-9A-HJ-NP-Z]{2}[0-9]{9}$/.test(tva))
+      refuser('EDITEUR_TVA doit etre un numero de TVA francais')
+    if (!present(env, 'CRON_SECRET'))
+      refuser('CRON_SECRET manquante pour le traitement des factures')
   }
 
   return {

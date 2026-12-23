@@ -205,6 +205,11 @@ export const confidentialite = {
       'À votre demande explicite, une IA accessible par OpenRouter peut lire vos bulletins de paie et votre attestation de pension pour vous proposer un revenu net mensuel. Seuls le mois et le montant net payé sont extraits, sans conservation par le fournisseur. La proposition n’est enregistrée que si vous la reportez et l’enregistrez vous-même. La pièce d’identité n’est jamais envoyée.',
     comparaisonAgence:
       'À la demande explicite d’une agence, une IA accessible par OpenRouter peut lire les bulletins de paie et l’attestation de pension du garant, sur une copie filigranée, pour comparer le revenu déclaré aux pièces. Seuls le mois et le montant net payé sont extraits, sans conservation par le fournisseur. Le résultat n’est pas enregistré et ne prend aucune décision. La pièce d’identité n’est jamais envoyée.',
+    // La facturation mensuelle des agences (migration 0116) : annoncee quand elle est ouverte.
+    facturationMensuelle: [
+      'Pour la facturation mensuelle des agences, Cloison enregistre les coordonnées de facturation de l’agence (raison sociale, adresse, numéro de TVA) et émet ses factures. Chaque facture désigne un acte par la date de sa signature et la référence du dossier, sans nommer le locataire ni le garant. Chaque facture, son prélèvement et un prélèvement refusé sont annoncés par courriel aux administrateurs de l’agence, quels que soient leurs réglages de notification ; la facture elle-même se télécharge depuis l’espace de l’agence. Les factures et leurs règlements sont conservés dix ans, comme l’exige la loi pour les pièces comptables ; l’historique des mandats est conservé avec eux.',
+      'Le mandat de prélèvement SEPA se signe sur une page de Stripe, qui reçoit l’IBAN de l’agence, le nom du titulaire du compte et l’adresse e-mail de l’administrateur qui signe, puis présente les prélèvements à la banque. Cloison ne reçoit jamais l’IBAN : il n’en garde que les quatre derniers caractères, le pays du compte, la référence du mandat et sa date. Quand un mandat est retiré ou remplacé, Cloison demande à Stripe de détacher le compte correspondant.',
+    ],
   },
   openRouter: {
     inactif:
@@ -269,6 +274,12 @@ export const conditions = {
         `Consulter un dossier est gratuit. Chaque acte signé et archivé coûte ${prixActe}. Les collaborateurs sont illimités. Un collaborateur rejoint l’espace de l’agence avec une adresse de son domaine, après accord d’un administrateur. L’ouverture de dossiers réels suit la vérification du SIREN et de la carte professionnelle de l’agence.`,
         'L’agence ne consulte que les dossiers qui lui sont transmis, dans le cadre d’une location réelle, et ne diffuse pas les pièces. Le ratio affiché est calculé sur un revenu déclaré : la vérification des pièces lui revient.',
         'Cloison peut suspendre l’accès d’une agence en cas de consultation anormale, de diffusion de pièces ou de déclaration inexacte.',
+        // La facturation mensuelle (migration 0116). Ces deux paragraphes sont permanents :
+        // des conditions de reglement ne dependent pas d'un drapeau, et la version acceptee au
+        // paiement designe ainsi un seul texte. Les delais sont ceux de `cloturer_releves` et de
+        // `prelevements_a_presenter` ; les penalites, celles que la facture porte.
+        'Lorsque la facturation mensuelle est en service, les actes signés au cours d’un mois sont regroupés sur une facture émise au début du mois suivant, payable dans les trente jours de son émission, par prélèvement SEPA ou par carte. Un acte déjà réglé par carte y figure comme réglé. Si l’agence a signé un mandat de prélèvement, la facture est présentée au prélèvement au plus tôt cinq jours après son émission. Cloison l’annonce par courriel, avec le montant et la date, au moins deux jours avant de la présenter. L’agence peut retirer son mandat à tout moment depuis son espace ; un prélèvement déjà présenté suit son cours.',
+        'En cas de retard de paiement d’une facture, des pénalités sont exigibles sans rappel, au taux directeur de la Banque centrale européenne majoré de dix points, ainsi qu’une indemnité forfaitaire de 40 € pour frais de recouvrement. Aucun escompte n’est accordé pour un paiement anticipé.',
       ],
     },
     {

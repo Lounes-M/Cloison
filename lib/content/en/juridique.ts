@@ -182,6 +182,10 @@ export const confidentialite = {
       'At your explicit request, an AI reached through OpenRouter may read your payslips and pension statement to suggest a net monthly income. Only the month and the net amount paid are extracted, with no retention by the provider. The suggestion is saved only if you copy it and save it yourself. The identity document is never sent.',
     comparaisonAgence:
       'At the explicit request of an agency, an AI reached through OpenRouter may read the guarantor’s payslips and pension statement, on a watermarked copy, to compare the declared income with the documents. Only the month and the net amount paid are extracted, with no retention by the provider. The result is not saved and makes no decision. The identity document is never sent.',
+    facturationMensuelle: [
+      'For the monthly invoicing of agencies, Cloison records the agency’s billing details (company name, address, VAT number) and issues its invoices. Each invoice identifies a deed by the date it was signed and the file reference, without naming the tenant or the guarantor. Each invoice, its direct debit and a refused direct debit are announced by email to the agency’s administrators, whatever their notification settings; the invoice itself is downloaded from the agency’s space. Invoices and their payments are kept for ten years, as the law requires for accounting records; the mandate history is kept with them.',
+      'The SEPA direct debit mandate is signed on a page run by Stripe, which receives the agency’s IBAN, the account holder’s name and the email address of the administrator who signs, then submits the direct debits to the bank. Cloison never receives the IBAN: it only keeps its last four characters, the country of the account, the mandate reference and its date. When a mandate is withdrawn or replaced, Cloison asks Stripe to detach the corresponding account.',
+    ],
   },
   openRouter: {
     inactif:
@@ -245,6 +249,8 @@ export const conditions = {
         `Viewing a file is free. Each signed and archived deed costs ${prixActe}. Team members are unlimited. A team member joins the agency space with an address on its domain, after approval by an administrator. Real files can be opened once the agency’s SIREN number and professional licence have been verified.`,
         'The agency only views the files sent to it, as part of a real letting, and does not pass the documents on. The ratio shown is calculated from a declared income: checking the documents is up to the agency.',
         'Cloison may suspend an agency’s access in the event of abnormal viewing, documents being passed on, or an inaccurate declaration.',
+        'When monthly invoicing is in service, the deeds signed during a month are grouped on one invoice issued at the start of the following month, payable within thirty days of its issue, by SEPA direct debit or by card. A deed already paid by card appears on it as paid. If the agency has signed a direct debit mandate, the invoice is submitted for direct debit no earlier than five days after its issue. Cloison announces it by email, with the amount and the date, at least two days before submitting it. The agency can withdraw its mandate at any time from its space; a direct debit already submitted runs its course.',
+        'If an invoice is paid late, penalties are due without reminder, at the European Central Bank’s key rate plus ten points, together with a fixed indemnity of €40 for recovery costs. No discount is granted for early payment.',
       ],
     },
     {
