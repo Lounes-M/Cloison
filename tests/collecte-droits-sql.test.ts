@@ -232,6 +232,11 @@ async function nouveauDossier(colonnes: Record<string, unknown>) {
   )
   return rows[0]!
 }
+// Chaque demande a sa seconde, dans l'heure passee et dans l'ordre ou le test
+// les pose. L'horloge du harnais compte en millisecondes : deux demandes posees
+// coup sur coup y naissent parfois au meme instant, et sortiraient alors dans
+// l'ordre de leurs identifiants, tires au hasard.
+let rangDemande = 0
 async function presenter(
   cible: string,
   source: string,
@@ -239,14 +244,16 @@ async function presenter(
   etat: 'demandee' | 'acceptee' | 'refusee',
   bilan: [number, number] | null = null,
 ) {
+  rangDemande += 1
   await db.query(
-    `insert into presentations_garant(dossier_id,source_id,agence_id,etat,repondue_le,
-      consentement_version,terminee_le,pieces_copiees,pieces_en_echec)
+    `insert into presentations_garant(dossier_id,source_id,agence_id,etat,demandee_le,
+      repondue_le,consentement_version,terminee_le,pieces_copiees,pieces_en_echec)
     values($1,$2,$3,$4,
+      clock_timestamp() - interval '1 hour' + $7::int * interval '1 second',
       case when $4<>'demandee' then clock_timestamp() end,
       case when $4='acceptee' then 'presentation-v1' end,
       case when $5::int is not null then clock_timestamp() end,$5::int,$6::int)`,
-    [cible, source, agence, etat, bilan?.[0] ?? null, bilan?.[1] ?? null],
+    [cible, source, agence, etat, bilan?.[0] ?? null, bilan?.[1] ?? null, rangDemande],
   )
   // Comme `accepter_presentation` : un accord fige le garant de la candidature
   // qui recoit ses pieces.
