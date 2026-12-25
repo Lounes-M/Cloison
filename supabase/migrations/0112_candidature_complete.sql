@@ -41,7 +41,11 @@
 create table public.liens_dossierfacile (
   dossier_id uuid primary key references public.dossiers(id) on delete cascade,
   -- Le lien, scelle par l'application : du base64, que la base ne sait pas lire.
-  scelle text not null check (char_length(scelle) between 60 and 600
+  -- Les bornes s'ecrivent sans BETWEEN : place en tete d'un AND, PostgreSQL le
+  -- range autrement quand il relit sa propre definition, et la contrainte
+  -- restauree d'une sauvegarde ne serait plus celle de la source.
+  scelle text not null check (char_length(scelle) >= 60
+                              and char_length(scelle) <= 600
                               and scelle ~ '^[A-Za-z0-9+/]+={0,2}$'),
   -- Ce que le lien montre : le dossier avec ses pieces, ou sa synthese sans
   -- pieces. C'est le locataire qui choisit, en choisissant son lien.
