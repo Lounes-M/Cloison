@@ -816,6 +816,16 @@ try {
             lire: () => brouillon,
           })
           await parcourirDepot(page, relais.site, moteur, largeur)
+          // Le parcours d'interface finit sur une session abaissee au premier
+          // facteur, et les parcours du second facteur, plus bas, la reprennent
+          // telle quelle. Les deux qui suivent ouvrent la fiche du dossier cote
+          // agence, que cette session renvoie a `/connexion/securite` : ils
+          // jouent sous la session complete, puis rendent la session abaissee.
+          const abaissee = (await contexte.cookies(relais.site)).find(
+            (c) => c.name === 'sb-127-auth-token',
+          )
+          assert(abaissee, 'Session absente avant le parcours du justificatif')
+          await poserSession(session)
           await parcourirJustificatif(page, relais.site, id, moteur, largeur, {
             regler: (valeur) => {
               justificatif = valeur
@@ -829,6 +839,7 @@ try {
             reservations: () => reservationsIndices,
             amont: site,
           })
+          await contexte.addCookies([abaissee])
           await parcourirReutilisation(page, relais.site, moteur, largeur, reutilisation)
           await parcourirChoixMfa(page, relais.site, moteur, largeur, {
             preparer: (facteurs) => {
