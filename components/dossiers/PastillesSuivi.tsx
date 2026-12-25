@@ -7,6 +7,7 @@ import { langueEspace } from '@/lib/langue-espace'
 
 const tons: Record<PastilleSuivi, TonRepere> = {
   remplacement: 'flame',
+  garantie_declaree: 'sky',
   sans_nouvelles: 'paper',
   relances_epuisees: 'paper',
 }

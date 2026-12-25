@@ -8,6 +8,8 @@ import { z } from 'zod'
 import { ouvrirDossierAvecLien } from '@/lib/acces/session'
 import { reprendreLivraisonLiens } from '@/lib/courriels/livraison-liens'
 import { prevenirSiLeStatutAChange } from '@/lib/courriels/notifications'
+import { cautionnements as cautionnementsFr } from '@/lib/content/cautionnements'
+import { cautionnements as cautionnementsEn } from '@/lib/content/en/cautionnements'
 import { dossier as dossierFr } from '@/lib/content/espace'
 import { lireLoyer, messageLoyer } from '@/lib/garant/validation'
 import { contexteAgence } from './contexte'
@@ -31,7 +33,14 @@ import { langueAction, langueEspace } from '@/lib/langue-espace'
 
 export type EtatNouveauDossier =
   | { statut: 'inactif' }
-  | { statut: 'ouvert'; email: string; incomplet?: true }
+  // `renouvellement` : le dossier renouvelle un cautionnement (0111), et son
+  // lien avec l'acte precedent a ete note, ou n'a pas pu l'etre.
+  | {
+      statut: 'ouvert'
+      email: string
+      incomplet?: true
+      renouvellement?: 'note' | 'perdu'
+    }
   | { statut: 'erreur'; message: string; valeur?: string; loyer?: string }
 
 const schemaLocataire = z.object({
@@ -84,10 +93,45 @@ export async function ouvrirUnDossier(
     return { statut: 'erreur', message: dire(OUVERTURE_IMPOSSIBLE), valeur: saisie }
   }
 
+  // Le dossier d'un renouvellement (0111) nomme l'acte qu'il renouvelle.
+  const brutRenouvelle = String(donnees.get('renouvelle') ?? '')
+  if (brutRenouvelle !== '' && !estUuidCanonique(brutRenouvelle)) {
+    return { statut: 'erreur', message: dire(OUVERTURE_IMPOSSIBLE), valeur: saisie }
+  }
+
   const contexte = await contexteAgence()
   if (contexte.etat !== 'rattache') return { statut: 'erreur', message: dire('Session expirée.') }
   if (contexte.agence.statut !== 'verifiee') {
     return { statut: 'erreur', message: dire(NON_VERIFIEE), valeur: saisie }
+  }
+
+  // Avant d'ouvrir : l'acte doit etre un cautionnement de l'agence qui peut
+  // encore se renouveler. Un dossier ouvert pour rien enverrait un lien au
+  // locataire ; la base, elle, tranchera de nouveau en posant le lien.
+  if (brutRenouvelle !== '') {
+    const ligne = await contexte.supabase.rpc('cautionnement_de_l_acte', { le_id: brutRenouvelle })
+    const lue = z
+      .object({
+        environnement: z.string(),
+        duree: z.string(),
+        renouvele_par: z.string().nullable(),
+        dossier_renouvellement: z.string().nullable(),
+      })
+      .safeParse(ligne.data)
+    if (
+      ligne.error ||
+      !lue.success ||
+      lue.data.environnement !== 'production' ||
+      lue.data.duree === 'indeterminee' ||
+      lue.data.renouvele_par ||
+      lue.data.dossier_renouvellement
+    ) {
+      return {
+        statut: 'erreur',
+        message: choisir(langue, cautionnementsFr, cautionnementsEn).renouvellement.impossible,
+        valeur: saisie,
+      }
+    }
   }
 
   // Le logement se lit avec les droits de l'agence (0069) : celui d'une autre
@@ -108,6 +152,7 @@ export async function ouvrirUnDossier(
 
   const { courriel } = analyse.data
   let complementPerdu = false
+  let renouvellement: 'note' | 'perdu' | undefined
 
   try {
     // Avec le client de l'agence, et non le client anonyme : c'est ce qui
@@ -139,6 +184,17 @@ export async function ouvrirUnDossier(
       }
     }
 
+    if (brutRenouvelle !== '') {
+      // Le dossier est ouvert : un lien refuse ne le defait pas, l'agence
+      // l'apprend et prepare le nouvel acte sans preremplissage.
+      const lien = await contexte.supabase.rpc('designer_renouvellement', {
+        le_dossier: ouvert.dossierId,
+        l_acte: brutRenouvelle,
+      })
+      renouvellement = !lien.error && lien.data === true ? 'note' : 'perdu'
+      if (renouvellement === 'perdu') console.error('[agence] renouvellement non note')
+    }
+
     // La langue du locataire, choisie par l'agence : celle de son lien et de
     // son espace, qu'il pourra changer lui-meme.
     await reglerLangueDossier(
@@ -157,9 +213,17 @@ export async function ouvrirUnDossier(
   }
 
   revalidatePath('/espace')
-  return complementPerdu
-    ? { statut: 'ouvert', email: courriel, incomplet: true }
-    : { statut: 'ouvert', email: courriel }
+  if (brutRenouvelle !== '') {
+    revalidatePath(`/espace/actes/${brutRenouvelle}`)
+    revalidatePath(`/espace/actes/${brutRenouvelle}/renouveler`)
+    revalidatePath('/espace/cautionnements')
+  }
+  return {
+    statut: 'ouvert',
+    email: courriel,
+    ...(complementPerdu ? { incomplet: true as const } : {}),
+    ...(renouvellement ? { renouvellement } : {}),
+  }
 }
 
 export type EtatDecision = { statut: 'inactif' } | { statut: 'erreur'; message: string }

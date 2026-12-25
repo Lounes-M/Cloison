@@ -90,6 +90,23 @@ test('un refus bien forme du moteur garde le message de pages', async () => {
   )
 })
 
+test('un budget plus court que celui du moteur abrege l attente du service distant', async () => {
+  traiter.mockImplementation(
+    () => new Promise((resoudre) => setTimeout(() => resoudre(Buffer.from('{"ok":true}')), 400)),
+  )
+  const debut = Date.now()
+  await expect(traiterDocument(pdf, 'application/pdf', '', 'verifier', false, 80)).rejects.toThrow(
+    'Moteur documentaire indisponible',
+  )
+  expect(Date.now() - debut).toBeLessThan(350)
+  // Sans budget, ou avec un budget qui ne raccourcit rien, la meme demande aboutit.
+  expect(await traiterDocument(pdf, 'application/pdf', '', 'verifier')).toEqual(Buffer.alloc(0))
+  for (const delai of [0, -5, Number.NaN, 10 ** 9])
+    expect(await traiterDocument(pdf, 'application/pdf', '', 'verifier', false, delai)).toEqual(
+      Buffer.alloc(0),
+    )
+})
+
 test('sans URL, le processus local reste utilise', async () => {
   vi.stubEnv('DOCUMENTAIRE_DISTANT_URL', '')
   vi.stubEnv('DOCUMENTAIRE_DISTANT_SECRET', '')

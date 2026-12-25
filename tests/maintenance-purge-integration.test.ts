@@ -24,6 +24,9 @@ vi.mock('@/lib/courriels/fin-dossier', () => ({
 vi.mock('@/lib/courriels/delais-agence', () => ({
   alerterDelaisAgence: async () => ({ echecs: 0 }),
 }))
+vi.mock('@/lib/courriels/echeances-cautionnement', () => ({
+  alerterEcheancesCautionnement: async () => ({ echecs: 0 }),
+}))
 vi.mock('@/lib/courriels/file', () => ({
   distribuerCourriels: async () => ({ traites: 0, echecs: 0 }),
 }))

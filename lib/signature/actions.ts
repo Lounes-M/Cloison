@@ -22,7 +22,8 @@ import { archiverFichier, ouvrirContexteActe } from './parcours'
 import { bauxDeLActe } from './bail'
 import { CHOIX_BAIL } from './bail-limites'
 import { prevenirGarant } from '@/lib/courriels/actes'
-import { contexteActe, dossierActe } from './parcours-types'
+import { contexteActe, dossierActe, type RegistreActe } from './parcours-types'
+import { surUneLigne } from '@/lib/validation/ligne'
 import { acte as acteEn } from '@/lib/content/en/acte'
 import { signature as signatureEn } from '@/lib/content/en/signature'
 import { choisir } from '@/lib/i18n'
@@ -38,6 +39,21 @@ const saisie = base.extend({
   page: z.coerce.number().int().min(1).max(PAGES_ACTE_MAX),
   x: z.coerce.number().int().min(0).max(10000),
   y: z.coerce.number().int().min(0).max(10000),
+})
+// Pour un PDF de l'agence, Cloison ne lit pas l'acte : le locataire et le
+// logement que le registre montrera (0111) viennent de cette saisie.
+const ligne = (min: number, max: number) =>
+  z.string().max(2000).transform(surUneLigne).pipe(z.string().min(min).max(max))
+const pourRegistre = z.object({
+  registre_locataire: ligne(2, 240),
+  registre_logement: ligne(5, 400),
+})
+// L'engagement tel que le dossier l'enonce : il n'est pas devine s'il manque.
+const engagementDossier = z.object({
+  solidaire: z.boolean(),
+  couvre: z.enum(['loyer', 'loyer_charges']),
+  montant_max_cents: z.coerce.number().int().positive().nullable(),
+  jusqu_au: z.iso.date().nullable(),
 })
 export async function preparerActe(_etat: EtatActe, form: FormData): Promise<EtatActe> {
   const langue = await langueEspace()
@@ -63,6 +79,9 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
     const modele = form.get('source') === 'modele'
     const champs = Object.fromEntries(form)
     const p = modele ? base.parse(champs) : saisie.parse(champs)
+    const declare = modele ? null : pourRegistre.safeParse(champs)
+    if (declare && !declare.success) return { message: signature.registre.incomplet }
+    const saisieRegistre = declare?.success ? declare.data : null
     const fichier = form.get('pdf')
     if (
       !modele &&
@@ -81,7 +100,9 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
         .maybeSingle(),
       supabase
         .from('engagements')
-        .select('nom,prenom,mention,mention_saisie_le,version_conditions')
+        .select(
+          'nom,prenom,mention,mention_saisie_le,version_conditions,solidaire,couvre,montant_max_cents,jusqu_au',
+        )
         .eq('dossier_id', p.dossier)
         .maybeSingle(),
     ])
@@ -100,16 +121,30 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
     let position: PositionSignature
     // La duree que l'acte enonce n'est connue que pour le modele Cloison.
     let engagement: { jusqu_au: string | null } | null = null
+    let registre: RegistreActe
     if (modele) {
       const projet = await projetDepuisDossier(supabase, p.dossier, form, utilisateur.agence.nom)
       if (!projet.ok) return { message: acte.refus[projet.motif] ?? signature.erreur }
       pdf = Buffer.from(projet.pdf)
       position = projet.signature
       engagement = { jusqu_au: projet.jusquAu }
+      registre = projet.registre
     } else {
       const s = saisie.parse(champs)
       pdf = Buffer.from(await (fichier as File).arrayBuffer())
       position = { page: s.page, x: s.x, y: s.y }
+      if (!saisieRegistre) throw new Error()
+      // L'engagement tel que le dossier l'enonce : Cloison n'a pas lu ce PDF.
+      const enonce = engagementDossier.parse(e)
+      registre = {
+        source: 'saisie',
+        locataire: saisieRegistre.registre_locataire,
+        logement: saisieRegistre.registre_logement,
+        solidaire: enonce.solidaire,
+        couvre: enonce.couvre,
+        plafond_cents: enonce.montant_max_cents,
+        jusqu_au: enonce.jusqu_au,
+      }
     }
     try {
       await verifierProjetActe(pdf, position)
@@ -118,7 +153,7 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
     }
     const id = randomUUID()
     const contexte = contexteActe.parse({
-      version: 3,
+      version: 4,
       id,
       dossier: p.dossier,
       prenom: e.prenom,
@@ -129,6 +164,7 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
       validite,
       declare_le: new Date().toISOString(),
       engagement,
+      registre,
     })
     cle = randomBytes(32)
     const expiration = echeanceActe(d.expire_le)

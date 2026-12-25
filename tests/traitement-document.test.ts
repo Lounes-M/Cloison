@@ -177,3 +177,18 @@ test.each([
   executer.mockResolvedValue(Buffer.from(JSON.stringify(reponse)))
   await expect(traiterDocument(pdf, 'application/pdf', '', 'lire_code')).rejects.toThrow()
 })
+
+test('un budget propre est transmis au moteur local, et lui seul', async () => {
+  executer.mockResolvedValue(Buffer.from(JSON.stringify({ ok: true, code: '' })))
+  await traiterDocument(pdf, 'application/pdf', '', 'lire_code')
+  expect(executer.mock.calls[0]).toHaveLength(2)
+  await traiterDocument(pdf, 'application/pdf', '', 'lire_code', false, 6000)
+  expect(executer.mock.calls[1]![2]).toEqual({ delai: 6000 })
+  expect(executer.mock.calls[1]![0]).toBe(executer.mock.calls[0]![0])
+  // Un budget qui n'abrege rien, ou mal forme, laisse celui du moteur.
+  for (const delai of [0, -5, Number.NaN, 15_000, 10 ** 9]) {
+    executer.mockClear()
+    await traiterDocument(pdf, 'application/pdf', '', 'lire_code', false, delai)
+    expect(executer.mock.calls[0]).toHaveLength(2)
+  }
+})

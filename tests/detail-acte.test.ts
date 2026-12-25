@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   ouvrirContexteActe: vi.fn(),
   langueEspace: vi.fn(),
   baux: vi.fn(),
+  registre: vi.fn(),
 }))
 vi.mock('@/lib/signature/lecture', () => ({ accesActe: m.accesActe }))
 vi.mock('@/lib/signature/parcours', () => ({ ouvrirContexteActe: m.ouvrirContexteActe }))
@@ -20,6 +21,12 @@ vi.mock('@/lib/signature/actions', () => ({
 }))
 vi.mock('@/lib/signature/action-apercu', () => ({ apercevoirActe: vi.fn() }))
 vi.mock('@/lib/signature/bail', () => ({ bauxDeLActe: m.baux }))
+vi.mock('@/lib/agences/cautionnements', () => ({ lireCautionnement: m.registre }))
+vi.mock('@/lib/agences/action-cautionnement', () => ({
+  noterEvenement: vi.fn(),
+  annulerEvenement: vi.fn(),
+  chercherCautionnements: vi.fn(),
+}))
 vi.mock('@/lib/signature/actions-bail', () => ({
   reserverDepotBail: vi.fn(),
   deposerMorceauBail: vi.fn(),
@@ -34,6 +41,7 @@ vi.mock('next/navigation', () => ({
 
 import { DetailActe } from '@/components/dossiers/DetailActe'
 import { RemiseBail } from '@/components/dossiers/RemiseBail'
+import { SectionCautionnement } from '@/components/dossiers/SectionCautionnement'
 
 const ID = '11111111-1111-4111-8111-111111111111'
 const parties = {
@@ -77,6 +85,9 @@ beforeEach(() => {
   m.langueEspace.mockResolvedValue('fr')
   // Par defaut, une base d'avant la 0107 : elle ne sait rien de la remise du bail.
   m.baux.mockResolvedValue(null)
+  // Et d'avant la 0111 : elle ne sait rien non plus du registre.
+  m.registre.mockReset()
+  m.registre.mockResolvedValue(null)
   m.accesActe.mockResolvedValue({
     db: DB,
     dossier: parties.dossier,
@@ -173,4 +184,70 @@ test('avant la 0107, le suivi s affiche sans la remise du bail', async () => {
   const rendu = await DetailActe({ id: ID, partie: 'agence' })
   expect(elements(rendu, RemiseBail)).toEqual([])
   expect(texteVisible(rendu)).toContain('Acte de cautionnement')
+})
+
+// Le registre des cautionnements (0111) : sa section ne regarde que l'agence,
+// une fois l'acte archive, et son absence ne coute jamais le suivi de l'acte.
+const LIGNE = { id: ID, etat: 'en_cours', duree: 'determinee' }
+async function archive() {
+  const acces = await m.accesActe()
+  m.accesActe.mockResolvedValue({
+    ...acces,
+    d: { ...acces.d, acte: { ...acces.d.acte, etape: 'archive' } },
+  })
+}
+
+test('pour l agence, un acte archive montre son cautionnement, lu avec le contexte deja ouvert', async () => {
+  m.ouvrirContexteActe.mockReturnValue({ cle: Buffer.alloc(32, 1), contexte: V2 })
+  m.registre.mockResolvedValue(LIGNE)
+  await archive()
+  const rendu = await DetailActe({ id: ID, partie: 'agence' })
+  expect(elements(rendu, SectionCautionnement)).toEqual([{ c: LIGNE, langue: 'fr' }])
+  // Le contexte n'est ouvert qu'une fois : le registre recoit celui de la page.
+  expect(m.registre).toHaveBeenCalledWith(DB, ID, V2)
+  expect(m.ouvrirContexteActe).toHaveBeenCalledTimes(1)
+})
+
+test('le garant ne voit jamais la section du registre, et rien n est lu pour lui', async () => {
+  m.ouvrirContexteActe.mockReturnValue({ cle: Buffer.alloc(32, 1), contexte: V2 })
+  m.registre.mockResolvedValue(LIGNE)
+  await archive()
+  const rendu = await DetailActe({ id: ID, partie: 'garant' })
+  expect(elements(rendu, SectionCautionnement)).toEqual([])
+  expect(m.registre).not.toHaveBeenCalled()
+  expect(texteVisible(rendu)).toContain('Acte de cautionnement')
+})
+
+test('un acte pas encore archive n a pas de ligne au registre : rien n est lu', async () => {
+  m.ouvrirContexteActe.mockReturnValue({ cle: Buffer.alloc(32, 1), contexte: V2 })
+  m.registre.mockResolvedValue(LIGNE)
+  const rendu = await DetailActe({ id: ID, partie: 'agence' })
+  expect(elements(rendu, SectionCautionnement)).toEqual([])
+  expect(m.registre).not.toHaveBeenCalled()
+})
+
+test('sans ligne ou registre en panne, le suivi de l acte reste lisible', async () => {
+  m.ouvrirContexteActe.mockReturnValue({ cle: Buffer.alloc(32, 1), contexte: V2 })
+  await archive()
+  // Avant la 0111, ou pour un acte que le registre ne connait pas.
+  m.registre.mockResolvedValue(null)
+  let rendu = await DetailActe({ id: ID, partie: 'agence' })
+  expect(elements(rendu, SectionCautionnement)).toEqual([])
+  expect(texteVisible(rendu)).toContain('Acte de cautionnement')
+  // Une panne du registre ne doit pas priver l'agence de son acte signe.
+  m.registre.mockRejectedValue(new Error('Registre indisponible'))
+  rendu = await DetailActe({ id: ID, partie: 'agence' })
+  expect(elements(rendu, SectionCautionnement)).toEqual([])
+  expect(texteVisible(rendu)).toContain('Acte de cautionnement')
+  expect(texteVisible(rendu)).toContain(fr.parcours.termine)
+})
+
+test('en anglais, la section recoit la langue de l espace', async () => {
+  m.langueEspace.mockResolvedValue('en')
+  m.ouvrirContexteActe.mockReturnValue({ cle: Buffer.alloc(32, 1), contexte: V2 })
+  m.registre.mockResolvedValue(LIGNE)
+  await archive()
+  expect(elements(await DetailActe({ id: ID, partie: 'agence' }), SectionCautionnement)).toEqual([
+    { c: LIGNE, langue: 'en' },
+  ])
 })

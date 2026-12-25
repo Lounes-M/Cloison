@@ -14,6 +14,7 @@ export const frise: Textes<typeof Fr> = {
       ouverture: 'File opened',
       garant: 'Guarantor named',
       garantADesigner: 'Guarantor to name',
+      garantieDeclaree: 'Guarantee declared',
       depot: 'Your guarantor’s upload',
       rattachement: 'Link to your agency',
       decision: 'Agency’s decision',

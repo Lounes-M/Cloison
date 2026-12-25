@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { verification2dDocActive } from '@/lib/2ddoc/activation'
 import { identiteEditeur as identiteEn } from '@/lib/content/en/juridique'
 import { identiteEditeur as identiteFr } from '@/lib/content/juridique'
 import { choisir, type Langue } from '@/lib/i18n'
@@ -90,6 +91,8 @@ export function traitementsFacultatifs() {
     ocr: process.env.OCR_ACTIVE === 'true',
     lectureGarant: process.env.LECTURE_IA_GARANT === 'true',
     comparaisonAgence: process.env.COMPARAISON_IA_AGENCE === 'true',
+    // Le code 2D-Doc de l'avis d'imposition : lu au depot, verifie a la demande.
+    codeAvis: verification2dDocActive(),
     // Vrai seulement si l'endpoint impose est europeen : le defaut l'est, un
     // autre choix ou « aucun » ne permet plus de l'affirmer.
     lectureEnEurope:

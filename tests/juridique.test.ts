@@ -138,6 +138,77 @@ test('la politique annonce l acces durable du garant a son acte avec la signatur
   expect(ouvert).toContain('d’une heure au plus')
 })
 
+test('la politique annonce la lecture du code de l avis d imposition quand elle tourne', () => {
+  // Le depot du garant lit le code 2D-Doc de l'avis (ADR 0031), et l'agence
+  // peut en demander la verification (ADR 0021) : les deux suivent la meme
+  // activation, et la politique n'en dit rien tant qu'elle est eteinte.
+  poser({ ...COMPLET, VERIFICATION_2DDOC_ACTIVE: '' })
+  const eteinte = rendre(PageConfidentialite)
+  expect(eteinte).not.toContain('2D-Doc')
+
+  poser({ VERIFICATION_2DDOC_ACTIVE: 'true' })
+  const active = rendre(PageConfidentialite)
+  // Ce qui est lu, pour qui, a la demande de qui, et ce qu'il en reste.
+  expect(active).toContain('Cloison lit le code 2D-Doc que l’administration y imprime')
+  expect(active).toContain('sur quelle année de revenus porte l’avis')
+  expect(active).toContain('À la demande explicite de l’agence')
+  expect(active).toContain('cette demande est inscrite au journal du dossier')
+  // Ce qui sort : la reference du certificat de l'administration, rien de la personne.
+  expect(active).toContain('en ne lui transmettant que la référence de ce certificat')
+  expect(active).toContain('rien de la personne ni du contenu de l’avis')
+  expect(active).toContain('n’est pas enregistré dans le dossier et ne décide de rien')
+  // Jamais le mot que seule la verification demandee par l'agence peut rendre.
+  expect(active).not.toMatch(/authentique|certifié/)
+  const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
+  expect(anglais).toContain('reads the 2D-Doc code the tax administration prints on it')
+  expect(anglais).toContain('sending only that certificate’s reference')
+  expect(anglais).toContain('is not saved in the file and decides nothing')
+})
+
+test('la politique annonce le registre des cautionnements avec la signature, pas avant', () => {
+  // Ce que l'acte dit du locataire et du logement est garde avec lui, chiffre,
+  // pour le registre de l'agence (0111) : la politique le dit des que la
+  // signature tourne, et s'en tait tant qu'aucun acte ne peut exister.
+  poser({ ...COMPLET, SIGNATURE_PARCOURS_ENABLED: '' })
+  const ferme = rendre(PageConfidentialite)
+  expect(ferme).not.toContain('registre des cautionnements')
+
+  poser({ SIGNATURE_PARCOURS_ENABLED: 'true' })
+  const ouvert = rendre(PageConfidentialite)
+  // Ce qui est garde, qui le lit, ce qui en sort, sur quelle base, et jusqu'a quand.
+  expect(ouvert).toContain('son registre des cautionnements')
+  expect(ouvert).toContain(
+    'le nom du locataire, l’adresse du logement, la nature de l’engagement, son plafond et sa date de fin',
+  )
+  expect(ouvert).toContain('chiffrés avec la même clé')
+  expect(ouvert).toContain('Seule cette agence les lit')
+  expect(ouvert).toContain('chaque export est inscrit au journal de l’acte')
+  // Le depart d'un colocataire (0113) se note au meme registre : la politique le dit.
+  expect(ouvert).toContain(
+    'pour une colocation, la date d’effet du congé d’un colocataire et celle où son remplaçant figure au bail',
+  )
+  expect(ouvert).toContain('un courriel qui ne nomme personne')
+  expect(ouvert).toContain('intérêt légitime de l’agence à suivre les engagements')
+  expect(ouvert).toContain('Ces informations sont effacées avec l’acte')
+  // Il suit l'annonce de l'acces durable, dans la meme section.
+  expect(ouvert.indexOf('son registre des cautionnements')).toBeGreaterThan(
+    ouvert.indexOf('Retrouver mon acte'),
+  )
+  const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
+  expect(anglais).toContain('its register of guarantees')
+  expect(anglais).toContain('Only that agency reads them')
+  expect(anglais).toContain(
+    'for a flat share, the date a flatmate’s notice takes effect and the date their replacement is named on the lease',
+  )
+  expect(anglais).toContain('This information is erased with the deed')
+
+  // La liste des donnees ne promet plus que tout reste dans le seul acte.
+  for (const page of [ferme, ouvert]) {
+    expect(page).toContain('à l’exception du nom du locataire et de l’adresse du logement')
+    expect(page).not.toContain('ne figurent que dans l’acte.')
+  }
+})
+
 test('la politique decrit le journal des etapes : ce qu il porte, pourquoi, et vingt-quatre mois', () => {
   // La mesure du parcours (0109) s'ecrit pour tout dossier reel, signature
   // ouverte ou non : la politique le dit sans condition.
@@ -171,6 +242,55 @@ test('la politique decrit le journal des etapes : ce qu il porte, pourquoi, et v
   )
   expect(anglais).toContain('legitimate interest of Cloison')
   expect(anglais).toContain('deleted after twenty-four months')
+})
+
+test('la politique decrit le lien DossierFacile et la garantie declaree, sans condition', () => {
+  // La candidature complete (0112) est ouverte a tout dossier reel suivi par
+  // une agence : la politique la decrit quel que soit l'environnement.
+  poser({ ...COMPLET, SIGNATURE_PARCOURS_ENABLED: '' })
+  const page = rendre(PageConfidentialite)
+  // Le lien : ce qui est garde, qui l'ouvre, ce que le locataire en voit, et jusqu'a quand.
+  expect(page).toContain('le lien de partage de son DossierFacile')
+  expect(page).toContain('Cloison ne garde que ce lien, chiffré avant d’être enregistré')
+  expect(page).toContain('aucune pièce du locataire n’est copiée ni stockée ici')
+  expect(page).toContain('Seule l’agence rattachée au dossier peut l’ouvrir')
+  expect(page).toContain('auquel Cloison ne transmet rien')
+  expect(page).toContain('Chaque ouverture est comptée, et le locataire voit ce compte')
+  expect(page).toContain(
+    'effacé dès que le dossier est signé, refusé, clos ou confié à une autre agence',
+  )
+  // La declaration : un nom et une date, que personne ne verifie ici.
+  expect(page).toContain('le nom de l’organisme et la date, sans pièce ni numéro')
+  expect(page).toContain('C’est une déclaration, que Cloison ne vérifie pas')
+  expect(page).toContain('dès qu’un garant est désigné ou que le dossier n’est plus en cours')
+  expect(page).toContain('Ce lien et cette déclaration sont facultatifs')
+  // Ce que la politique promet, la migration le fait : aucun role ne lit les
+  // tables, le lien n'y est qu'un scelle, et le dossier qui finit ou change
+  // d'agence efface les deux dans sa propre transaction.
+  const migration = readFileSync('supabase/migrations/0112_candidature_complete.sql', 'utf8')
+  expect(migration).toContain(
+    'revoke all on public.liens_dossierfacile, public.garanties_declarees',
+  )
+  expect(migration).toContain(
+    "new.statut not in ('ouvert', 'depot_en_cours', 'complet', 'garant_insuffisant', 'transmis')",
+  )
+  expect(migration).toContain('new.agence_id is distinct from old.agence_id')
+  expect(migration).toContain("new.email_garant is not null or new.statut <> 'ouvert'")
+  expect(migration.match(/references public\.dossiers\(id\) on delete cascade/g)).toHaveLength(2)
+  // Les deux etapes de plus au journal sont nommees avec les autres.
+  expect(migration).toContain("'garantie_declaree', 'dossier_locataire_partage'")
+  expect(page).toContain(
+    'garant désigné ou garantie d’organisme déclarée, dossier du locataire partagé',
+  )
+  const anglais = rendre(() => PageConfidentialiteEn({ langue: 'en' }))
+  expect(anglais).toContain('the sharing link of their DossierFacile')
+  expect(anglais).toContain('no tenant document is copied or stored here')
+  expect(anglais).toContain('Each opening is counted, and the tenant sees that count')
+  expect(anglais).toContain('It is a declaration, which Cloison does not verify')
+  expect(anglais).toContain('This link and this declaration are optional')
+  expect(anglais).toContain(
+    'guarantor named or organisation guarantee declared, tenant file shared',
+  )
 })
 
 test('les conditions annoncent la retractation au prorata, le tarif agence et le mediateur', () => {

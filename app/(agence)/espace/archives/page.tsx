@@ -6,6 +6,8 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { z } from 'zod'
 import { contexteAgence } from '@/lib/agences/contexte'
+import { cautionnements as cautionnementsFr } from '@/lib/content/cautionnements'
+import { cautionnements as cautionnementsEn } from '@/lib/content/en/cautionnements'
 import { signature as tFr } from '@/lib/content/signature'
 import { signature as tEn } from '@/lib/content/en/signature'
 import { choisir, locale } from '@/lib/i18n'
@@ -43,6 +45,11 @@ export default async function Page({
       <EnteteEspace titre={t.archives} etiquette={t.etiquette}>
         <p>{t.conserve}</p>
       </EnteteEspace>
+      <p className="mb-6">
+        <Link className="lien-espace" href="/espace/cautionnements">
+          {choisir(langue, cautionnementsFr, cautionnementsEn).depuisArchives}
+        </Link>
+      </p>
       {c.agence.statut === 'verifiee' ? <ExportRegistre registre="archives" /> : null}
       {liste.length ? (
         <ul className="grid gap-4">

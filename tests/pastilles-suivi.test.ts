@@ -44,3 +44,31 @@ test('relances epuisees : la pastille suit ce que SQL a decide', () => {
     pastillesDuDossier({ statut: 'depot_en_cours', relances_epuisees: false }, limite),
   ).toEqual([])
 })
+
+test('une garantie declaree se signale et retire le dossier des sans nouvelles', () => {
+  // Le dossier n'attend plus ni le locataire ni un garant (0112) : l'agence a la main.
+  expect(
+    pastillesDuDossier(
+      { statut: 'ouvert', activite_rappel_le: ilYa(20), garantie_declaree: true },
+      limite,
+    ),
+  ).toEqual(['garantie_declaree'])
+  expect(
+    pastillesDuDossier(
+      {
+        statut: 'ouvert',
+        activite_rappel_le: ilYa(20),
+        garantie_declaree: true,
+        suivi: [{ etat: 'fourni' }],
+      },
+      limite,
+    ),
+  ).toEqual(['remplacement', 'garantie_declaree'])
+  for (const garantie_declaree of [false, undefined])
+    expect(
+      pastillesDuDossier(
+        { statut: 'ouvert', activite_rappel_le: ilYa(20), garantie_declaree },
+        limite,
+      ),
+    ).toEqual(['sans_nouvelles'])
+})

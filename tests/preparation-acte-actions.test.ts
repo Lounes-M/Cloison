@@ -58,6 +58,10 @@ beforeEach(() => {
                       mention: 'Mention fictive',
                       mention_saisie_le: new Date().toISOString(),
                       version_conditions: 1,
+                      solidaire: false,
+                      couvre: 'loyer',
+                      montant_max_cents: 850000,
+                      jusqu_au: '2029-08-31',
                     },
             }),
           }),
@@ -82,6 +86,9 @@ function formulaire(pdf: Uint8Array, page = 1) {
     y: '40',
     accord: 'on',
     bail: 'plus_tard',
+    // Pour un PDF de l'agence, le registre (0111) tient de cette saisie.
+    registre_locataire: 'Alex Fictif',
+    registre_logement: '3 allée des Modèles, 75011 Paris',
     ...VALIDITE,
   }))
     form.set(k, v)
@@ -251,7 +258,7 @@ test('les declarations admises sont scellees dans le contexte de l’acte', asyn
       Buffer.from(args.cle.slice(2), 'hex'),
     ).toString('utf8'),
   )
-  expect(contexte.version).toBe(3)
+  expect(contexte.version).toBe(4)
   expect(contexte.validite).toEqual({
     bailleur: 'morale',
     couverture: 'assurance',
@@ -261,6 +268,69 @@ test('les declarations admises sont scellees dans le contexte de l’acte', asyn
   expect(Date.parse(contexte.declare_le)).toBeLessThanOrEqual(Date.now())
   // Le PDF vient de l'agence : Cloison ne sait pas ce qu'il dit de sa duree.
   expect(contexte.engagement).toBeNull()
+  // Le registre (0111) tient alors de la saisie de l'agence et du dossier, et le dit.
+  expect(contexte.registre).toEqual({
+    source: 'saisie',
+    locataire: 'Alex Fictif',
+    logement: '3 allée des Modèles, 75011 Paris',
+    solidaire: false,
+    couvre: 'loyer',
+    plafond_cents: 850000,
+    jusqu_au: '2029-08-31',
+  })
+})
+test.each([
+  ['registre_locataire', null],
+  ['registre_locataire', ''],
+  ['registre_locataire', ' A '],
+  ['registre_locataire', 'x'.repeat(241)],
+  ['registre_logement', null],
+  ['registre_logement', '  \n  '],
+  ['registre_logement', '1 r.'],
+  ['registre_logement', 'x'.repeat(401)],
+])('sans %s valable (%j), le PDF de l’agence ne reserve rien', async (champ, valeur) => {
+  const form = formulaire(await pdfValide())
+  if (valeur === null) form.delete(champ)
+  else form.set(champ, valeur)
+  const etat = await preparerActe({ message: '' }, form)
+  expect(etat).toEqual({ message: signature.registre.incomplet })
+  expect(mocks.reserver).not.toHaveBeenCalled()
+  expect(mocks.archiver).not.toHaveBeenCalled()
+})
+test('la saisie du registre tient sur une ligne, sans ses blancs de bord', async () => {
+  const form = formulaire(await pdfValide())
+  form.set('registre_locataire', '  Alex\tFictif \n')
+  form.set('registre_logement', '3 allée des Modèles,\r\n75011 Paris')
+  expect((await preparerActe({ message: '' }, form)).id).toBeDefined()
+  expect(contexteScelle().registre).toMatchObject({
+    locataire: 'Alex Fictif',
+    logement: '3 allée des Modèles, 75011 Paris',
+  })
+})
+test('un engagement que le dossier n’enonce pas entierement ne se devine pas', async () => {
+  const base = await mocks.contexte()
+  mocks.contexte.mockResolvedValue({
+    ...base,
+    supabase: {
+      ...base.supabase,
+      from: (table: string) => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => {
+              const lu = await base.supabase.from(table).select().eq().maybeSingle()
+              if (table === 'dossiers') return lu
+              const { couvre: _couvre, ...sansCouvre } = lu.data
+              return { error: null, data: sansCouvre }
+            },
+          }),
+        }),
+      }),
+    },
+  })
+  const etat = await preparerActe({ message: '' }, formulaire(await pdfValide()))
+  expect(etat.id).toBeUndefined()
+  expect(mocks.reserver).not.toHaveBeenCalled()
+  expect(mocks.archiver).not.toHaveBeenCalled()
 })
 /** Le contexte scelle a la derniere reservation, relu comme le fera l'espace du garant. */
 function contexteScelle() {
@@ -284,8 +354,18 @@ test.each([
   const etat = await preparerActe({ message: '' }, formulaireModele())
   expect(etat.id).toBeDefined()
   const contexte = contexteScelle()
-  expect(contexte.version).toBe(3)
+  expect(contexte.version).toBe(4)
   expect(contexte.engagement).toEqual({ jusqu_au: jusquAu })
+  // Le registre (0111) copie ce que le modele a ecrit dans l'acte.
+  expect(contexte.registre).toEqual({
+    source: 'modele',
+    locataire: 'Alex Fictif',
+    logement: '3 allée des Modèles, 75011 Paris',
+    solidaire: true,
+    couvre: 'loyer_charges',
+    plafond_cents: 1200000,
+    jusqu_au: jusquAu,
+  })
   // L'adresse du garant est celle du dossier : c'est elle qui recevra le lien.
   expect(contexte.email).toBe('recette@example.invalid')
 })

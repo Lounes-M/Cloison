@@ -112,9 +112,12 @@ function releverDansLaPage() {
 
   // 3.2.5 et bonne pratique RGAA 13.2 : une ouverture dans un nouvel onglet
   // se dit dans le nom du lien.
+  // Le nom entier, pas son abrege d'affichage : la mention clot souvent un
+  // libelle long, et un nom coupe a 48 caracteres la perdrait.
   for (const lien of document.querySelectorAll('a[target="_blank"]')) {
     if (!visible(lien)) continue
-    if (!/nouvel onglet|nouvelle fenêtre|new tab|new window/i.test(nom(lien) + lien.title))
+    const entier = `${lien.getAttribute('aria-label') || lien.textContent || ''} ${lien.title}`
+    if (!/nouvel onglet|nouvelle fenêtre|new tab|new window/i.test(entier.replace(/\s+/g, ' ')))
       noter('nouvel-onglet', lien)
   }
 

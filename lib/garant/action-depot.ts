@@ -17,6 +17,8 @@ import { baseSupabase } from '@/lib/coffre/depot-supabase'
 import { prevenirSiLeStatutAChange, statutActuel } from '@/lib/courriels/notifications'
 import { TAILLE_MAX_DEPOT, natureDepuis, nombreDocumentsDepuis } from '@/lib/garant/validation'
 import { autoriserAnalyse } from '@/lib/garant/debit-depot'
+import { ecrireAvis, type AvisDepose } from '@/lib/garant/avis-reconnu'
+import { reconnaitreAvis } from '@/lib/garant/reconnaissance-avis'
 import {
   depot as contenuDepotFr,
   documentsDeclares as documentsDeclaresFr,
@@ -91,6 +93,7 @@ export async function deposerUnePiece(
   }
   if (!porteur) return { statut: 'erreur', message: dire(LIEN_EXPIRE), nature }
 
+  let avis: AvisDepose | null = null
   try {
     if (!(await autoriserAnalyse(porteur.capacite.dossierId))) {
       return { statut: 'erreur', message: contenuDepot.debit, nature }
@@ -125,6 +128,12 @@ export async function deposerUnePiece(
     // La derniere piece peut avoir fait passer le dossier a complet : c'est la
     // base qui l'a decide, et c'est ici qu'on le dit.
     await prevenirSiLeStatutAChange(supabase, porteur.capacite.dossierId, avant)
+
+    // L'avis est depose. Ce que son code dit de lui est une aide pour le
+    // garant, lue apres coup et jamais enregistree : sans reponse, le depot
+    // reste un depot reussi.
+    if (nature === 'avis_imposition')
+      avis = await reconnaitreAvis(contenu, format.type).catch(() => null)
   } catch {
     console.error('[garant] depot impossible')
     return {
@@ -137,7 +146,10 @@ export async function deposerUnePiece(
   revalidatePath('/garant')
   // Le message « Pièce déposée. » vit dans l'URL : un rafraichissement du
   // serveur, apres revalidatePath, efface l'etat du formulaire.
-  redirect(`/garant?deposee=${encodeURIComponent(nature)}#piece-${encodeURIComponent(nature)}`)
+  const reconnu = avis ? `&avis=${encodeURIComponent(ecrireAvis(avis))}` : ''
+  redirect(
+    `/garant?deposee=${encodeURIComponent(nature)}${reconnu}#piece-${encodeURIComponent(nature)}`,
+  )
 }
 
 export type EtatRetrait = { statut: 'inactif' } | { statut: 'erreur'; message: string }

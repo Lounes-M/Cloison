@@ -37,6 +37,8 @@ import { FormulaireRattachementLogement } from '@/components/forms/FormulaireRat
 import { logements as texteLogementsFr } from '@/lib/content/logements'
 import { Icone } from '@/components/ui/Icone'
 import { contexteAgence } from '@/lib/agences/contexte'
+import { lireDeparts, sortantsParRemplacant } from '@/lib/agences/departs'
+import { jourEnLettres } from '@/components/agences/CarteCautionnement'
 import { LienApimoDuDossier } from '@/components/dossiers/RepereApimo'
 import {
   acteurs as acteursFr,
@@ -53,6 +55,10 @@ import { tailleLisible } from '@/lib/garant/validation'
 import { Repere } from '@/components/ui/Repere'
 import { cn } from '@/lib/utils'
 import { PastillesSuivi } from '@/components/dossiers/PastillesSuivi'
+import { CandidatureLocataire } from '@/components/dossiers/CandidatureLocataire'
+import { lireCandidatures } from '@/lib/agences/candidatures'
+import { candidatureComplete as candidatureCompleteFr } from '@/lib/content/candidature-complete'
+import { candidatureComplete as candidatureCompleteEn } from '@/lib/content/en/candidature-complete'
 import {
   STATUTS_EN_ATTENTE,
   limiteSansNouvelles,
@@ -159,6 +165,7 @@ export default async function PageDossier({
   const actions = choisir(langue, actionsFr, actionsEn)
   const texteActe = choisir(langue, texteActeFr, texteActeEn)
   const texteSynthese = choisir(langue, texteSyntheseFr, texteSyntheseEn).ecran
+  const texteCandidature = choisir(langue, candidatureCompleteFr, candidatureCompleteEn).agence
 
   const { id } = await params
   if (!estUuidCanonique(id)) notFound()
@@ -166,7 +173,8 @@ export default async function PageDossier({
   const contexte = await contexteAgence()
   if (contexte.etat !== 'rattache') redirect('/connexion')
   const { supabase, agence } = contexte
-  const curseur = lireCurseurJournal((await searchParams)?.avant, id)
+  const recherche = await searchParams
+  const curseur = lireCurseurJournal(recherche?.avant, id)
 
   const [
     { data: d, error: erreurDossier },
@@ -179,6 +187,7 @@ export default async function PageDossier({
     { data: biens, error: erreurBiens },
     { data: relances, error: erreurRelances },
     { data: planification, error: erreurPlanification },
+    candidatures,
   ] = await Promise.all([
     supabase
       .from('dossiers')
@@ -222,6 +231,9 @@ export default async function PageDossier({
       data: null,
       error: true,
     })),
+    // La candidature du locataire (0112), d'appoint elle aussi : sans elle,
+    // la fiche s'affiche comme avant.
+    lireCandidatures(supabase, [id]),
   ])
 
   if (
@@ -257,6 +269,11 @@ export default async function PageDossier({
     if (inscription) console.error('[agence] consultation non journalisee')
   }
 
+  const candidature = d.demonstration ? null : (candidatures.get(id) ?? null)
+  const garantieDeclaree = candidature?.garantie ?? null
+  // La route d'ouverture renvoie ici quand le lien n'a pas pu s'ouvrir.
+  const lienIndisponible = recherche?.dossierfacile === 'indisponible'
+
   const statut = statuts[String(d.statut)] ?? statuts.ouvert!
   const ratio = e?.ratio == null ? null : Number(e.ratio)
   const seuil = agence.seuilRatio
@@ -266,9 +283,18 @@ export default async function PageDossier({
 
   // La colocation du dossier (0092) : son etendue et le nombre de dossiers
   // ouverts, lus avec les droits de l'agence. Une panne ne bloque pas la fiche.
-  let coloc: { id: string; etendue: string; colocataires: number; commune: boolean } | null = null
+  let coloc: {
+    id: string
+    etendue: string
+    colocataires: number
+    commune: boolean
+    /** La date d'effet du conge note pour ce colocataire (0113). */
+    congeLe: string | null
+    /** Vrai quand ce dossier a ete ouvert a la suite du depart d'un colocataire. */
+    remplacant: boolean
+  } | null = null
   if (d.colocation_id) {
-    const [{ data: laColoc }, { data: membres }] = await Promise.all([
+    const [{ data: laColoc }, { data: membres }, departs] = await Promise.all([
       supabase
         .from('colocations')
         .select('id, etendue, solvabilite')
@@ -288,17 +314,23 @@ export default async function PageDossier({
         ])
         .gt('expire_le', new Date().toISOString())
         .limit(200),
+      lireDeparts(supabase, String(d.colocation_id)),
     ])
     if (laColoc) {
+      // Une fois la 0113 en base, le compte est le sien : les colocataires
+      // signes y restent apres la purge de leur coffre, et celui dont le
+      // depart est note n'y est plus. Sinon, le compte d'avant.
+      const lus = departs.etat === 'lu' ? departs.departs : null
       coloc = {
         id: String(laColoc.id),
         etendue: String(laColoc.etendue),
         // Le dossier d'un garant commun compte pour autant de colocataires (0094).
-        colocataires: (membres ?? []).reduce(
-          (n, m) => n + (Number(m.colocataires_garantis) || 1),
-          0,
-        ),
+        colocataires:
+          lus?.colocataires ??
+          (membres ?? []).reduce((n, m) => n + (Number(m.colocataires_garantis) || 1), 0),
         commune: laColoc.solvabilite === 'commune',
+        congeLe: lus?.membres.find((m) => m.dossier === id)?.conge_le ?? null,
+        remplacant: lus ? sortantsParRemplacant(lus).has(id) : false,
       }
     }
   }
@@ -382,6 +414,7 @@ export default async function PageDossier({
                 activite_rappel_le: d.activite_rappel_le ? String(d.activite_rappel_le) : null,
                 suivi: (demandes ?? []) as { etat: string }[],
                 relances_epuisees: relancesEpuisees,
+                garantie_declaree: Boolean(garantieDeclaree),
               },
               limiteSansNouvelles(),
             )}
@@ -405,6 +438,9 @@ export default async function PageDossier({
 
       <SommaireDossier
         liens={[
+          ...(candidature || lienIndisponible
+            ? [{ id: 'candidature', titre: texteCandidature.sommaire }]
+            : []),
           { id: 'engagement', titre: interfaceEspace.engagement },
           { id: 'pieces', titre: interfaceEspace.pieces },
           { id: 'decision', titre: interfaceEspace.decision },
@@ -431,7 +467,13 @@ export default async function PageDossier({
             {texte.garant}
           </dt>
           <dd className="mt-1 font-semibold">
-            {d.email_garant ? String(d.email_garant) : texte.garantAucun}
+            {d.email_garant
+              ? String(d.email_garant)
+              : garantieDeclaree
+                ? garantieDeclaree.organisme === 'visale' || !garantieDeclaree.nom
+                  ? texteCandidature.garantie.carte.visale
+                  : texteCandidature.garantie.carte.autre(garantieDeclaree.nom)
+                : texte.garantAucun}
           </dd>
         </div>
         <div className="outlined bg-paper rounded-xl p-4">
@@ -451,7 +493,12 @@ export default async function PageDossier({
           <dt className="text-[11px] font-bold tracking-wide uppercase">{texte.ratioTitre}</dt>
           <dd className="mt-1 font-semibold">
             {ratio == null ? (
-              texte.ratioAttente
+              // Une garantie declaree n'a ni revenu ni ratio : rien n'est attendu.
+              garantieDeclaree && !d.email_garant ? (
+                texteCandidature.garantie.carte.solvabilite
+              ) : (
+                texte.ratioAttente
+              )
             ) : (
               <>
                 <span className="font-display text-2xl">{fmt(ratio)}×</span>
@@ -463,6 +510,12 @@ export default async function PageDossier({
           </dd>
         </div>
       </dl>
+
+      <CandidatureLocataire
+        dossierId={id}
+        candidature={candidature}
+        indisponible={lienIndisponible}
+      />
 
       {loyerModifiable ? (
         <section className="panneau-espace mt-4">
@@ -528,6 +581,14 @@ export default async function PageDossier({
           ) : null}
           {coloc.commune ? (
             <p className="mt-1 font-medium">{texteColocation.fiche.commune}</p>
+          ) : null}
+          {coloc.congeLe ? (
+            <p className="mt-1 font-medium">
+              {texteColocation.fiche.depart(jourEnLettres(coloc.congeLe, langue))}
+            </p>
+          ) : null}
+          {coloc.remplacant ? (
+            <p className="mt-1 font-medium">{texteColocation.fiche.remplacant}</p>
           ) : null}
           <Link
             href={`/espace/colocations/${coloc.id}`}

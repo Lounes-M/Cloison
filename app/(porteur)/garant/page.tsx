@@ -35,11 +35,13 @@ import {
   mention as texteMentionFr,
   natures as naturesFr,
   naturesDuProfil,
+  ouTrouver as ouTrouverFr,
   profilsRessources as profilsRessourcesFr,
   documentsDeclares as documentsDeclaresFr,
   type ProfilRessources,
 } from '@/lib/content/garant'
 import { tailleLisible } from '@/lib/garant/validation'
+import { anneeAttendue, lireAvis } from '@/lib/garant/avis-reconnu'
 import { ligneAccesGarant } from '@/lib/journal/ligne-garant'
 import { lireCurseurJournal, pageJournal } from '@/lib/journal/pagination'
 import { NavigationJournal } from '@/components/ui/NavigationJournal'
@@ -56,6 +58,7 @@ import {
   engagement as texteEngagementEn,
   mention as texteMentionEn,
   natures as naturesEn,
+  ouTrouver as ouTrouverEn,
   profilsRessources as profilsRessourcesEn,
   documentsDeclares as documentsDeclaresEn,
 } from '@/lib/content/en/garant'
@@ -123,6 +126,7 @@ export default async function PageGarant({
   const interfaceEspace = choisir(langue, interfaceEspaceFr, interfaceEspaceEn)
   const informationCollecte = choisir(langue, informationCollecteFr, informationCollecteEn)
   const documentsDeclares = choisir(langue, documentsDeclaresFr, documentsDeclaresEn)
+  const ouTrouver = choisir(langue, ouTrouverFr, ouTrouverEn)
   const profilsRessources = choisir(langue, profilsRessourcesFr, profilsRessourcesEn)
   const texteMention = choisir(langue, texteMentionFr, texteMentionEn)
   const texteJournal = choisir(langue, texteJournalFr, texteJournalEn)
@@ -136,6 +140,27 @@ export default async function PageGarant({
   const { dossierId } = porteur.capacite
   const parametres = await searchParams
   const deposee = natureDepuis(typeof parametres?.deposee === 'string' ? parametres.deposee : '')
+  // Ce que le code de l'avis vient de dire : seulement a la suite de son depot.
+  const avis = deposee === 'avis_imposition' ? lireAvis(parametres?.avis) : null
+  const attendue = anneeAttendue(new Date())
+  const avisAncien = avis?.etat === 'reconnu' && avis.annee !== null && avis.annee < attendue
+  // Reconnu et a jour : une phrase de plus dans le message de succes. Ancien,
+  // sans code lisible ou autre document : un avis a part, qui ne refuse rien.
+  const avisReconnu =
+    avis?.etat !== 'reconnu' || avisAncien
+      ? null
+      : avis.annee === null
+        ? depot.avis.reconnuSansAnnee
+        : depot.avis.reconnu(String(avis.annee))
+  const avisSignale = !avis
+    ? null
+    : avis.etat === 'autre'
+      ? depot.avis.autre
+      : avis.etat === 'sans_code'
+        ? depot.avis.sansCode
+        : avisAncien
+          ? depot.avis.ancien(String(avis.annee), String(attendue))
+          : null
   const curseur = lireCurseurJournal(parametres?.avant, dossierId)
 
   const [
@@ -367,6 +392,12 @@ export default async function PageGarant({
                 {deposee === nature.valeur ? (
                   <p role="status" className="message-succes mb-4">
                     {depot.depose}
+                    {avisReconnu ? ` ${avisReconnu}` : ''}
+                  </p>
+                ) : null}
+                {deposee === nature.valeur && avisSignale ? (
+                  <p role="status" className="message-info mb-4">
+                    {avisSignale}
                   </p>
                 ) : null}
                 <div className="flex items-start justify-between gap-4">
@@ -378,6 +409,33 @@ export default async function PageGarant({
                     <p className="text-muted mt-1 text-[13px] font-medium">{nature.aide}</p>
                   </div>
                 </div>
+                {ouvert ? (
+                  <details className="aide-espace mt-3">
+                    <summary>
+                      {ouTrouver.titre}
+                      <span className="sr-only"> : {nature.libelle.toLowerCase()}</span>
+                    </summary>
+                    <p className="text-[14px] leading-relaxed font-medium">
+                      {ouTrouver.natures[nature.valeur].texte}
+                    </p>
+                    {ouTrouver.natures[nature.valeur].liens.length > 0 ? (
+                      <p className="mt-1 flex flex-wrap gap-x-5 text-[14px] font-bold">
+                        {ouTrouver.natures[nature.valeur].liens.map((site) => (
+                          <a
+                            key={site.href}
+                            href={site.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-cobalt inline-flex min-h-[44px] items-center underline underline-offset-4"
+                          >
+                            {site.libelle}
+                            <span className="sr-only"> ({ouTrouver.nouvelOnglet})</span>
+                          </a>
+                        ))}
+                      </p>
+                    ) : null}
+                  </details>
+                ) : null}
 
                 {siennes.length > 0 ? (
                   <ul className="mt-4 flex flex-col gap-2">

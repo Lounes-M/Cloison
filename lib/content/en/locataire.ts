@@ -92,6 +92,8 @@ export const bandeauOuvert: Textes<typeof Fr.bandeauOuvert> = {
   paiement: 'Pay for your file first. You can then name your guarantor so they receive their link.',
   garant: 'Waiting for your guarantor. Name them below so they receive their link.',
   attente: 'Your guarantor is named. Nothing to do on your side for now.',
+  garantie:
+    'You declared a guarantee from an organisation. Your agency sees it: what comes next is settled with them.',
 }
 
 export const resteAFaire: Textes<typeof Fr.resteAFaire> = {
@@ -109,6 +111,8 @@ export const resteAFaire: Textes<typeof Fr.resteAFaire> = {
     'Nothing to do on your side. All the documents are there: the agency can decide.',
   attenteInsuffisant:
     'Nothing to do on your side on this file. What comes next is settled with the agency, or by opening a new file.',
+  attenteGarantie:
+    'Nothing to do on your side here. Your agency sees the guarantee you declared and will ask you for its proof.',
 }
 
 export const statuts: Textes<typeof Fr.statuts> = {

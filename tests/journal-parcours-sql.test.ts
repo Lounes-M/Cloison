@@ -801,6 +801,10 @@ describe('ce que l exploitant lit', () => {
       actes_regles: 1,
       purges_sans_issue: 1,
       en_cours: 1,
+      // Les deux compteurs de la candidature complete (0112), eprouves dans
+      // `candidature-complete-sql.test.ts` : ici, personne n'a rien declare.
+      garanties_declarees: 0,
+      dossiers_locataire_partages: 0,
       // [2, 4, 10], [3, 1, 2], [21, 4], [26, 9], [4, 10], puis un seul parcours.
       h_garant: 4,
       h_depot: 2,

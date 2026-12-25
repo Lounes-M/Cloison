@@ -5,12 +5,10 @@ import { contexteAgence } from '@/lib/agences/contexte'
 import { baseOuvertureSupabase } from '@/lib/coffre/ouverture-supabase'
 import { lireCodePourLAgence } from '@/lib/coffre/ouverture'
 
+import { verification2dDocActive } from './activation'
 import { verifierCode2dDoc } from './verification'
 
-/** Activation explicite, comme toute lecture d'une piece par une machine. */
-export function verification2dDocActive() {
-  return process.env.VERIFICATION_2DDOC_ACTIVE === 'true'
-}
+export { verification2dDocActive }
 
 const repondre = (statut: number, valeur: unknown = null) =>
   Response.json(valeur, { status: statut, headers: { 'Cache-Control': 'no-store' } })

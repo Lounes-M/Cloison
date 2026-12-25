@@ -136,6 +136,24 @@ const ligne = z.strictObject({
     })
     .nullable(),
   pieces: z.array(piece).max(20),
+  // Ce que le locataire a donne de sa candidature (0112). Jamais le lien scelle.
+  candidature: z.strictObject({
+    garantie: z
+      .strictObject({
+        organisme: z.enum(['visale', 'autre']),
+        nom: texte,
+        declaree_le: instant,
+      })
+      .nullable(),
+    dossierfacile: z
+      .strictObject({
+        sorte: z.enum(['complet', 'synthese']),
+        partage_le: instant,
+        ouvertures: z.number().int().min(0).nullable(),
+        ouvert_le: instant.nullable(),
+      })
+      .nullable(),
+  }),
 })
 
 /** Collecte SQL de travail uniquement : ni secrets, ni documents Storage, ni remise. */
@@ -176,7 +194,16 @@ export async function collecterDonneesDroits(db: BaseCollecte, brut: string) {
             'depose_le',p.depose_le,'nombre_documents',p.nombre_documents) objet
           from public.pieces p where p.dossier_id=d.id and s.partie='garant'
           order by p.id limit 21
-        ) p),'[]'::jsonb) pieces
+        ) p),'[]'::jsonb) pieces,
+        jsonb_build_object(
+          'garantie',(select jsonb_build_object('organisme',g.organisme,'nom',g.nom,
+            'declaree_le',g.declaree_le)
+            from public.garanties_declarees g where g.dossier_id=d.id and s.partie='locataire'),
+          'dossierfacile',(select jsonb_build_object('sorte',l.sorte,'partage_le',l.partage_le,
+            'ouvertures',case when $4='acces' then l.ouvertures else null end,
+            'ouvert_le',case when $4='acces' then l.ouvert_le else null end)
+            from public.liens_dossierfacile l where l.dossier_id=d.id and s.partie='locataire')
+        ) candidature
         from selection s join public.dossiers d on d.id=s.id
         left join public.engagements e on e.dossier_id=d.id and s.partie='garant'
         where lower(case when s.partie='locataire' then d.email_locataire else d.email_garant end)=lower($3)
@@ -208,6 +235,11 @@ export async function collecterDonneesDroits(db: BaseCollecte, brut: string) {
         if (l.partie === 'locataire' && (l.engagement !== null || l.pieces.length !== 0))
           return refuser()
         if (l.partie === 'garant' && l.nom_locataire !== null) return refuser()
+        if (
+          l.partie === 'garant' &&
+          (l.candidature.garantie !== null || l.candidature.dossierfacile !== null)
+        )
+          return refuser()
         return l
       })
       const comptes = d.comptes
@@ -232,6 +264,7 @@ export async function collecterDonneesDroits(db: BaseCollecte, brut: string) {
             ? [
                 'ratio_calcule',
                 'date_calcul_ratio',
+                'ouvertures_dossierfacile',
                 ...(comptes ? ['evenements_auth', 'rattachement_attribue'] : []),
               ]
             : [],
@@ -239,6 +272,7 @@ export async function collecterDonneesDroits(db: BaseCollecte, brut: string) {
           'contenu_pieces_storage',
           'brouillons_chiffres',
           'actes_signes',
+          'lien_dossierfacile_scelle',
           ...(comptes
             ? [
                 'comptes_non_selectionnes',

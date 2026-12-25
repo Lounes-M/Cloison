@@ -5,6 +5,7 @@ import { livrerNotifications } from '@/lib/courriels/notifications'
 import { preparerRappels } from '@/lib/courriels/rappels'
 import { annoncerFinsDeDossier } from '@/lib/courriels/fin-dossier'
 import { alerterDelaisAgence } from '@/lib/courriels/delais-agence'
+import { alerterEcheancesCautionnement } from '@/lib/courriels/echeances-cautionnement'
 import { livrerLiens } from '@/lib/courriels/livraison-liens'
 import { livrerAccesActes } from '@/lib/signature/acces-durable'
 import { distribuerCourriels } from '@/lib/courriels/file'
@@ -81,8 +82,9 @@ export async function GET(request: Request) {
     console.error('[maintenance] notifications indisponibles')
   }
   notifications.echecs += echecsLiens
-  // Les rappels, les annonces de fin de dossier et les alertes de delai partagent un budget : la
-  // somme des budgets de la route doit rester sous sa duree maximale.
+  // Les rappels, les annonces de fin de dossier, les alertes de delai et celles d'echeance de
+  // cautionnement partagent un budget : la somme des budgets de la route doit rester sous sa
+  // duree maximale.
   const budgetRappels = AbortSignal.timeout(6_000)
   try {
     notifications.echecs += compteur(
@@ -107,6 +109,16 @@ export async function GET(request: Request) {
     )
   } catch {
     console.error('[maintenance] alertes de delai indisponibles')
+    notifications.echecs++
+  }
+  // L'alerte avant l'echeance d'un cautionnement a duree determinee (0111) : meme budget.
+  try {
+    notifications.echecs += compteur(
+      (await alerterEcheancesCautionnement(await clientServeur(budgetRappels), budgetRappels))
+        .echecs,
+    )
+  } catch {
+    console.error('[maintenance] alertes d echeance de cautionnement indisponibles')
     notifications.echecs++
   }
   // Ses alertes sont en file : elles partent avec les courriels de ce passage.

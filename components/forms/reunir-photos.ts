@@ -89,6 +89,15 @@ async function premierPalier(photo: File): Promise<PageJpeg> {
   return page
 }
 
+/**
+ * La page deja preparee d'une photo, si elle l'a ete : ce qui partira dans le
+ * PDF, a deux mille pixels, bien plus leger a relire que la photo d'origine.
+ */
+export function pagePreparee(photo: File): Blob | null {
+  const page = preparees.get(photo)
+  return page ? new Blob([page.octets], { type: 'image/jpeg' }) : null
+}
+
 const poids = (pages: readonly PageJpeg[]) =>
   pages.reduce((total, page) => total + page.octets.length, 0)
 

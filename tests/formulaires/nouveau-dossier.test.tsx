@@ -8,6 +8,8 @@ const { ouvrirUnDossier } = vi.hoisted(() => ({ ouvrirUnDossier: vi.fn() }))
 vi.mock('@/lib/agences/action-dossier', () => ({ ouvrirUnDossier }))
 
 import { FormulaireNouveauDossier } from '@/components/forms/FormulaireNouveauDossier'
+import { cautionnements } from '@/lib/content/cautionnements'
+import { cautionnements as cautionnementsEn } from '@/lib/content/en/cautionnements'
 import { tableau as tableauEn } from '@/lib/content/en/espace'
 import { tableau } from '@/lib/content/espace'
 import { interfaceEspace } from '@/lib/content/interface'
@@ -81,4 +83,69 @@ test("en anglais, les libelles suivent la langue de l'espace", () => {
   rendre(<FormulaireNouveauDossier verifiee />, 'en')
   expect(screen.getByLabelText(tableauEn.nouveauChamp)).toBeDefined()
   expect(screen.getByRole('button', { name: tableauEn.nouveauBouton })).toBeDefined()
+})
+
+// Le dossier d'un renouvellement (0111) : il nomme l'acte qu'il renouvelle.
+const ACTE = '11111111-1111-4111-8111-111111111111'
+
+test("le dossier d'un renouvellement designe l'acte, et dit que le lien est note", async () => {
+  ouvrirUnDossier.mockResolvedValue({
+    statut: 'ouvert',
+    email: 'l@exemple.fr',
+    renouvellement: 'note',
+  })
+  const { utilisateur } = rendre(
+    <FormulaireNouveauDossier verifiee renouvelle={ACTE} logementId="logement-1" />,
+  )
+  await utilisateur.type(screen.getByLabelText(tableau.nouveauChamp), 'l@exemple.fr')
+  await utilisateur.click(screen.getByRole('button', { name: tableau.nouveauBouton }))
+  expect(champsEnvoyes(ouvrirUnDossier)).toMatchObject({
+    renouvelle: ACTE,
+    logement: 'logement-1',
+    courriel: 'l@exemple.fr',
+  })
+  const statuts = (await screen.findAllByRole('status')).map((p) => p.textContent)
+  expect(statuts).toEqual([
+    tableau.nouveauSucces('l@exemple.fr'),
+    cautionnements.renouvellement.succes,
+  ])
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test("un lien non note s'annonce comme une alerte, a cote du dossier ouvert", async () => {
+  ouvrirUnDossier.mockResolvedValue({
+    statut: 'ouvert',
+    email: 'l@exemple.fr',
+    renouvellement: 'perdu',
+  })
+  const { utilisateur } = rendre(<FormulaireNouveauDossier verifiee renouvelle={ACTE} />)
+  await utilisateur.click(screen.getByRole('button', { name: tableau.nouveauBouton }))
+  expect((await screen.findByRole('alert')).textContent).toBe(cautionnements.renouvellement.nonNote)
+  // Le dossier existe : son succes reste dit, seul le lien manque.
+  expect(screen.getByRole('status').textContent).toBe(tableau.nouveauSucces('l@exemple.fr'))
+  expect(screen.queryByText(cautionnements.renouvellement.succes)).toBeNull()
+})
+
+test('un dossier ordinaire ne porte aucun acte a renouveler', async () => {
+  ouvrirUnDossier.mockResolvedValue({ statut: 'ouvert', email: 'l@exemple.fr' })
+  const { utilisateur } = rendre(<FormulaireNouveauDossier verifiee />)
+  expect(document.querySelector('input[name="renouvelle"]')).toBeNull()
+  await utilisateur.click(screen.getByRole('button', { name: tableau.nouveauBouton }))
+  expect(champsEnvoyes(ouvrirUnDossier)).not.toHaveProperty('renouvelle')
+  expect((await screen.findAllByRole('status')).map((p) => p.textContent)).toEqual([
+    tableau.nouveauSucces('l@exemple.fr'),
+  ])
+})
+
+test('en anglais, le lien du renouvellement se dit dans la langue de l espace', async () => {
+  ouvrirUnDossier.mockResolvedValue({
+    statut: 'ouvert',
+    email: 'l@exemple.fr',
+    renouvellement: 'perdu',
+  })
+  const { utilisateur } = rendre(<FormulaireNouveauDossier verifiee renouvelle={ACTE} />, 'en')
+  await utilisateur.click(screen.getByRole('button', { name: tableauEn.nouveauBouton }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    cautionnementsEn.renouvellement.nonNote,
+  )
 })

@@ -30,6 +30,7 @@ export const tableau: Textes<typeof Fr.tableau> = {
   remplacement: 'Only files with a document replacement to review',
   pastilles: {
     remplacement: 'Replacement to review',
+    garantie_declaree: 'Guarantee declared',
     sans_nouvelles: 'No news for 7 days',
     relances_epuisees: 'Reminders used up',
   },

@@ -1,11 +1,24 @@
 import assert from 'node:assert/strict'
 
-export async function parcourirExport(page, registre, id) {
+/**
+ * L'export CSV d'un registre de l'espace, du telechargement aux refus.
+ *
+ * `noms` : ce que l'export doit porter des parties. Seul le registre des
+ * cautionnements (0111) en porte ; les autres n'ont ni nom ni adresse.
+ */
+export async function parcourirExport(page, registre, id, noms = []) {
   const section = page.getByRole('region', { name: 'Exporter le registre', exact: true })
-  const bouton = section.getByRole('button', { name: 'Télécharger le registre CSV', exact: true })
+  const bouton = section.getByRole('button', {
+    name:
+      registre === 'cautionnements'
+        ? 'Télécharger le registre en CSV'
+        : 'Télécharger le registre CSV',
+    exact: true,
+  })
   const telechargements = []
   const memoriser = (fichier) => telechargements.push(fichier)
-  const chemin = `**/espace/exports/${registre}`
+  // Par le chemin seul : l'export des cautionnements porte son filtre dans l'adresse.
+  const chemin = (url) => url.pathname === `/espace/exports/${registre}`
   page.on('download', memoriser)
   try {
     const reception = page.waitForEvent('download')
@@ -18,10 +31,11 @@ export async function parcourirExport(page, registre, id) {
     const blocs = []
     for await (const bloc of flux) blocs.push(bloc)
     const contenu = Buffer.concat(blocs).toString('utf8')
-    assert(contenu.startsWith('\ufeff"Référence '))
+    assert(contenu.startsWith('﻿"Référence '))
     assert(contenu.includes(id))
     assert(!/example\.invalid|Mention personnelle|%PDF|cle_scellee/.test(contenu))
-    assert.equal(contenu.split('\r\n').length, registre === 'archives' ? 3 : 4)
+    for (const nom of noms) assert(contenu.includes(nom), `Export sans « ${nom} »`)
+    assert.equal(contenu.split('\r\n').length, registre === 'reglements' ? 4 : 3)
     if (registre === 'reglements') assert(contenu.includes('"29,00"'))
     await section.getByRole('status').filter({ hasText: 'Fichier préparé.' }).waitFor()
     for (const refus of [

@@ -89,6 +89,77 @@ export function naturesDuProfil(profil: ProfilRessources, liste: readonly Nature
   }
   return liste.filter((nature) => [...communes, ...propres[profil]].includes(nature.valeur))
 }
+/**
+ * Ou trouver chaque piece : le chemin sur le site qui la delivre, quand il y
+ * en a un. Releve sur les sites officiels en decembre 2026 (ADR 0031). Un
+ * intitule de rubrique change sans prevenir : chaque phrase nomme le site et
+ * la rubrique, rien de plus, et se relit a chaque campagne fiscale.
+ */
+export const ouTrouver = {
+  titre: 'Où trouver ce document',
+  nouvelOnglet: 'nouvel onglet',
+  natures: {
+    bulletin_paie: {
+      texte:
+        'Votre employeur vous les remet chaque mois, sur papier ou dans le coffre-fort numérique dont il vous a donné l’adresse : téléchargez-les de là en PDF. Agent de l’État, vous les trouvez rangés par année dans votre espace de l’ENSAP.',
+      liens: [{ libelle: 'ensap.gouv.fr', href: 'https://ensap.gouv.fr/' }],
+    },
+    avis_imposition: {
+      texte:
+        'Sur impots.gouv.fr, connectez-vous à votre espace Finances publiques, ouvrez l’onglet « Documents » et choisissez l’année : l’avis s’ouvre en PDF. Déposez ce PDF plutôt qu’une photo du papier.',
+      liens: [{ libelle: 'impots.gouv.fr', href: 'https://www.impots.gouv.fr/' }],
+    },
+    piece_identite: {
+      texte:
+        'C’est l’original que vous avez entre les mains. Photographiez-le à plat et sans reflet, les quatre coins visibles : le recto puis le verso de la carte, ou la double page du passeport qui porte votre photo.',
+      liens: [],
+    },
+    justificatif_domicile: {
+      texte:
+        'Dans l’espace client en ligne de votre fournisseur d’énergie, d’eau ou de téléphone, à la rubrique des factures : téléchargez la plus récente en PDF.',
+      liens: [],
+    },
+    contrat_travail: {
+      texte:
+        'Votre employeur vous en a remis un exemplaire à l’embauche. Si vous ne le retrouvez pas, demandez à votre service du personnel une attestation d’employeur : elle le remplace.',
+      liens: [],
+    },
+    pension_retraite: {
+      texte:
+        'Sur info-retraite.fr, connectez-vous à « Mon compte retraite » avec FranceConnect : une fois à la retraite, vous y téléchargez vos attestations de paiement. La notification de retraite que votre caisse vous a adressée à l’ouverture de vos droits est aussi un justificatif établi par l’organisme payeur.',
+      liens: [{ libelle: 'info-retraite.fr', href: 'https://www.info-retraite.fr/' }],
+    },
+    bilan_comptable: {
+      texte:
+        'Votre expert-comptable les établit à la clôture de chaque exercice : demandez-lui les deux derniers en PDF.',
+      liens: [],
+    },
+    attestation_ressources: {
+      texte:
+        'Elle est rédigée et signée par votre expert-comptable, pour l’exercice en cours : c’est à lui qu’il faut la demander.',
+      liens: [],
+    },
+    activite_independante: {
+      texte:
+        'L’avis de situation au répertoire Sirene se télécharge sur le site de l’INSEE, avec votre numéro SIREN. L’attestation d’immatriculation au Registre national des entreprises se télécharge gratuitement sur le site de l’INPI, depuis la fiche de votre entreprise. La carte professionnelle, elle, est déjà entre vos mains : photographiez-la.',
+      liens: [
+        {
+          libelle: 'avis-situation-sirene.insee.fr',
+          href: 'https://avis-situation-sirene.insee.fr/',
+        },
+        { libelle: 'data.inpi.fr', href: 'https://data.inpi.fr/' },
+      ],
+    },
+  },
+} as const satisfies {
+  titre: string
+  nouvelOnglet: string
+  natures: Record<
+    NatureValeur,
+    { texte: string; liens: readonly { libelle: string; href: string }[] }
+  >
+}
+
 export const documentsDeclares = {
   profil: (libelle: string) => `Liste adaptée à votre situation : ${libelle.toLowerCase()}.`,
   changerProfil: 'Changer ma situation',
@@ -123,6 +194,13 @@ export const depot = {
     'Une de ces photos ne peut pas être lue. Reprenez-la ou choisissez un autre fichier.',
   reunionImpossible:
     'Ce navigateur ne peut pas réunir vos photos. Déposez le document en un seul PDF.',
+  // Un avis, jamais un refus : le depot reste possible (components/forms/nettete-photo.ts).
+  photoFloue:
+    'Cette photo semble floue. Vérifiez que le texte s’y lit avant de la déposer ; sinon, reprenez-la à plat, sans bouger.',
+  pagesFloues: (pages: readonly number[]) =>
+    pages.length > 1
+      ? `Les pages ${pages.slice(0, -1).join(', ')} et ${pages.at(-1)} semblent floues. Vérifiez que le texte s’y lit avant de déposer ; sinon, reprenez-les à plat, sans bouger.`
+      : `La page ${pages[0]} semble floue. Vérifiez que le texte s’y lit avant de déposer ; sinon, reprenez-la à plat, sans bouger.`,
   debit: 'Trop de documents ont été proposés récemment. Réessayez dans un quart d’heure.',
   original: 'Télécharger mon original',
   titre: 'Votre dépôt',
@@ -136,6 +214,21 @@ export const depot = {
   ajouter: 'Ajouter un fichier',
   deposer: 'Déposer le fichier sélectionné',
   depose: 'Pièce déposée.',
+  /**
+   * Ce que le code de l’avis vient de dire, au garant seul (ADR 0031). Jamais
+   * « authentique », jamais « refuse » : la signature n’est pas verifiee ici,
+   * et l’agence reste seule a decider.
+   */
+  avis: {
+    reconnu: (annee: string) => `Avis d’impôt reconnu : il porte sur les revenus de ${annee}.`,
+    reconnuSansAnnee: 'Avis d’impôt reconnu.',
+    ancien: (annee: string, attendue: string) =>
+      `Cet avis porte sur les revenus de ${annee}. L’agence attend le dernier, celui des revenus de ${attendue} : s’il vous est parvenu, déposez-le et retirez celui-ci.`,
+    sansCode:
+      'Le code que l’administration imprime sur chaque avis d’impôt, un carré de points appelé 2D-Doc, n’a pas pu être lu sur ce fichier. Ce n’est pas un refus : l’agence examinera la pièce. S’il s’agit d’une photo ou d’une capture d’écran, le PDF de votre espace Finances publiques se lira mieux.',
+    autre:
+      'Le code 2D-Doc lu sur ce fichier n’est pas celui d’un avis d’impôt sur le revenu. Vérifiez que vous avez choisi le bon document.',
+  },
   rappelSelection:
     'Ce fichier n’est pas encore déposé. Terminez avec « Déposer le fichier sélectionné ».',
   envoi: 'Envoi…',

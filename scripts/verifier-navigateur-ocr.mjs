@@ -3,6 +3,8 @@ import {
   fixtureReutilisation,
   parcourirReutilisation,
 } from './parcours-reutilisation-navigateur.mjs'
+import { fixtureCandidature } from './parcours-candidature-navigateur.mjs'
+import { fixtureDeparts } from './parcours-departs-navigateur.mjs'
 import { parcourirBrouillon } from './parcours-brouillon-navigateur.mjs'
 import { parcourirOcrSelectif } from './parcours-ocr-selectif.mjs'
 import { parcourirDepot } from './parcours-depot-navigateur.mjs'
@@ -81,6 +83,8 @@ let jeuCodes = null,
   essaisCodes = []
 const reutilisation = await fixtureReutilisation(id)
 const actes = fixtureActes(id, cleFictive)
+const candidature = fixtureCandidature(id)
+const departs = fixtureDeparts(id)
 const api = createServer(async (req, res) => {
   if (lenteur) await new Promise((r) => setTimeout(r, lenteur))
   const blocs = []
@@ -88,6 +92,8 @@ const api = createServer(async (req, res) => {
   const brut = Buffer.concat(blocs)
   if (actes.traiter(req, res, brut)) return
   if (reutilisation.traiter(req, res, brut)) return
+  if (candidature.traiter(req, res, brut)) return
+  if (departs.traiter(req, res, brut)) return
   const entree = blocs.length ? JSON.parse(brut.toString('utf8')) : {}
   res.setHeader('Content-Type', 'application/json')
   const url = new URL(req.url, 'http://127.0.0.1'),
@@ -465,6 +471,9 @@ const api = createServer(async (req, res) => {
       '/rest/v1/rpc/dossiers_relances_epuisees',
       '/rest/v1/rpc/journal_de_mon_agence',
       '/rest/v1/rpc/mon_tarif_paiement',
+      // Aucune candidature hors de son parcours : ni garantie declaree, ni lien (0112).
+      '/rest/v1/rpc/candidatures_des_dossiers',
+      '/rest/v1/rpc/dossiers_a_garantie_declaree',
       // Agence sans connexion Apimo ni dossier relie : les deux lectures rendent vide.
       '/rest/v1/connexions_apimo',
       '/rest/v1/liens_apimo',
@@ -737,6 +746,8 @@ try {
               panneInterface = valeur
             },
             actes,
+            candidature,
+            departs,
           )
           await parcourirBrouillon(page, relais.site, moteur, largeur, {
             reinitialiser: () => {

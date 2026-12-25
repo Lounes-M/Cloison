@@ -1,18 +1,36 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { cautionnements as cautionnementsFr } from '@/lib/content/cautionnements'
+import { cautionnements as cautionnementsEn } from '@/lib/content/en/cautionnements'
 import { exportsRegistres as exportsRegistresFr } from '@/lib/content/exports-registres'
 import { exportsRegistres as exportsRegistresEn } from '@/lib/content/en/exports-registres'
 import { choisir } from '@/lib/i18n'
 import { useLangue } from '@/components/langue/LangueContexte'
 
-export function ExportRegistre({ registre }: { registre: 'archives' | 'reglements' | 'dossiers' }) {
+export function ExportRegistre({
+  registre,
+  filtre,
+}: {
+  registre: 'archives' | 'reglements' | 'dossiers' | 'cautionnements'
+  /** L'affichage a exporter, pour le registre des cautionnements (0111). */
+  filtre?: string
+}) {
   const langue = useLangue()
   const exportsRegistres = choisir(langue, exportsRegistresFr, exportsRegistresEn)
+  const cautionnements = choisir(langue, cautionnementsFr, cautionnementsEn).export
 
   const t =
     registre === 'dossiers'
       ? { ...exportsRegistres, ...exportsRegistres.dossiers }
-      : exportsRegistres
+      : registre === 'cautionnements'
+        ? {
+            ...exportsRegistres,
+            titre: cautionnements.titre,
+            aide: cautionnements.aide,
+            telecharger: cautionnements.telecharger,
+          }
+        : exportsRegistres
+  const adresse = `/espace/exports/${registre}${filtre ? `?filtre=${encodeURIComponent(filtre)}` : ''}`
   const [etat, afficher] = useState<'repos' | 'attente' | 'succes' | 'erreur' | 'limite'>('repos')
   const controleur = useRef<AbortController | null>(null)
   const objet = useRef<string | null>(null)
@@ -33,7 +51,7 @@ export function ExportRegistre({ registre }: { registre: 'archives' | 'reglement
     afficher('attente')
     let lecteur: ReadableStreamDefaultReader<Uint8Array> | undefined
     try {
-      const reponse = await fetch(`/espace/exports/${registre}`, {
+      const reponse = await fetch(adresse, {
         cache: 'no-store',
         redirect: 'error',
         signal,

@@ -1,4 +1,7 @@
 import { lireRelancesEpuisees } from '@/lib/agences/relances-epuisees'
+import { horsGarantiesDeclarees, lireGarantiesDeclarees } from '@/lib/agences/candidatures'
+import { candidatureComplete as candidatureCompleteFr } from '@/lib/content/candidature-complete'
+import { candidatureComplete as candidatureCompleteEn } from '@/lib/content/en/candidature-complete'
 import { interfaceEspace as interfaceEspaceFr } from '@/lib/content/interface'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
@@ -23,6 +26,8 @@ import {
 } from '@/lib/agences/inactivite'
 import { PastillesSuivi } from '@/components/dossiers/PastillesSuivi'
 import { contexteAgence } from '@/lib/agences/contexte'
+import { cautionnements as cautionnementsFr } from '@/lib/content/cautionnements'
+import { cautionnements as cautionnementsEn } from '@/lib/content/en/cautionnements'
 import { collaborateurs as collaborateursFr } from '@/lib/content/collaborateurs'
 import { rattachement as textesRattachementFr } from '@/lib/content/rattachement'
 import {
@@ -112,9 +117,11 @@ export default async function PageEspace({
   const ratioDe = (ligne: Ligne) => ratioDansLangue(ligne, langue)
   const textesRattachement = choisir(langue, textesRattachementFr, textesRattachementEn)
   const collaborateurs = choisir(langue, collaborateursFr, collaborateursEn)
+  const cautionnements = choisir(langue, cautionnementsFr, cautionnementsEn)
   const statuts = choisir(langue, statutsFr, statutsEn)
   const interfaceEspace = choisir(langue, interfaceEspaceFr, interfaceEspaceEn)
   const tableau = choisir(langue, tableauFr, tableauEn)
+  const texteCandidature = choisir(langue, candidatureCompleteFr, candidatureCompleteEn).agence
   const texteColocation = choisir(langue, texteColocationFr, texteColocationEn)
   const activation = choisir(langue, activationFr, activationEn)
   const texteResponsables = choisir(langue, texteResponsablesFr, texteResponsablesEn)
@@ -195,6 +202,7 @@ export default async function PageEspace({
   const sansNouvelles = recherche.sans_nouvelles === '1'
   const sansGarant = recherche.sans_garant === '1'
   const relancesEpuisees = recherche.relances_epuisees === '1'
+  const garantieDeclaree = recherche.garantie_declaree === '1'
   const horizon = recherche.horizon === '7' || recherche.horizon === '30' ? recherche.horizon : ''
   // Une seule horloge pour les deux bornes ; les droits restent imposes par SQL.
   const bornes = bornesEcheance(horizon)
@@ -212,6 +220,7 @@ export default async function PageEspace({
     if (sansNouvelles) params.set('sans_nouvelles', '1')
     if (sansGarant) params.set('sans_garant', '1')
     if (relancesEpuisees) params.set('relances_epuisees', '1')
+    if (garantieDeclaree) params.set('garantie_declaree', '1')
     return `/espace?${params.toString()}` as const
   }
   let requete = supabase
@@ -229,11 +238,27 @@ export default async function PageEspace({
   if (nomRecherche) requete = requete.ilike('locataire_nom', motif(nomRecherche))
   if (etatRecherche) requete = requete.eq('statut', etatRecherche)
   if (remplacement) requete = requete.eq('remplacements.etat', 'fourni')
-  if (sansGarant) requete = requete.in('statut', [...STATUTS_EN_ATTENTE]).is('email_garant', null)
-  if (sansNouvelles)
+  // Les dossiers dont le locataire a declare une garantie d'organisme (0112) :
+  // cinq cents identifiants au plus, tous de l'agence. Ils n'attendent ni
+  // garant ni nouvelles, et sortent donc de ces deux filtres. Une panne, ou une
+  // base qui ne connait pas encore la fonction, et rien ne change ; seul le
+  // filtre qui les demande arrete alors la page.
+  const declares = await lireGarantiesDeclarees(supabase)
+  if (declares.panne && garantieDeclaree) throw new Error('Chargement du dossier indisponible.')
+  const declaresVus = new Set(declares.ids)
+  const horsDeclares = horsGarantiesDeclarees(declares.ids)
+  if (garantieDeclaree)
+    requete = requete.in('id', declares.ids.length ? declares.ids : [AUCUN_DOSSIER])
+  if (sansGarant) {
+    requete = requete.in('statut', [...STATUTS_EN_ATTENTE]).is('email_garant', null)
+    if (horsDeclares) requete = requete.not('id', 'in', horsDeclares)
+  }
+  if (sansNouvelles) {
     requete = requete
       .in('statut', [...STATUTS_EN_ATTENTE])
       .lt('activite_rappel_le', limiteSansNouvelles())
+    if (horsDeclares) requete = requete.not('id', 'in', horsDeclares)
+  }
   // La fonction rend au plus 500 identifiants, tous de l'agence (0077). Pour
   // le filtre, une panne arrete la page ; pour les pastilles, elle les tait.
   const epuises = await lireRelancesEpuisees(supabase)
@@ -268,6 +293,15 @@ export default async function PageEspace({
   const demandesEnAttente =
     !demandes.error && Number.isSafeInteger(demandes.data) ? Number(demandes.data) : 0
 
+  // Les cautionnements qui prennent fin dans les quatre-vingt-dix jours (0111).
+  // Un signal lui aussi : une base qui ne connait pas encore la fonction, ou
+  // une lecture en panne, et rien ne s'affiche.
+  const aSurveiller = verifiee
+    ? await supabase.rpc('cautionnements_a_surveiller')
+    : { data: 0, error: null }
+  const cautionnementsProches =
+    !aSurveiller.error && Number.isSafeInteger(aSurveiller.data) ? Number(aSurveiller.data) : 0
+
   const seuil = agence.seuilRatio.toLocaleString(locale(langue), { minimumFractionDigits: 2 })
 
   return (
@@ -292,6 +326,33 @@ export default async function PageEspace({
           {collaborateurs.demande.signal(demandesEnAttente)}{' '}
           <Link href="/espace/collaborateurs" className="underline underline-offset-4">
             {collaborateurs.demande.lien}
+          </Link>
+        </p>
+      ) : null}
+
+      {cautionnementsProches > 0 ? (
+        <p
+          role="status"
+          className="bg-sky outlined mt-6 rounded-xl px-4 py-3 text-[14px] font-semibold"
+        >
+          {cautionnements.rappelTableau(cautionnementsProches)}{' '}
+          <Link
+            href="/espace/cautionnements?filtre=fin_proche"
+            className="underline underline-offset-4"
+          >
+            {cautionnements.rappelLien}
+          </Link>
+        </p>
+      ) : null}
+
+      {declares.ids.length > 0 ? (
+        <p
+          role="status"
+          className="bg-sky outlined mt-6 rounded-xl px-4 py-3 text-[14px] font-semibold"
+        >
+          {texteCandidature.tableau.signal(declares.ids.length)}{' '}
+          <Link href="/espace?garantie_declaree=1" className="underline underline-offset-4">
+            {texteCandidature.tableau.lien(declares.ids.length)}
           </Link>
         </p>
       ) : null}
@@ -339,6 +400,7 @@ export default async function PageEspace({
             sansNouvelles,
             sansGarant,
             relancesEpuisees,
+            garantieDeclaree,
           ])}
           action="/espace"
           method="get"
@@ -375,7 +437,8 @@ export default async function PageEspace({
               remplacement ||
               sansNouvelles ||
               sansGarant ||
-              relancesEpuisees,
+              relancesEpuisees ||
+              garantieDeclaree,
             )}
             className="border-ink/15 border-t pt-2 sm:col-span-2"
           >
@@ -489,6 +552,16 @@ export default async function PageEspace({
                 />
                 {tableau.relancesEpuisees}
               </label>
+              <label className="flex items-start gap-3 text-sm font-semibold sm:col-span-2">
+                <input
+                  type="checkbox"
+                  name="garantie_declaree"
+                  value="1"
+                  defaultChecked={garantieDeclaree}
+                  className="mt-0.5 size-5 shrink-0"
+                />
+                {texteCandidature.tableau.filtre}
+              </label>
             </div>
           </details>
           <button type="submit" className="btn btn-principal">
@@ -504,6 +577,7 @@ export default async function PageEspace({
           sansNouvelles ||
           sansGarant ||
           relancesEpuisees ||
+          garantieDeclaree ||
           tri !== 'recent' ? (
             <Link href="/espace" className="lien-espace">
               {tableau.effacer}
@@ -524,6 +598,7 @@ export default async function PageEspace({
             sansNouvelles ||
             sansGarant ||
             relancesEpuisees ||
+            garantieDeclaree ||
             tri !== 'recent'
               ? tableau.aucunResultat
               : tableau.aucun}
@@ -567,7 +642,11 @@ export default async function PageEspace({
                           </Repere>
                           <PastillesSuivi
                             pastilles={pastillesDuDossier(
-                              { ...ligne, relances_epuisees: epuisesVus.has(ligne.id) },
+                              {
+                                ...ligne,
+                                relances_epuisees: epuisesVus.has(ligne.id),
+                                garantie_declaree: declaresVus.has(ligne.id),
+                              },
                               limiteInactivite,
                             )}
                           />
@@ -588,7 +667,11 @@ export default async function PageEspace({
                           {ratio ? (
                             `${ratio}×`
                           ) : (
-                            <span className="text-muted font-medium">{tableau.ratioAVenir}</span>
+                            <span className="text-muted font-medium">
+                              {declaresVus.has(ligne.id)
+                                ? texteCandidature.tableau.sansRatio
+                                : tableau.ratioAVenir}
+                            </span>
                           )}
                         </dd>
                       </div>
@@ -674,7 +757,11 @@ export default async function PageEspace({
                           </Repere>
                           <PastillesSuivi
                             pastilles={pastillesDuDossier(
-                              { ...ligne, relances_epuisees: epuisesVus.has(ligne.id) },
+                              {
+                                ...ligne,
+                                relances_epuisees: epuisesVus.has(ligne.id),
+                                garantie_declaree: declaresVus.has(ligne.id),
+                              },
                               limiteInactivite,
                             )}
                           />
@@ -689,7 +776,11 @@ export default async function PageEspace({
                           {ratio ? (
                             `${ratio}×`
                           ) : (
-                            <span className="text-muted font-medium">{tableau.ratioAVenir}</span>
+                            <span className="text-muted font-medium">
+                              {declaresVus.has(ligne.id)
+                                ? texteCandidature.tableau.sansRatio
+                                : tableau.ratioAVenir}
+                            </span>
                           )}
                         </td>
                         <td className="text-muted px-4 py-3 font-medium">

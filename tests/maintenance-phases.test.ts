@@ -11,6 +11,7 @@ const doubles = vi.hoisted(() => ({
   rappels: vi.fn(),
   fins: vi.fn(),
   delais: vi.fn(),
+  echeances: vi.fn(),
   veille: vi.fn(),
   rpc: vi.fn(),
 }))
@@ -21,6 +22,9 @@ vi.mock('@/lib/signature/acces-durable', () => ({ livrerAccesActes: doubles.acce
 vi.mock('@/lib/courriels/rappels', () => ({ preparerRappels: doubles.rappels }))
 vi.mock('@/lib/courriels/fin-dossier', () => ({ annoncerFinsDeDossier: doubles.fins }))
 vi.mock('@/lib/courriels/delais-agence', () => ({ alerterDelaisAgence: doubles.delais }))
+vi.mock('@/lib/courriels/echeances-cautionnement', () => ({
+  alerterEcheancesCautionnement: doubles.echeances,
+}))
 vi.mock('@/lib/courriels/file', () => ({ distribuerCourriels: doubles.courriels }))
 vi.mock('@/lib/exploitation/purge', () => ({ purgerCoffres: doubles.purge }))
 vi.mock('@/lib/exploitation/veille-planificateurs', () => ({
@@ -44,6 +48,7 @@ beforeEach(() => {
   doubles.rappels.mockResolvedValue({ echecs: 0 })
   doubles.fins.mockResolvedValue({ echecs: 0 })
   doubles.delais.mockResolvedValue({ echecs: 0 })
+  doubles.echeances.mockResolvedValue({ echecs: 0 })
   doubles.veille.mockResolvedValue({ echecs: 0 })
 })
 afterEach(() => {
@@ -274,6 +279,38 @@ test('une panne des alertes de délai se voit sans arrêter les courriels', asyn
   expect((await resultat.json()).notifications.echecs).toBe(1)
   expect(doubles.courriels).toHaveBeenCalledOnce()
   expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toMatch(/ADRESSE_PRIVEE/)
+})
+
+test("une panne des alertes d'echeance de cautionnement se voit sans arreter les courriels", async () => {
+  doubles.echeances.mockRejectedValue(new Error('ADRESSE_PRIVEE'))
+  const resultat = await GET(requete())
+  expect(resultat.status).toBe(503)
+  expect((await resultat.json()).notifications.echecs).toBe(1)
+  expect(doubles.delais).toHaveBeenCalledOnce()
+  expect(doubles.courriels).toHaveBeenCalledOnce()
+  expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toMatch(/ADRESSE_PRIVEE/)
+})
+
+test("les alertes d'echeance de cautionnement partent apres les alertes de delai, dans le meme budget", async () => {
+  const signaux: AbortSignal[] = []
+  doubles.client.mockImplementation(async (signal: AbortSignal) => {
+    signaux.push(signal)
+    return { rpc: doubles.rpc }
+  })
+  doubles.echeances.mockResolvedValue({ echecs: 2 })
+  const resultat = await GET(requete())
+  expect(resultat.status).toBe(503)
+  expect((await resultat.json()).notifications.echecs).toBe(2)
+  expect(doubles.delais.mock.invocationCallOrder[0]).toBeLessThan(
+    doubles.echeances.mock.invocationCallOrder[0]!,
+  )
+  expect(doubles.echeances.mock.invocationCallOrder[0]).toBeLessThan(
+    doubles.courriels.mock.invocationCallOrder[0]!,
+  )
+  // Le meme signal que les rappels : la phase n'ajoute rien a la duree de la route.
+  expect(doubles.echeances.mock.calls[0]![1]).toBe(doubles.rappels.mock.calls[0]![1])
+  expect(doubles.echeances.mock.calls[0]![1]).toBe(doubles.delais.mock.calls[0]![1])
+  expect(signaux).toContain(doubles.echeances.mock.calls[0]![1])
 })
 
 test('la veille des planificateurs lit avant la purge et ses alertes partent avec les courriels', async () => {
