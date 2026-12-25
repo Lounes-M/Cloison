@@ -7,7 +7,8 @@ import { capaciteDepuisCookies, clientPorteurDeLien } from '@/lib/acces/session'
 import { candidature as candidatureFr } from '@/lib/content/candidature'
 import { prevenirSiLeStatutAChange } from '@/lib/courriels/notifications'
 import { sessionPorteur as sessionPorteurFr } from '@/lib/content/session-porteur'
-import { codeDeCandidature } from '@/lib/validation/candidature'
+import { codeDeCandidature, origineDeCandidature } from '@/lib/validation/candidature'
+import { appelerCandidature } from './candidater'
 import { candidature as candidatureEn } from '@/lib/content/en/candidature'
 import { sessionPorteur as sessionPorteurEn } from '@/lib/content/en/session-porteur'
 import { choisir } from '@/lib/i18n'
@@ -39,13 +40,19 @@ export async function candidaterAuLogement(
   if (!formulaireDuDossier(donnees, porteur.capacite.dossierId)) {
     return { statut: 'erreur', message: sessionPorteur.autreDossier }
   }
-  const code = codeDeCandidature(String(donnees.get('code') ?? ''))
+  const saisie = String(donnees.get('code') ?? '')
+  const code = codeDeCandidature(saisie)
   if (!code) return { statut: 'erreur', message: candidature.espace.erreur }
   if (donnees.get('accord') !== 'on') {
     return { statut: 'erreur', message: candidature.espace.accord }
   }
   const db = clientPorteurDeLien(porteur.jeton)
-  const { data, error } = await db.rpc('candidater_au_logement', { le_code: code })
+  // Le lien colle depuis un QR code garde sa marque (0110).
+  const { data, error } = await appelerCandidature(
+    db,
+    { fonction: 'candidater_au_logement', arguments: { le_code: code } },
+    origineDeCandidature(saisie),
+  )
   if (error || typeof data !== 'string') {
     if (error) console.error('[candidature] rattachement refuse')
     return { statut: 'erreur', message: candidature.espace.erreur }

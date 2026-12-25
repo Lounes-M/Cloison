@@ -5,21 +5,30 @@ import { Icone } from '@/components/ui/Icone'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { accesActe } from '@/lib/signature/lecture'
+import { bauxDeLActe } from '@/lib/signature/bail'
+import { RemiseBail } from '@/components/dossiers/RemiseBail'
 import { ouvrirContexteActe } from '@/lib/signature/parcours'
 import { ValidationActe, RepriseActe } from '@/components/forms/FormulaireActe'
+import { CHEMIN_ESPACE_ACTE } from '@/lib/acces/acte'
+import { accesActe as accesActeFr } from '@/lib/content/acces-acte'
+import { accesActe as accesActeEn } from '@/lib/content/en/acces-acte'
 import { signature as tFr } from '@/lib/content/signature'
 import { signature as tEn } from '@/lib/content/en/signature'
-import { choisir, locale } from '@/lib/i18n'
+import { choisir, deuxPoints, locale } from '@/lib/i18n'
 import { langueEspace } from '@/lib/langue-espace'
 export async function DetailActe({ id, partie }: { id: string; partie: 'agence' | 'garant' }) {
   const langue = await langueEspace()
   const t = choisir(langue, tFr, tEn)
+  const { rappel } = choisir(langue, accesActeFr, accesActeEn)
 
   const acces = await accesActe(id, partie).catch(() => null)
   if (!acces) notFound()
   const { d, dossier } = acces
   const { cle, contexte } = ouvrirContexteActe(d)
   cle.fill(0)
+  // `null` tant que la base ne connait pas la remise du bail (avant la 0107) :
+  // le suivi s'affiche alors sans elle.
+  const baux = await bauxDeLActe(acces.db, id)
   // Quatre grands temps, pour situer l'acte d'un coup d'oeil : les etapes
   // techniques de l'envoi en signature sont regroupees dans le troisieme.
   const rangs: Record<string, number> = { preparation: 0, a_valider: 1, archive: 4 }
@@ -87,6 +96,34 @@ export async function DetailActe({ id, partie }: { id: string; partie: 'agence' 
           <dd className="mt-2 font-semibold tabular-nums">{contexte.telephone}</dd>
         </div>
       </dl>
+      {contexte.version !== 1 ? (
+        <section className="panneau-espace mt-6">
+          <h2 className="text-muted text-xs font-semibold">{t.validite.declarations}</h2>
+          <dl className="mt-3 grid gap-2 text-sm leading-relaxed">
+            {(['bailleur', 'couverture', 'locataire'] as const).map((cle) => (
+              <div key={cle}>
+                <dt className="inline font-semibold">
+                  {t.validite.resume[cle]}
+                  {deuxPoints(langue)}
+                </dt>
+                <dd className="inline">
+                  {(t.validite[cle] as Record<string, string>)[contexte.validite[cle]]}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-muted mt-3 text-sm">
+            {t.validite.declareLe}{' '}
+            {new Date(contexte.declare_le).toLocaleDateString(locale(langue), {
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+              // Un instant, pas une date : il se lit a l'heure de Paris, pas a celle du serveur.
+              timeZone: 'Europe/Paris',
+            })}
+          </p>
+        </section>
+      ) : null}
       <ul aria-label={t.documents} className="mt-6 grid gap-3 sm:grid-cols-2">
         {d.fichiers
           .filter((f) => f.confirme && (f.nature === 'projet' || d.acte.etape === 'archive'))
@@ -102,6 +139,16 @@ export async function DetailActe({ id, partie }: { id: string; partie: 'agence' 
             </li>
           ))}
       </ul>
+      {baux ? (
+        <RemiseBail
+          id={id}
+          partie={partie}
+          langue={langue}
+          baux={baux}
+          etape={d.acte.etape}
+          attendu={d.acte.bail_attendu === true}
+        />
+      ) : null}
       {partie === 'garant' && dossier && d.acte.etape === 'a_valider' ? (
         <div className="panneau-espace mt-8">
           <p>{t.garant}</p>
@@ -119,6 +166,21 @@ export async function DetailActe({ id, partie }: { id: string; partie: 'agence' 
           })}
         </p>
         <p className="mt-2">{t.conserve}</p>
+        {/* Le lien de garant s'eteint avec le dossier, l'acte reste conserve :
+            la porte qui le rouvrira se dit tant que le garant est encore la. */}
+        {partie === 'garant' && d.acte.etape === 'archive' ? (
+          <>
+            <p className="mt-2">{rappel.texte}</p>
+            <p>
+              <Link
+                href={CHEMIN_ESPACE_ACTE}
+                className="text-cobalt inline-flex min-h-[44px] items-center font-bold underline underline-offset-2"
+              >
+                {rappel.lien}
+              </Link>
+            </p>
+          </>
+        ) : null}
       </div>
     </div>
   )

@@ -11,4 +11,5 @@ export const titres = {
   locataire: 'Ton dossier',
   garant: 'Votre dépôt',
   remise: 'Vos données personnelles',
+  monActe: 'Retrouver mon acte',
 } as const

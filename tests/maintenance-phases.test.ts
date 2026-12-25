@@ -7,6 +7,7 @@ const doubles = vi.hoisted(() => ({
   courriels: vi.fn(),
   purge: vi.fn(),
   liens: vi.fn(),
+  acces: vi.fn(),
   rappels: vi.fn(),
   fins: vi.fn(),
   delais: vi.fn(),
@@ -16,6 +17,7 @@ const doubles = vi.hoisted(() => ({
 vi.mock('@/lib/acces/serveur', () => ({ clientServeur: doubles.client }))
 vi.mock('@/lib/courriels/notifications', () => ({ livrerNotifications: doubles.notifications }))
 vi.mock('@/lib/courriels/livraison-liens', () => ({ livrerLiens: doubles.liens }))
+vi.mock('@/lib/signature/acces-durable', () => ({ livrerAccesActes: doubles.acces }))
 vi.mock('@/lib/courriels/rappels', () => ({ preparerRappels: doubles.rappels }))
 vi.mock('@/lib/courriels/fin-dossier', () => ({ annoncerFinsDeDossier: doubles.fins }))
 vi.mock('@/lib/courriels/delais-agence', () => ({ alerterDelaisAgence: doubles.delais }))
@@ -38,6 +40,7 @@ beforeEach(() => {
   doubles.courriels.mockResolvedValue({ traites: 2, echecs: 0 })
   doubles.purge.mockResolvedValue({ traites: 3, echecs: 0 })
   doubles.liens.mockResolvedValue({ echecs: 0 })
+  doubles.acces.mockResolvedValue({ echecs: 0 })
   doubles.rappels.mockResolvedValue({ echecs: 0 })
   doubles.fins.mockResolvedValue({ echecs: 0 })
   doubles.delais.mockResolvedValue({ echecs: 0 })
@@ -168,6 +171,57 @@ test('une panne de preparation des liens laisse les autres phases fonctionner', 
   expect(doubles.notifications).toHaveBeenCalledOnce()
   expect(doubles.courriels).toHaveBeenCalledOnce()
   expect(doubles.purge).toHaveBeenCalledOnce()
+})
+
+test('les liens d acces a l acte reprennent apres les liens de dossier, dans le meme budget', async () => {
+  const resultat = await GET(requete())
+  expect(resultat.status).toBe(200)
+  expect(doubles.acces).toHaveBeenCalledOnce()
+  // Tous les acces en attente, sous le budget que les liens de dossier ont deja entame.
+  const [, id, budget] = doubles.acces.mock.calls[0]!
+  expect(id).toBeUndefined()
+  expect(budget).toBeInstanceOf(AbortSignal)
+  expect(budget).toBe(doubles.liens.mock.calls[0]![2])
+  expect(doubles.liens.mock.invocationCallOrder[0]).toBeLessThan(
+    doubles.acces.mock.invocationCallOrder[0]!,
+  )
+  expect(doubles.acces.mock.invocationCallOrder[0]).toBeLessThan(
+    doubles.courriels.mock.invocationCallOrder[0]!,
+  )
+})
+
+test.each([
+  [
+    'une panne',
+    () => doubles.acces.mockRejectedValue(new Error('ADRESSE_PRIVEE secret-fictif')),
+    1,
+  ],
+  ['deux liens refuses', () => doubles.acces.mockResolvedValue({ echecs: 2 }), 2],
+  ['un compteur invalide', () => doubles.acces.mockResolvedValue({ echecs: -4 }), 1],
+])(
+  '%s a la reprise des liens d acte se voit sans arreter aucune phase',
+  async (_, preparer, attendus) => {
+    preparer()
+    const resultat = await GET(requete())
+    expect(resultat.status).toBe(503)
+    const bilan = await resultat.json()
+    expect(bilan.notifications.echecs).toBe(attendus)
+    expect(doubles.liens).toHaveBeenCalledOnce()
+    expect(doubles.notifications).toHaveBeenCalledOnce()
+    expect(doubles.courriels).toHaveBeenCalledOnce()
+    expect(doubles.purge).toHaveBeenCalledOnce()
+    // Une maintenance en echec ne se confirme pas.
+    expect(doubles.rpc).not.toHaveBeenCalled()
+    expect(JSON.stringify([bilan, vi.mocked(console.error).mock.calls])).not.toMatch(
+      /ADRESSE_PRIVEE|secret-fictif/,
+    )
+  },
+)
+
+test('une panne des liens de dossier n empeche pas la reprise des liens d acte', async () => {
+  doubles.liens.mockRejectedValue(new Error('ADRESSE_PRIVEE'))
+  expect((await GET(requete())).status).toBe(503)
+  expect(doubles.acces).toHaveBeenCalledOnce()
 })
 
 test('le jeton Supabase dedie peut lancer la maintenance', async () => {

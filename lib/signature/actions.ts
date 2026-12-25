@@ -3,6 +3,7 @@ import { verifierProjetActe } from './validation-projet'
 import { PAGES_ACTE_MAX, type PositionSignature } from './position'
 import { projetDepuisDossier } from '@/lib/acte/projet'
 import { MODELE_CAUTIONNEMENT } from '@/lib/acte/modele-cautionnement'
+import { interdictionCautionnement, lireDeclarations } from '@/lib/acte/validite'
 import { acte as acteFr } from '@/lib/content/acte'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
@@ -18,6 +19,9 @@ import { echeanceActe } from './echeance'
 import { configurationParcours } from './configuration-parcours'
 import { empreintePdf } from './archive-format'
 import { archiverFichier, ouvrirContexteActe } from './parcours'
+import { bauxDeLActe } from './bail'
+import { CHOIX_BAIL } from './bail-limites'
+import { prevenirGarant } from '@/lib/courriels/actes'
 import { contexteActe, dossierActe } from './parcours-types'
 import { acte as acteEn } from '@/lib/content/en/acte'
 import { signature as signatureEn } from '@/lib/content/en/signature'
@@ -45,6 +49,16 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
   try {
     const config = configurationParcours()
     if (!config) return { message: signature.indisponible }
+    // La loi interdit certains cautionnements : l'acte n'est pas prepare quand
+    // les declarations de l'agence en decrivent un (lib/acte/validite.ts).
+    const validite = lireDeclarations(form)
+    if (!validite) return { message: signature.validite.incomplete }
+    const interdit = interdictionCautionnement(validite)
+    if (interdit) return { message: signature.validite.refus[interdit] }
+    // L'agence dit si elle joint le bail avant la validation du garant (0107).
+    const bail = z.enum(CHOIX_BAIL).safeParse(form.get('bail'))
+    if (!bail.success) return { message: signature.bail.choix.manquant }
+    const bailAttendu = bail.data === 'maintenant'
     // Le projet vient soit du PDF de l'agence, soit du modele Cloison redige depuis le dossier.
     const modele = form.get('source') === 'modele'
     const champs = Object.fromEntries(form)
@@ -62,7 +76,7 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
     const [{ data: d, error: de }, { data: e, error: ee }] = await Promise.all([
       supabase
         .from('dossiers')
-        .select('id,email_garant,statut,expire_le,demonstration')
+        .select('id,reference,email_garant,statut,expire_le,demonstration')
         .eq('id', p.dossier)
         .maybeSingle(),
       supabase
@@ -84,11 +98,14 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
       throw new Error()
     let pdf: Buffer
     let position: PositionSignature
+    // La duree que l'acte enonce n'est connue que pour le modele Cloison.
+    let engagement: { jusqu_au: string | null } | null = null
     if (modele) {
       const projet = await projetDepuisDossier(supabase, p.dossier, form, utilisateur.agence.nom)
       if (!projet.ok) return { message: acte.refus[projet.motif] ?? signature.erreur }
       pdf = Buffer.from(projet.pdf)
       position = projet.signature
+      engagement = { jusqu_au: projet.jusquAu }
     } else {
       const s = saisie.parse(champs)
       pdf = Buffer.from(await (fichier as File).arrayBuffer())
@@ -101,7 +118,7 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
     }
     const id = randomUUID()
     const contexte = contexteActe.parse({
-      version: 1,
+      version: 3,
       id,
       dossier: p.dossier,
       prenom: e.prenom,
@@ -109,6 +126,9 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
       email: d.email_garant,
       telephone: p.telephone,
       ...position,
+      validite,
+      declare_le: new Date().toISOString(),
+      engagement,
     })
     cle = randomBytes(32)
     const expiration = echeanceActe(d.expire_le)
@@ -126,10 +146,38 @@ export async function preparerActe(_etat: EtatActe, form: FormData): Promise<Eta
     })
     if (r.error || r.data !== id) throw new Error()
     reserve = id
+    // L'annonce precede le depot du projet : le garant ne voit jamais un acte
+    // a valider dont le bail annonce ne serait pas encore attendu. Un bail
+    // remis plus tard se note aussi, sans rien conditionner : avant la 0107,
+    // la fonction manque et l'acte se prepare quand meme.
+    const annonce = await supabase.rpc('annoncer_bail_acte', { le_id: id, attendu: bailAttendu })
+    const annonceNotee = !annonce.error && annonce.data === true
     const signal = AbortSignal.timeout(25000)
-    await archiverFichier(await clientServeur(signal), id, 'projet', pdf, cle, signal)
+    const serveur = await clientServeur(signal)
+    await archiverFichier(serveur, id, 'projet', pdf, cle, signal)
+    // Sans bail a attendre, le garant apprend tout de suite que le projet est
+    // pret. Sinon, c'est le courriel de remise du bail qui le lui dira.
+    if (!bailAttendu || !annonceNotee)
+      await prevenirGarant(
+        serveur,
+        {
+          acte: id,
+          dossier: p.dossier,
+          email: contexte.email,
+          nature: 'pret',
+          ...(typeof d.reference === 'string' ? { reference: d.reference } : {}),
+        },
+        signal,
+      )
     revalidatePath(`/espace/dossiers/${p.dossier}`)
-    return { message: signature.succes, id }
+    return {
+      message: !bailAttendu
+        ? signature.succes
+        : annonceNotee
+          ? signature.bail.choix.succes
+          : signature.bail.choix.nonAnnonce,
+      id,
+    }
   } catch {
     return { message: signature.erreur, id: reserve }
   } finally {
@@ -157,6 +205,14 @@ export async function validerActe(_etat: EtatActe, form: FormData): Promise<Etat
     if (lecture.error) throw new Error()
     const d = dossierActe.parse(lecture.data)
     if (d.acte.id !== id || form.get('empreinte') !== d.demande.empreinte_acte) throw new Error()
+    if (decision === 'accepter') {
+      // La base refuse deja de valider sans le bail (0107) : ces lectures ne
+      // servent qu'a dire pourquoi au garant.
+      const baux = await bauxDeLActe(db, id)
+      if (baux?.some((b) => !b.ouvert_le)) return { message: signature.bail.aOuvrir }
+      if (baux?.length === 0 && d.acte.bail_attendu)
+        return { message: signature.bail.attenduGarant }
+    }
     const r = await db.rpc('valider_acte_signature', {
       le_id: id,
       empreinte: d.demande.empreinte_acte,
@@ -194,7 +250,24 @@ export async function reprendreDepotActe(_etat: EtatActe, form: FormData): Promi
     cle = ouvert.cle
     await verifierProjetActe(pdf, ouvert.contexte)
     const signal = AbortSignal.timeout(25000)
-    await archiverFichier(await clientServeur(signal), id, 'projet', pdf, cle, signal)
+    const serveur = await clientServeur(signal)
+    await archiverFichier(serveur, id, 'projet', pdf, cle, signal)
+    // Le projet n'est pret qu'ici, et le garant l'apprend. Seule exception :
+    // le bail annonce n'est pas encore la, et c'est l'avis de sa remise qui le
+    // previendra. Si le bail est deja remis, ou dans le doute, l'avis part.
+    const bailEnAttente =
+      d.acte.bail_attendu === true && (await bauxDeLActe(c.supabase, id))?.length === 0
+    if (!bailEnAttente)
+      await prevenirGarant(
+        serveur,
+        {
+          acte: id,
+          dossier: ouvert.contexte.dossier,
+          email: ouvert.contexte.email,
+          nature: 'pret',
+        },
+        signal,
+      )
     revalidatePath(`/espace/actes/${id}`)
     return { message: signature.succes, id }
   } catch {

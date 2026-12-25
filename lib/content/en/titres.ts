@@ -13,4 +13,5 @@ export const titres: Textes<typeof Fr> = {
   locataire: 'Your file',
   garant: 'Your upload',
   remise: 'Your personal data',
+  monActe: 'Find my deed',
 }

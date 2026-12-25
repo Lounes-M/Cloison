@@ -60,6 +60,7 @@ export const SEGMENTS_APPLICATIFS = [
   'lien',
   'lien-invalide',
   'remise-donnees',
+  'mon-acte',
   'exploitation',
 ] as const
 

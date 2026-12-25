@@ -48,6 +48,7 @@ const tutoie = (texte: string) => Boolean(texte.match(TUTOIEMENT) || texte.match
  * les branches propres au garant dans les modules partages avec le locataire.
  */
 const GARANT = [
+  'acces-acte',
   'brouillons',
   'conditions-engagement',
   'garant',
@@ -63,6 +64,7 @@ const BRANCHES_GARANT = [
   'continuite.continuite.garant.',
   'courriels.garant.',
   'courriels.cloture.garant.',
+  'courriels.actes.',
   'frise.frise.garant.',
   'information-collecte.informationCollecte.garant',
   'interface.interfaceEspace.roles[1]',

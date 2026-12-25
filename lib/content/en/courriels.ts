@@ -82,4 +82,27 @@ export const cloture: { [P in keyof typeof Fr.cloture]: { sujet: string; texte: 
   },
 }
 
+export const actes: { [P in keyof typeof Fr.actes]: { sujet: string; texte: string } } = {
+  pret: {
+    sujet: 'Your guarantee deed is ready to review',
+    texte:
+      'Your agency has prepared the draft guarantee deed. Come back to your space with the link you received, read the draft, then approve or reject it. Nothing is signed at this stage.',
+  },
+  bailAvantValidation: {
+    sujet: 'Your agency is handing you the lease',
+    texte:
+      'Your agency is handing you a copy of the lease, along with the draft guarantee deed. Come back to your space with the link you received: open the lease, keep a copy, then review the draft deed. You will be able to approve or reject it.',
+  },
+  bailRemis: {
+    sujet: 'Your agency is handing you the lease',
+    texte:
+      'Your agency is handing you a copy of the lease. Come back to your space with the link you received to open it and keep a copy.',
+  },
+  bailApresSignature: {
+    sujet: 'Your agency is handing you the lease',
+    texte:
+      'Your agency is handing you a copy of the lease. Come back to your space with the link you received to open it and keep a copy. If that link no longer opens, the page shown in its place offers to find your deed: the lease is there with it.',
+  },
+}
+
 export const pied = 'Cloison'

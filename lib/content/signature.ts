@@ -60,6 +60,107 @@ export const signature = {
   accepter: 'Valider pour signature',
   refuser: 'Refuser ce projet',
   conserve: 'L’acte et la preuve sont conservés séparément des justificatifs.',
+  validite: {
+    titre: 'Validité du cautionnement',
+    aide: 'La loi interdit de demander un cautionnement dans certains cas (article 22-1 de la loi du 6 juillet 1989). Vos réponses sont enregistrées avec l’acte. Cloison ne les vérifie pas.',
+    bailleur: {
+      question: 'Le bailleur est',
+      physique: 'une personne physique',
+      societe_familiale:
+        'une société civile constituée entre parents et alliés jusqu’au quatrième degré',
+      morale: 'une autre personne morale',
+    },
+    couverture: {
+      question:
+        'Pour ce logement, le bailleur a-t-il souscrit une assurance loyers impayés ou une autre garantie ?',
+      aucune: 'Non',
+      assurance: 'Oui',
+    },
+    locataire: {
+      question: 'Le locataire est',
+      autre: 'ni étudiant ni apprenti',
+      etudiant_non_boursier: 'étudiant, sans bourse de l’enseignement supérieur',
+      etudiant_boursier: 'étudiant boursier',
+      apprenti: 'apprenti',
+    },
+    aideLocataire: 'S’il est à la fois étudiant et apprenti, retenez sa situation d’étudiant.',
+    refus: {
+      assurance:
+        'Un bailleur couvert par une assurance ou une autre garantie ne peut pas demander de cautionnement, sauf si le logement est loué à un étudiant ou à un apprenti. L’acte serait nul : il n’est pas préparé.',
+      personne_morale:
+        'Un bailleur personne morale, hors société civile familiale, ne peut demander le cautionnement d’une personne physique que si le logement est loué à un étudiant non boursier. L’acte serait nul : il n’est pas préparé.',
+    },
+    incomplete: 'Répondez aux trois questions sur la validité du cautionnement.',
+    declarations: 'Déclarations de l’agence',
+    declareLe: 'Déclaré le',
+    resume: {
+      bailleur: 'Bailleur',
+      couverture: 'Assurance ou autre garantie du bailleur',
+      locataire: 'Locataire',
+    },
+  },
+  bail: {
+    choix: {
+      question: 'Le bail',
+      aide: 'La loi veut que le bailleur remette un exemplaire du bail à la caution, à peine de nullité du cautionnement (article 22-1 de la loi du 6 juillet 1989). Cloison enregistre cette remise et la date à laquelle le garant ouvre le fichier.',
+      maintenant:
+        'Je joins le bail juste après : le garant ne pourra valider l’acte qu’après l’avoir ouvert',
+      plus_tard: 'Le bail sera remis plus tard',
+      manquant: 'Indiquez si vous joignez le bail maintenant ou plus tard.',
+      succes:
+        'Projet enregistré. Joignez maintenant le bail depuis le suivi de l’acte : le garant ne pourra valider qu’après l’avoir ouvert.',
+      nonAnnonce:
+        'Projet enregistré, mais l’annonce du bail n’a pas pu être notée : le garant peut valider sans l’attendre. Annoncez le bail depuis le suivi de l’acte.',
+    },
+    titre: 'Remise du bail au garant',
+    aide: 'Déposez le contrat de location en PDF, 20 Mio au plus. Le garant l’ouvre depuis son espace ; Cloison enregistre la date de chaque ouverture et l’empreinte du fichier.',
+    aucun: 'Aucun bail n’a encore été remis au garant par Cloison.',
+    rappelLoi:
+      'La remise d’un exemplaire du bail à la caution est prescrite à peine de nullité du cautionnement.',
+    attendu:
+      'Bail annoncé : le garant ne peut pas valider l’acte tant que vous ne l’avez pas déposé.',
+    renoncer: 'Remettre le bail plus tard',
+    annoncer: 'Annoncer le bail avant la validation',
+    annonce: 'C’est noté : le garant validera après avoir ouvert le bail.',
+    renonce: 'C’est noté : le garant peut valider l’acte sans attendre le bail.',
+    fichier: 'Bail en PDF, 20 Mio maximum',
+    deposer: 'Déposer le bail',
+    lecture: 'Lecture du fichier…',
+    envoi: (fait: number, total: number) => `Envoi du bail : partie ${fait} sur ${total}…`,
+    verification: 'Vérification du fichier entier…',
+    succes: 'Bail déposé. Le garant est prévenu par courriel.',
+    succesSansCourriel:
+      'Bail déposé. Le courriel au garant n’a pas pu être programmé : prévenez-le vous-même.',
+    erreur:
+      'Le bail n’a pas pu être déposé. Réessayez avec le même fichier : l’envoi reprend là où il s’est arrêté.',
+    refus:
+      'Ce bail ne peut pas être déposé : ce fichier a déjà été remis, trois baux l’ont déjà été, ou l’acte est clos.',
+    pdfInvalide: 'Ce fichier n’est pas un PDF.',
+    tropGros: 'Ce fichier dépasse 20 Mio.',
+    limite: 'Trop de dépôts en peu de temps. Réessayez dans quelques minutes.',
+    indisponible: 'La remise du bail n’est pas encore disponible. Réessayez dans quelques minutes.',
+    liste: 'Baux remis',
+    depose: 'Déposé le',
+    ouvert: 'Ouvert par le garant le',
+    nonOuvert: 'Pas encore ouvert par le garant',
+    ouvertures: (nombre: number) =>
+      nombre > 1 ? `${nombre} ouvertures par le garant` : `${nombre} ouverture par le garant`,
+    empreinte: 'Empreinte SHA-256',
+    poids: 'Taille',
+    taille: (mio: string) => `${mio} Mio`,
+    consulter: (rang: number, total: number) =>
+      total > 1 ? `Télécharger le bail ${rang}` : 'Télécharger le bail',
+    attestation: 'Télécharger l’attestation de remise',
+    titreGarant: 'Le bail',
+    aideGarant:
+      'Votre agence vous remet ici un exemplaire du contrat de location. Ouvrez-le et gardez-en une copie : la date de chaque ouverture est enregistrée.',
+    aucunGarant: 'Votre agence ne vous a pas encore remis le bail par Cloison.',
+    attenduGarant:
+      'Votre agence a annoncé le bail. Vous pourrez valider l’acte après l’avoir ouvert ici.',
+    aOuvrir: 'Ouvrez d’abord le bail remis par votre agence, puis validez l’acte.',
+    ouvertGarant: 'Vous l’avez ouvert le',
+    nonOuvertGarant: 'Vous ne l’avez pas encore ouvert',
+  },
   sandbox: 'Environnement de test : aucune facturation agence ne sera créée.',
   archives: 'Actes et archives',
   modele: 'Modèle',

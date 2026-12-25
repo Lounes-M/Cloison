@@ -29,6 +29,7 @@ const ROLES_FIXTURE = [
   'serveur',
   'depot_piece',
   'archive_signature',
+  'porteur_acte',
 ]
 const CATALOGUES = {
   declencheurs: `select n.nspname,c.relname,t.tgname,t.tgenabled,pg_get_triggerdef(t.oid) as definition

@@ -9,6 +9,7 @@ import { porte as porteFr } from '@/lib/content/locataire'
 import { choisir, lien, type Langue } from '@/lib/i18n'
 import { ouvrirMonDossier, type EtatOuverture } from '@/lib/locataire/action-ouverture'
 import { cn } from '@/lib/utils'
+import type { OrigineCandidature } from '@/lib/validation/candidature'
 import { informationCollecte as collecteFr } from '@/lib/content/information-collecte'
 
 const ETAT_INITIAL: EtatOuverture = { statut: 'inactif' }
@@ -19,12 +20,16 @@ const ETAT_INITIAL: EtatOuverture = { statut: 'inactif' }
  * Aucune restriction de domaine ici, a l'inverse du formulaire agence : un
  * locataire a une adresse personnelle, et c'est normal. Depuis un lien de
  * candidature (0070), le code voyage en champ cache, avec l'accord explicite
- * de transmettre le dossier a l'agence nommee.
+ * de transmettre le dossier a l'agence nommee. L'origine du lien l'accompagne
+ * quand il vient d'un QR code (0110).
  */
 export function FormulaireOuverture({
   candidature,
   langue = 'fr',
-}: { candidature?: { code: string; agence: string }; langue?: Langue } = {}) {
+}: {
+  candidature?: { code: string; agence: string; origine?: OrigineCandidature | null }
+  langue?: Langue
+} = {}) {
   const porte = choisir(langue, porteFr, en.porte)
   const texteCandidature = choisir(langue, candidatureFr, candidatureEn)
   const informationCollecte = choisir(langue, collecteFr, en.informationCollecte)
@@ -110,6 +115,9 @@ export function FormulaireOuverture({
       {candidature ? (
         <div className="flex gap-3">
           <input type="hidden" name="candidature" value={candidature.code} />
+          {candidature.origine ? (
+            <input type="hidden" name="origine" value={candidature.origine} />
+          ) : null}
           <input
             id={idAccord}
             type="checkbox"

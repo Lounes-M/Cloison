@@ -13,6 +13,7 @@ import {
   type FichierActe,
 } from './archive-format'
 import { stockageActe } from './stockage-actes'
+import { indexerGarantActe } from './index-garants'
 
 export type BaseActes = Pick<SupabaseClient, 'rpc'>
 type Stockage = typeof stockageActe
@@ -177,6 +178,9 @@ export async function traiterActe(
         la_revision: d.demande.revision,
       })
       if (publication.error || publication.data !== true) throw new Error('Archive non publiee')
+      // L'acte archive devient retrouvable par l'adresse de son garant (0108).
+      // Une inscription manquee n'annule rien : le passage suivant la rattrape.
+      await indexerGarantActe(db, id, contexte.email)
     } finally {
       pieces.acte.pdf.fill(0)
       for (const preuve of pieces.preuves) preuve.pdf.fill(0)

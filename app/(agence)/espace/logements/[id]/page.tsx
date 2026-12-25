@@ -8,6 +8,7 @@ import { FormulaireColocation } from '@/components/forms/FormulaireColocation'
 import { FormulaireNouveauDossier } from '@/components/forms/FormulaireNouveauDossier'
 import { colocation as tColocFr } from '@/lib/content/colocation'
 import { colocation as tColocEn } from '@/lib/content/en/colocation'
+import { CodeQr } from '@/components/ui/CodeQr'
 import { EnteteEspace } from '@/components/ui/EnteteEspace'
 import { reglerLaCandidature } from '@/lib/agences/action-logements'
 import { contexteAgence } from '@/lib/agences/contexte'
@@ -16,6 +17,7 @@ import { statuts as statutsFr } from '@/lib/content/espace'
 import { logements as tFr } from '@/lib/content/logements'
 import { euros as eurosFr } from '@/lib/content/tarifs'
 import { site } from '@/lib/site'
+import { adresseCandidature } from '@/lib/validation/candidature'
 import { estUuidCanonique } from '@/lib/validation/uuid'
 import { Repere } from '@/components/ui/Repere'
 import { cn } from '@/lib/utils'
@@ -87,7 +89,14 @@ export default async function PageLogement({ params }: { params: Promise<{ id: s
   const seuil = c.agence.seuilRatio
   const fmt = (n: number) => n.toLocaleString(locale(langue), { minimumFractionDigits: 2 })
   const code = typeof logement.code_candidature === 'string' ? logement.code_candidature : null
-  const lienCandidature = code ? `${site.url}/candidater/${code}` : null
+  const lienCandidature = code ? adresseCandidature(site.url, code) : null
+  // Le QR code porte le meme lien, marque : la mesure du parcours compte a
+  // part les dossiers arrives par lui (0109, 0110). Une agence non verifiee
+  // n'en a pas : son lien ne repond a personne.
+  const lienDuCode =
+    code && c.agence.statut === 'verifiee'
+      ? adresseCandidature(site.url, code, { origine: 'fiche' })
+      : null
   const loyer =
     logement.loyer_cents == null
       ? ''
@@ -201,6 +210,46 @@ export default async function PageLogement({ params }: { params: Promise<{ id: s
                   sorte="message"
                 />
               </div>
+              {lienDuCode ? (
+                <>
+                  <h3 className="mt-6 text-[15px] font-bold">{tc.agence.qr.titre}</h3>
+                  <p className="text-muted mt-1 text-[13px] font-medium">{tc.agence.qr.aide}</p>
+                  <div className="mt-3 flex flex-wrap items-start gap-5">
+                    <CodeQr
+                      texte={lienDuCode}
+                      alt={tc.agence.qr.alt(String(logement.libelle))}
+                      className="border-ink/15 w-full max-w-[240px] rounded-xl border"
+                    />
+                    {/* Des liens simples : ces routes rendent un fichier, pas une page. */}
+                    <ul className="flex flex-col items-start gap-3">
+                      <li>
+                        <a
+                          href={`/espace/logements/${id}/fiche?langue=${langue}`}
+                          download
+                          className="lien-espace"
+                        >
+                          {tc.agence.qr.fiche}
+                        </a>
+                      </li>
+                      <li>
+                        <a
+                          href={`/espace/logements/${id}/fiche?langue=${langue === 'fr' ? 'en' : 'fr'}`}
+                          download
+                          className="lien-espace"
+                        >
+                          {tc.agence.qr.ficheAutre}
+                        </a>
+                      </li>
+                      <li>
+                        <a href={`/espace/logements/${id}/qr`} download className="lien-espace">
+                          {tc.agence.qr.image}
+                        </a>
+                      </li>
+                    </ul>
+                  </div>
+                  <p className="text-muted mt-3 text-[13px] font-medium">{tc.agence.qr.note}</p>
+                </>
+              ) : null}
               <p className="text-muted mt-2 text-[13px] font-medium">
                 {tc.agence.renouvelerAide} {tc.agence.archive}
               </p>

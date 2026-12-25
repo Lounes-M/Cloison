@@ -127,7 +127,7 @@ export const config = {
    * declaree dans `next.config.ts` : les faire passer par ici leur couterait
    * un rendu dynamique par page vue.
    *
-   * Les huit premiers motifs sont le miroir de `SEGMENTS_APPLICATIFS`. Le
+   * Les neuf premiers motifs sont le miroir de `SEGMENTS_APPLICATIFS`. Le
    * dernier est `motifProxyReste()`, dans `lib/securite/csp.ts` : toute autre
    * page qui n'est ni prerendue ni un fichier, donc les pages publiques
    * dynamiques et la 404. Next exige que cette liste soit ecrite en clair,
@@ -141,6 +141,7 @@ export const config = {
     '/lien/:path*',
     '/lien-invalide/:path*',
     '/remise-donnees/:path*',
+    '/mon-acte/:path*',
     '/exploitation/:path*',
     '/((?!api(?:/|$)|_next(?:/|$)|opengraph-image$|twitter-image$|.*\\.\\w+$|(?:accessibilite|agences|conditions|confidentialite|intelligence-artificielle|mentions-legales|questions|en|en/accessibilite|en/agences|en/conditions|en/confidentialite|en/intelligence-artificielle|en/mentions-legales|en/questions)?$).*)',
   ],

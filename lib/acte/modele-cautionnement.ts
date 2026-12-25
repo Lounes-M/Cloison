@@ -23,6 +23,14 @@ import { nombreEnLettres, verifierMention } from '@/lib/garant/mention'
 
 export const MODELE_CAUTIONNEMENT = 'cloison-cautionnement-2026-11'
 
+/**
+ * L'avant-dernier alinea de l'article 22-1 de la loi du 6 juillet 1989, tel
+ * que l'acte le reproduit. Exporte pour que l'espace du garant le cite mot
+ * pour mot quand il rappelle la duree de l'engagement, sans le reecrire.
+ */
+export const CITATION_RESILIATION =
+  '« Lorsque le cautionnement d’obligations résultant d’un contrat de location conclu en application du présent titre ne comporte aucune indication de durée ou lorsque la durée du cautionnement est stipulée indéterminée, la caution peut le résilier unilatéralement. La résiliation prend effet au terme du contrat de location, qu’il s’agisse du contrat initial ou d’un contrat reconduit ou renouvelé, au cours duquel le bailleur reçoit notification de la résiliation. »'
+
 const texte = (min: number, max: number) => z.string().trim().min(min).max(max)
 const jour = z.iso.date()
 const cents = z.number().int().positive().max(99_999_999_999)
@@ -275,11 +283,7 @@ export function redigerActe(entree: DonneesActe): ActeRedige {
       texte:
         'Je reconnais avoir pris connaissance de l’avant-dernier alinéa de l’article 22-1 de la loi du 6 juillet 1989, selon lequel :',
     },
-    {
-      type: 'citation',
-      texte:
-        '« Lorsque le cautionnement d’obligations résultant d’un contrat de location conclu en application du présent titre ne comporte aucune indication de durée ou lorsque la durée du cautionnement est stipulée indéterminée, la caution peut le résilier unilatéralement. La résiliation prend effet au terme du contrat de location, qu’il s’agisse du contrat initial ou d’un contrat reconduit ou renouvelé, au cours duquel le bailleur reçoit notification de la résiliation. »',
-    },
+    { type: 'citation', texte: CITATION_RESILIATION },
     {
       type: 'paragraphe',
       texte:
