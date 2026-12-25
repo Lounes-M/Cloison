@@ -168,18 +168,33 @@ export async function parcourirCandidature(page, site, id, moteur, largeur, fixt
   await contexte.addCookies([{ name: 'cloison_capacite', value: jwt, url: site, httpOnly: true }])
   // DossierFacile n'est jamais joint. Un navigateur pilote ne laisse pas
   // intercepter le renvoi d'une requete : c'est donc la reponse de la route
-  // qui est lue, avant que le navigateur ne la suive.
+  // qui est lue, sans que le navigateur la recoive. WebKit refuse en outre
+  // qu'une reponse rendue par le pilote porte un renvoi : pour suivre un
+  // renvoi qui reste sur le site, la page rendue y mene d'elle-meme.
   const chemin = `/espace/dossiers/${id}/dossierfacile`
+  const pageRendue = (titre, entete = '') =>
+    `<!doctype html><html lang="fr"><head>${entete}<title>${titre}</title></head><body><h1>${titre}</h1></body></html>`
   const cliquer = async (lien, suivre) => {
     let renvoi = null
     await page.route(`**${chemin}`, async (route) => {
       const reponse = await route.fetch({ maxRedirects: 0 })
       renvoi = { statut: reponse.status(), entetes: reponse.headers() }
-      if (suivre) return route.fulfill({ response: reponse })
+      const destination = renvoi.entetes.location
+      const cible = destination ? new URL(destination, site + chemin) : null
+      // Ni une reponse sans renvoi, ni un renvoi hors du site ne se suivent.
+      const suivi =
+        suivre &&
+        [301, 302, 303, 307, 308].includes(renvoi.statut) &&
+        cible?.origin === new URL(site).origin
       return route.fulfill({
         status: 200,
         contentType: 'text/html; charset=utf-8',
-        body: '<!doctype html><html lang="fr"><head><title>DossierFacile fictif</title></head><body><h1>DossierFacile fictif</h1></body></html>',
+        body: suivi
+          ? pageRendue(
+              'Renvoi suivi',
+              `<meta http-equiv="refresh" content="0;url=${cible.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}">`,
+            )
+          : pageRendue('DossierFacile fictif'),
       })
     })
     try {
