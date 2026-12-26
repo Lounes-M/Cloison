@@ -120,10 +120,14 @@ jobs:
           echo "verifications: $VERIFICATIONS, tests: $TESTS"
           test "$VERIFICATIONS" = success && test "$TESTS" = success
 
+  # Vingt a vingt-deux minutes depuis la troisieme vague de nouveautes, douze
+  # avant elle : chaque parcours se joue a trois largeurs dans trois moteurs.
+  # La limite reste au double de la duree ordinaire. C'est assez pour une
+  # machine lente, et assez peu pour couper un navigateur qui ne repond plus.
   interface:
     name: Interface Chromium Firefox WebKit
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
