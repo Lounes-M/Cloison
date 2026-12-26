@@ -35,6 +35,45 @@ test('le schema reconstruit correspond a la reference locale approuvee', async (
   await db.exec('set local role serveur')
   expect(schemaConforme(await lire(), reference)).toBe(true)
 })
+// Une contrainte dont PostgreSQL range autrement le texte quand il relit sa
+// propre definition (un BETWEEN en tete d'un AND, par exemple) ne sort pas a
+// l'identique d'une sauvegarde restauree : le controle natif
+// scripts/verifier-restauration-postgres.mjs la refuse, mais seulement dans
+// l'integration continue. Cet essai la refuse ici, en reposant chaque
+// contrainte de verification sur une copie de sa table.
+test('chaque contrainte de verification se relit a l identique', async () => {
+  const { rows } = await db.query<{ table: string; nom: string; definition: string }>(
+    `select c.relname as "table", k.conname as nom, pg_get_constraintdef(k.oid) as definition
+       from pg_constraint k
+       join pg_class c on c.oid = k.conrelid
+       join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and k.contype = 'c'
+      order by 1, 2`,
+  )
+  expect(rows.length).toBeGreaterThan(200)
+  const parTable = new Map<string, { nom: string; definition: string }[]>()
+  for (const { table, nom, definition } of rows)
+    parTable.set(table, [...(parTable.get(table) ?? []), { nom, definition }])
+  const instables: string[] = []
+  for (const [table, contraintes] of parTable) {
+    await db.exec(
+      `create table public.zz_relecture (like public."${table}");
+       alter table public.zz_relecture ${contraintes
+         .map(({ definition }, rang) => `add constraint zz_${rang} ${definition}`)
+         .join(', ')}`,
+    )
+    const relues = await db.query<{ nom: string; definition: string }>(
+      `select conname as nom, pg_get_constraintdef(oid) as definition from pg_constraint
+        where conrelid = 'public.zz_relecture'::regclass and contype = 'c'`,
+    )
+    await db.exec('drop table public.zz_relecture')
+    const relue = new Map(relues.rows.map((ligne) => [ligne.nom, ligne.definition]))
+    contraintes.forEach(({ nom, definition }, rang) => {
+      if (relue.get(`zz_${rang}`) !== definition) instables.push(`${table}.${nom}`)
+    })
+  }
+  expect(instables).toEqual([])
+})
 const alterations = [
   ['tables', 'alter table public.dossiers disable row level security'],
   ['fonctions', 'grant execute on function public.rapport_exploitation() to anon'],

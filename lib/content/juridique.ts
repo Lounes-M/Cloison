@@ -13,12 +13,12 @@
 
 import { prixActe, prixLocataire } from './tarifs'
 
-export const versionConditions = 'conditions-2026-11-23'
+export const versionConditions = 'conditions-2026-12-23'
 
 export const juridique = {
   aCompleter: 'À compléter',
   immatriculation: 'En cours d’immatriculation',
-  miseAJour: 'Dernière mise à jour : 17 décembre 2026.',
+  miseAJour: 'Dernière mise à jour : 23 décembre 2026.',
   navigation: 'Informations légales',
   liens: {
     mentions: { label: 'Mentions légales', href: '/mentions-legales' },
@@ -108,11 +108,21 @@ export const confidentialite = {
         // La candidature complete (migration 0112) : le lien DossierFacile et la garantie declaree.
         'Le locataire peut joindre à son dossier le lien de partage de son DossierFacile, le service public où il constitue son propre dossier de location. Cloison ne garde que ce lien, chiffré avant d’être enregistré : aucune pièce du locataire n’est copiée ni stockée ici. Seule l’agence rattachée au dossier peut l’ouvrir, sur le site de DossierFacile, auquel Cloison ne transmet rien. Chaque ouverture est comptée, et le locataire voit ce compte. Il peut remplacer ou retirer son lien. Le lien est effacé dès que le dossier est signé, refusé, clos ou confié à une autre agence, et au plus tard avec le dossier.',
         'Un locataire dont la garantie vient d’un organisme, et non d’une personne, peut le déclarer : Cloison enregistre le nom de l’organisme et la date, sans pièce ni numéro. C’est une déclaration, que Cloison ne vérifie pas. Seule l’agence rattachée au dossier la voit, et le locataire peut la retirer. Elle est effacée dès qu’un garant est désigné ou que le dossier n’est plus en cours, et au plus tard avec le dossier. Ce lien et cette déclaration sont facultatifs : ils font partie du dossier que le locataire transmet à l’agence, à sa demande.',
+        // Inviter mon agence (migration 0114) : la designation, le courriel unique et le refus.
+        'Le locataire dont l’agence n’est pas encore sur Cloison peut l’inviter, en la désignant par son domaine professionnel ou par son adresse e-mail. Cloison garde cette désignation avec le dossier, le temps de l’invitation, et le locataire peut la retirer. Rien du dossier n’est visible de cette agence tant que Cloison ne l’a pas vérifiée : le dossier lui est alors rattaché, comme le locataire l’a autorisé.',
+        'À la demande du locataire, Cloison écrit une fois à l’agence invitée, sans relance, à l’adresse qui la désigne ou à celle que le locataire indique dans son domaine. Ce courriel lui donne l’adresse e-mail du locataire, pour qu’elle sache qui l’invite, et rien de son dossier. Une adresse indiquée pour ce seul envoi n’est conservée chez Cloison que chiffrée, le temps de l’envoi. Cloison garde ensuite des empreintes de l’adresse et de son domaine, calculées avec une clé secrète, pour ne pas écrire deux fois à la même adresse ni trop souvent à une même agence. Le destinataire peut refuser toute nouvelle invitation depuis ce courriel : Cloison garde alors une empreinte de son adresse, qui ne sert qu’à ne plus lui écrire.',
+        // Candidater ailleurs (migration 0115) : la recherche du locataire, la demande faite au garant et sa reponse.
+        'Le locataire peut ouvrir, depuis son dossier, une nouvelle candidature pour une autre agence ou un autre logement. Cloison garde alors le lien entre ses candidatures : lesquelles vont ensemble, quand chacune a été ouverte et depuis laquelle. Ce lien lui sert à passer de l’une à l’autre et à ne régler qu’une fois. Aucune agence ne voit les autres candidatures : chacune ne connaît que le dossier qui lui est adressé.',
+        'Pour une nouvelle candidature, le locataire peut demander à son garant de présenter son dossier à la nouvelle agence : l’adresse e-mail du garant y figure dès cette demande, comme lorsqu’un locataire désigne son garant. Le garant reçoit une demande qui nomme cette agence et y répond lui-même, depuis son espace. S’il accepte, ses pièces sont copiées dans la nouvelle candidature et chiffrées à nouveau, sous la clé de celle-ci : la nouvelle agence les consulte comme celles de tout dossier, en images filigranées, et chaque ouverture est inscrite au journal. Seules les pièces sont copiées : le garant déclare ses revenus et écrit sa mention pour chaque bail. S’il refuse, rien n’est copié, son adresse est retirée de la nouvelle candidature et le locataire en est prévenu, sans motif.',
+        'Cloison enregistre la réponse du garant, agence par agence : son accord ou son refus, sa date, la version du texte qu’il a approuvé et le bilan de la copie. Pour chaque pièce copiée, Cloison garde aussi la pièce dont elle vient, la date de son dépôt et une empreinte de son contenu : seul le garant les lit. Chaque pièce déchiffrée pour cette copie est inscrite au journal de la candidature d’où elle vient, comme une ouverture par le garant.',
+        // L'accord du bailleur par lien (migration 0117) : ce que le bailleur lit, et ce qui est garde de lui.
+        'L’agence peut envoyer au bailleur du logement un lien vers la synthèse d’un dossier complet. Cette synthèse donne le nom du locataire et celui du garant, le loyer, l’étendue de l’engagement du garant, sa solvabilité sous la forme d’un ratio rapporté au loyer, l’état de l’examen des pièces par l’agence et celui de l’acte. Elle ne contient aucun justificatif ni aucun montant de revenu. Le bailleur ne la lit qu’après l’avoir demandée sur la page de son lien, et chaque affichage est inscrit au journal du dossier, que le garant peut lire.',
+        'Bailleur : l’adresse e-mail que l’agence indique pour lui écrire, la date de chaque affichage de la synthèse et sa réponse, c’est-à-dire son accord ou sa demande d’en parler avec l’agence. Cloison ne conserve pas son adresse : elle n’est gardée que chiffrée, le temps que le courriel parte, et il n’en reste ensuite qu’une forme masquée, sa première lettre et son domaine, que l’agence relit dans le dossier. Avec un accord, Cloison garde la synthèse telle que le bailleur l’a acceptée. Cette réponse est donnée depuis un lien envoyé à une adresse : ce n’est pas une signature.',
         'Agence : adresse e-mail professionnelle de chaque collaborateur, rôle dans l’agence, et pour la vérification de l’agence, son SIREN et son numéro de carte professionnelle.',
         'Pour tous : la langue choisie, français ou anglais, pour afficher votre espace et vous écrire dans cette langue.',
         'Pour tous : un journal des consultations (qui a ouvert quoi, et quand) et, contre les abus, des empreintes d’adresse IP et d’adresse e-mail calculées avec une clé secrète, sans l’adresse elle-même.',
-        // La mesure du parcours (migrations 0109, 0110 et 0112) : ce que le journal porte, et rien de plus.
-        'Pour mesurer comment le service fonctionne, Cloison tient un journal des étapes franchies par chaque dossier : création, garant désigné ou garantie d’organisme déclarée, dossier du locataire partagé, premier dépôt, dossier complet, décision de l’agence, acte préparé, validé, signé. Chaque ligne porte un identifiant tiré au hasard, l’agence et l’heure, sans les minutes : ni nom, ni adresse, ni montant, ni identifiant du dossier. Elle dit aussi qui a ouvert le dossier, l’agence ou le locataire, et par où il a rejoint l’agence : son domaine, le lien de candidature d’un logement ou le QR code de ce lien.',
+        // La mesure du parcours (migrations 0109, 0110, 0112 et 0114) : ce que le journal porte, et rien de plus.
+        'Pour mesurer comment le service fonctionne, Cloison tient un journal des étapes franchies par chaque dossier : création, agence invitée, garant désigné ou garantie d’organisme déclarée, dossier du locataire partagé, premier dépôt, dossier complet, décision de l’agence, acte préparé, validé, signé. Chaque ligne porte un identifiant tiré au hasard, l’agence et l’heure, sans les minutes : ni nom, ni adresse, ni montant, ni identifiant du dossier. Elle dit aussi qui a ouvert le dossier, l’agence ou le locataire, et par où il a rejoint l’agence : son domaine, le lien de candidature d’un logement, le QR code de ce lien ou une invitation. Quand la personne qui ouvre un lien d’invitation indique qu’elle loue sans agence, ce journal le compte une fois pour le dossier, sans rien enregistrer sur elle.',
         'Aucune donnée de santé, d’opinion ou biométrique n’est demandée. La pièce d’identité n’est ni lue automatiquement ni comparée à un visage.',
       ],
     },
@@ -121,6 +131,9 @@ export const confidentialite = {
       titre: 'Pourquoi, et sur quelle base',
       paragraphes: [
         'Constituer un dossier de garantie locative à la demande du locataire et le transmettre à l’agence qu’il a choisie : mesures précontractuelles prises à sa demande. Pour le garant, qui dépose lui-même ses pièces : intérêt légitime de l’agence à vérifier la garantie qui lui est proposée.',
+        'Écrire une fois à l’agence qu’un locataire invite, pour qu’elle puisse recevoir son dossier : intérêt légitime du locataire et de Cloison. Ce courriel s’adresse à un professionnel, au sujet de son activité, et son destinataire peut refuser toute nouvelle invitation : Cloison ne garde alors que ce qu’il faut pour respecter ce refus.',
+        'Présenter à une autre agence le dossier d’un garant, quand le locataire candidate ailleurs : même base que pour tout dossier, l’intérêt légitime de cette agence à vérifier la garantie qui lui est proposée. La copie n’a lieu qu’avec l’accord du garant, donné pour cette agence et enregistré. Son refus ne change rien à ses autres dossiers.',
+        'Présenter au bailleur la synthèse d’un dossier et recueillir sa réponse : intérêt légitime de l’agence, qui loue pour son compte, et du bailleur, avec qui le bail se conclut et envers qui le garant s’engage. La synthèse se limite à ce qu’il faut pour cette décision. Les données du bailleur sont traitées pour lui écrire et pour transmettre sa réponse à l’agence, sur la même base.',
         'Fournir l’espace agence et facturer le service : exécution du contrat avec l’agence.',
         'Encaisser le paiement du locataire et tenir la comptabilité : exécution du contrat et obligations légales.',
         'Sécuriser le service, limiter les abus et garder la trace des consultations : intérêt légitime de Cloison et des personnes dont les pièces sont protégées.',
@@ -133,6 +146,9 @@ export const confidentialite = {
       paragraphes: [
         'Le locataire ne voit jamais les pièces, le revenu ni le ratio du garant : la base de données le refuse, pas seulement l’écran.',
         'L’agence rattachée au dossier consulte les pièces sous forme d’images, filigranées au nom de la personne qui les ouvre. Chaque ouverture est inscrite au journal, que le garant peut lire. L’agence ne reçoit jamais le fichier d’origine.',
+        'Une agence invitée par un locataire ne voit rien du dossier avant d’être vérifiée. L’équipe de Cloison voit quelles agences sont invitées, et par combien de dossiers, pour traiter leur inscription : l’adresse d’une agence qui n’a pas encore de compte lui est masquée.',
+        'Quand un locataire candidate auprès de plusieurs agences, chacune ne voit que son propre dossier : ni les autres candidatures, ni les autres agences. Les pièces d’un garant ne sont présentées à une autre agence que s’il l’accepte ou les y dépose lui-même, agence par agence.',
+        'Le bailleur à qui l’agence envoie un lien ne voit que la synthèse du dossier : ni les pièces, ni le revenu du garant, ni le journal. Le lien part dans un courriel de Cloison, à l’adresse que l’agence indique : l’agence ne le détient pas, et elle peut le retirer. La réponse du bailleur n’est transmise qu’à l’agence : ni le locataire ni le garant ne la voient ici. Le garant lit dans son historique qu’un lien a été envoyé au bailleur, et quand la synthèse a été affichée.',
         'Les pièces sont chiffrées avant d’être stockées. La clé qui les protège est conservée chez un autre hébergeur que les pièces elles-mêmes.',
         'Les équipes de Cloison n’ouvrent une pièce que pour répondre à une demande d’exercice de vos droits ou à une obligation légale.',
       ],
@@ -144,6 +160,9 @@ export const confidentialite = {
         'Un dossier sans pièce est effacé 30 jours après son ouverture. Un dossier avec pièces est effacé trois mois après son ouverture : pièces, clés de chiffrement, engagements et journal des consultations disparaissent ensemble.',
         'Un lien d’accès au dossier vaut sept jours au plus, dans la limite de la durée du dossier, et le renvoyer révoque le précédent. Un brouillon d’engagement est conservé sept jours au plus.',
         'L’historique des changements d’accès dans une agence est conservé 90 jours. Les empreintes utilisées contre les abus ne durent que le temps de leur fenêtre, d’une heure au plus. Une demande de démonstration envoyée par une agence est effacée douze mois au plus après son envoi.',
+        'L’invitation d’une agence est effacée dès que le dossier rejoint une agence, que le locataire la retire ou que le dossier n’est plus en cours, et au plus tard avec le dossier. Les empreintes gardées après un courriel d’invitation sont effacées au bout de trente jours. L’empreinte d’une adresse qui a refusé toute invitation est conservée sans limite de durée : c’est elle qui permet de ne plus lui écrire.',
+        'Le lien entre les candidatures d’un locataire est effacé avec chacune d’elles et disparaît avec la dernière. Une demande de présentation restée sans réponse est effacée si le locataire la retire ou change de garant. La réponse du garant, accord ou refus, est conservée avec la candidature à laquelle elle répond et effacée avec elle. Ni ce lien ni cette réponse ne survivent au dossier, même quand un acte signé est conservé plus longtemps.',
+        'Un lien envoyé au bailleur vaut sept jours au plus, dans la limite de la durée du dossier, et l’agence peut le retirer avant. La synthèse reste affichée trente minutes après chaque demande du bailleur. Le lien, le décompte de ses affichages et la réponse du bailleur sont conservés avec le dossier et effacés avec lui, même quand un acte signé est conservé plus longtemps. Ils sont effacés aussi quand le dossier est confié à une autre agence : seules restent alors, dans l’historique du dossier, la mention de l’envoi et celle de chaque affichage.',
         'Le journal des étapes est détaché du dossier quand celui-ci est effacé : il ne reste que l’étape, l’agence et l’heure. Ces lignes sont effacées au bout de vingt-quatre mois.',
         'Les écritures comptables liées à un paiement sont conservées dix ans, comme l’exige la loi.',
       ],
@@ -160,8 +179,8 @@ export const confidentialite = {
       id: 'cookies',
       titre: 'Cookies et courriels',
       paragraphes: [
-        'Cloison ne dépose aucun cookie publicitaire, aucun cookie de mesure d’audience et aucun traceur tiers. Les seuls cookies utilisés sont strictement nécessaires au service : celui qui porte votre lien d’accès au dossier, celui qui porte le lien d’un garant vers son acte signé, celui qui maintient la session d’un collaborateur d’agence, et celui qui retient la langue choisie. Ils sont exemptés de consentement, ce qui explique l’absence de bandeau.',
-        'Les cookies d’accès au dossier et à l’acte signé durent sept jours au plus, celui de la langue un an. Vous pouvez les supprimer depuis votre navigateur : il faudra alors rouvrir votre lien ou vous reconnecter.',
+        'Cloison ne dépose aucun cookie publicitaire, aucun cookie de mesure d’audience et aucun traceur tiers. Les seuls cookies utilisés sont strictement nécessaires au service : celui qui porte votre lien d’accès au dossier, celui qui porte le lien d’un garant vers son acte signé, celui qui porte le lien envoyé à un bailleur, celui qui maintient la session d’un collaborateur d’agence, et celui qui retient la langue choisie. Ils sont exemptés de consentement, ce qui explique l’absence de bandeau.',
+        'Les cookies d’accès au dossier, à l’acte signé et au lien d’un bailleur durent sept jours au plus, celui de la langue un an. Vous pouvez les supprimer depuis votre navigateur : il faudra alors rouvrir votre lien ou vous reconnecter.',
         'Les courriels envoyés par Cloison ne contiennent ni image distante ni pixel de suivi : leur ouverture n’est signalée à personne. Cloison ne demande jamais de pièce ni de mot de passe par courriel.',
       ],
     },
@@ -188,10 +207,20 @@ export const confidentialite = {
     // Le code 2D-Doc de l’avis : lu au depot pour le garant (ADR 0031), verifie a la demande de l’agence (ADR 0021).
     codeAvis:
       'Quand un avis d’imposition est déposé, Cloison lit le code 2D-Doc que l’administration y imprime, pour dire aussitôt au garant sur quelle année de revenus porte l’avis. À la demande explicite de l’agence, Cloison vérifie aussi la signature de ce code et lui montre les valeurs signées, pour qu’elle les compare à l’avis : cette demande est inscrite au journal du dossier. Aucune IA n’intervient. Pour vérifier la signature, Cloison télécharge le certificat de l’administration auprès de l’organisme qui l’a délivré, en ne lui transmettant que la référence de ce certificat : rien de la personne ni du contenu de l’avis. Le résultat de ces lectures n’est pas enregistré dans le dossier et ne décide de rien.',
+    // Les deux indices sur un bulletin de paie (ADR 0039) : a la demande de l’agence, sans IA.
+    controleEmployeur:
+      'À la demande explicite d’une agence, Cloison peut interroger l’annuaire public des entreprises, un service de l’État, avec le numéro SIRET que l’agent lit sur un bulletin de paie et saisit lui-même. L’agence y lit ce que l’annuaire publie de cet employeur : sa dénomination, son état d’activité, sa date de création, son code d’activité et la commune de l’établissement. Seul ce numéro est transmis à l’annuaire : rien du garant ni de la pièce. La demande est inscrite au journal du dossier. Ni le numéro, ni la réponse ne sont enregistrés, et ce contrôle ne décide de rien.',
+    proprietesPdf:
+      'À la demande explicite d’une agence, Cloison peut lire les propriétés du fichier d’un bulletin de paie déposé en PDF : le logiciel qui l’a produit, ses dates de création et de modification, le nombre de ses enregistrements et la présence d’une signature électronique. L’agence apprend « PDF d’origine » ou « non vérifiable », avec ce que le fichier déclare de lui-même, et rien de plus. Aucune IA n’intervient et la pièce n’est envoyée à aucun destinataire de plus : la lecture se fait là où les pièces sont déjà vérifiées et converties en images. La demande est inscrite au journal du dossier. Le résultat n’est pas enregistré et ne décide de rien.',
     lectureGarant:
       'À votre demande explicite, une IA accessible par OpenRouter peut lire vos bulletins de paie et votre attestation de pension pour vous proposer un revenu net mensuel. Seuls le mois et le montant net payé sont extraits, sans conservation par le fournisseur. La proposition n’est enregistrée que si vous la reportez et l’enregistrez vous-même. La pièce d’identité n’est jamais envoyée.',
     comparaisonAgence:
       'À la demande explicite d’une agence, une IA accessible par OpenRouter peut lire les bulletins de paie et l’attestation de pension du garant, sur une copie filigranée, pour comparer le revenu déclaré aux pièces. Seuls le mois et le montant net payé sont extraits, sans conservation par le fournisseur. Le résultat n’est pas enregistré et ne prend aucune décision. La pièce d’identité n’est jamais envoyée.',
+    // La facturation mensuelle des agences (migration 0116) : annoncee quand elle est ouverte.
+    facturationMensuelle: [
+      'Pour la facturation mensuelle des agences, Cloison enregistre les coordonnées de facturation de l’agence (raison sociale, adresse, numéro de TVA) et émet ses factures. Chaque facture désigne un acte par la date de sa signature et la référence du dossier, sans nommer le locataire ni le garant. Chaque facture, son prélèvement et un prélèvement refusé sont annoncés par courriel aux administrateurs de l’agence, quels que soient leurs réglages de notification ; la facture elle-même se télécharge depuis l’espace de l’agence. Les factures et leurs règlements sont conservés dix ans, comme l’exige la loi pour les pièces comptables ; l’historique des mandats est conservé avec eux.',
+      'Le mandat de prélèvement SEPA se signe sur une page de Stripe, qui reçoit l’IBAN de l’agence, le nom du titulaire du compte et l’adresse e-mail de l’administrateur qui signe, puis présente les prélèvements à la banque. Cloison ne reçoit jamais l’IBAN : il n’en garde que les quatre derniers caractères, le pays du compte, la référence du mandat et sa date. Quand un mandat est retiré ou remplacé, Cloison demande à Stripe de détacher le compte correspondant.',
+    ],
   },
   openRouter: {
     inactif:
@@ -226,6 +255,8 @@ export const conditions = {
       paragraphes: [
         'Vous obtenez un dossier valable trois mois à compter de son ouverture, dans lequel votre garant dépose ses pièces sans que vous les voyiez, et dont vous suivez l’avancement.',
         `Un dossier que vous ouvrez vous-même coûte ${prixLocataire}, une fois, payé par carte avant que le lien de votre garant parte. Un dossier ouvert par une agence ne vous coûte rien.`,
+        // Candidater ailleurs (migration 0115) : un seul paiement par recherche.
+        'Ce paiement vaut pour toute votre recherche : les candidatures que vous ouvrez ensuite depuis votre dossier, pour une autre agence ou un autre logement, ne vous coûtent rien de plus. Chaque candidature reste un dossier à part, valable trois mois à compter de sa propre ouverture.',
         'Vous fournissez une adresse e-mail à laquelle vous avez accès, désignez comme garant une personne qui a accepté de l’être et saisissez un loyer exact. Votre lien d’accès est personnel : ne le transmettez pas.',
       ],
     },
@@ -254,6 +285,12 @@ export const conditions = {
         `Consulter un dossier est gratuit. Chaque acte signé et archivé coûte ${prixActe}. Les collaborateurs sont illimités. Un collaborateur rejoint l’espace de l’agence avec une adresse de son domaine, après accord d’un administrateur. L’ouverture de dossiers réels suit la vérification du SIREN et de la carte professionnelle de l’agence.`,
         'L’agence ne consulte que les dossiers qui lui sont transmis, dans le cadre d’une location réelle, et ne diffuse pas les pièces. Le ratio affiché est calculé sur un revenu déclaré : la vérification des pièces lui revient.',
         'Cloison peut suspendre l’accès d’une agence en cas de consultation anormale, de diffusion de pièces ou de déclaration inexacte.',
+        // La facturation mensuelle (migration 0116). Ces deux paragraphes sont permanents :
+        // des conditions de reglement ne dependent pas d'un drapeau, et la version acceptee au
+        // paiement designe ainsi un seul texte. Les delais sont ceux de `cloturer_releves` et de
+        // `prelevements_a_presenter` ; les penalites, celles que la facture porte.
+        'Lorsque la facturation mensuelle est en service, les actes signés au cours d’un mois sont regroupés sur une facture émise au début du mois suivant, payable dans les trente jours de son émission, par prélèvement SEPA ou par carte. Un acte déjà réglé par carte y figure comme réglé. Si l’agence a signé un mandat de prélèvement, la facture est présentée au prélèvement au plus tôt cinq jours après son émission. Cloison l’annonce par courriel, avec le montant et la date, au moins deux jours avant de la présenter. L’agence peut retirer son mandat à tout moment depuis son espace ; un prélèvement déjà présenté suit son cours.',
+        'En cas de retard de paiement d’une facture, des pénalités sont exigibles sans rappel, au taux directeur de la Banque centrale européenne majoré de dix points, ainsi qu’une indemnité forfaitaire de 40 € pour frais de recouvrement. Aucun escompte n’est accordé pour un paiement anticipé.',
       ],
     },
     {

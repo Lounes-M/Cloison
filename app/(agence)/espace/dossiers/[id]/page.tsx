@@ -9,6 +9,7 @@ import { FormulaireComplement } from '@/components/forms/FormulaireComplement'
 import { CalendrierEcheance } from '@/components/dossiers/CalendrierEcheance'
 import { estUuidCanonique } from '@/lib/validation/uuid'
 import { SupportDossier } from '@/components/dossiers/SupportDossier'
+import { IndicesBulletin } from '@/components/dossiers/IndicesBulletin'
 import { LectureOcr } from '@/components/dossiers/LectureOcr'
 import { VerificationAvis } from '@/components/dossiers/VerificationAvis'
 import { ComparaisonRevenus } from '@/components/dossiers/ComparaisonRevenus'
@@ -22,8 +23,13 @@ import { configurationOcr } from '@/lib/ocr/openrouter'
 import { configurationComparaisonAgence } from '@/lib/ocr/extraction-revenus'
 import { estNatureLisible } from '@/lib/ocr/revenus'
 import { verification2dDocActive } from '@/lib/2ddoc/verification-agence'
+import { controleEmployeurActif, lectureProprietesPdfActive } from '@/lib/indices/activation'
 import { Complements } from '@/components/dossiers/Complements'
-import { type Complement } from '@/lib/content/complements'
+import { complements as complementsFr, type Complement } from '@/lib/content/complements'
+import { complements as complementsEn } from '@/lib/content/en/complements'
+import { JustificatifAgence } from '@/components/dossiers/JustificatifIdentite'
+import { justificatifIdentite as justificatifFr } from '@/lib/content/justificatif-identite'
+import { justificatifIdentite as justificatifEn } from '@/lib/content/en/justificatif-identite'
 import Link from 'next/link'
 import { colocation as texteColocationFr } from '@/lib/content/colocation'
 import { colocation as texteColocationEn } from '@/lib/content/en/colocation'
@@ -57,6 +63,10 @@ import { cn } from '@/lib/utils'
 import { PastillesSuivi } from '@/components/dossiers/PastillesSuivi'
 import { CandidatureLocataire } from '@/components/dossiers/CandidatureLocataire'
 import { lireCandidatures } from '@/lib/agences/candidatures'
+import { AccordBailleur } from '@/components/dossiers/AccordBailleur'
+import { lireAccordsBailleur, rubriqueBailleurVisible } from '@/lib/agences/accords-bailleur'
+import { accordBailleur as texteAccordBailleurFr } from '@/lib/content/accord-bailleur'
+import { accordBailleur as texteAccordBailleurEn } from '@/lib/content/en/accord-bailleur'
 import { candidatureComplete as candidatureCompleteFr } from '@/lib/content/candidature-complete'
 import { candidatureComplete as candidatureCompleteEn } from '@/lib/content/en/candidature-complete'
 import {
@@ -157,6 +167,8 @@ export default async function PageDossier({
   const texteColocation = choisir(langue, texteColocationFr, texteColocationEn)
   const documentsDeclares = choisir(langue, documentsDeclaresFr, documentsDeclaresEn)
   const texteExamen = choisir(langue, texteExamenFr, texteExamenEn)
+  const justificatif = choisir(langue, justificatifFr, justificatifEn)
+  const motifs = choisir(langue, complementsFr, complementsEn).motifs
   const profilsRessources = choisir(langue, profilsRessourcesFr, profilsRessourcesEn)
   const natures = choisir(langue, naturesFr, naturesEn)
   const texteCloture = choisir(langue, texteClotureFr, texteClotureEn)
@@ -188,6 +200,7 @@ export default async function PageDossier({
     { data: relances, error: erreurRelances },
     { data: planification, error: erreurPlanification },
     candidatures,
+    accordsBailleur,
   ] = await Promise.all([
     supabase
       .from('dossiers')
@@ -205,7 +218,7 @@ export default async function PageDossier({
       .maybeSingle(),
     supabase
       .from('pieces')
-      .select('id, type, taille_octets, depose_le, nombre_documents')
+      .select('id, type, type_reel, taille_octets, depose_le, nombre_documents')
       .eq('dossier_id', id)
       .order('depose_le', { ascending: true }),
     supabase.rpc('journal_du_dossier', {
@@ -234,6 +247,8 @@ export default async function PageDossier({
     // La candidature du locataire (0112), d'appoint elle aussi : sans elle,
     // la fiche s'affiche comme avant.
     lireCandidatures(supabase, [id]),
+    // Les liens envoyes au bailleur (0117), d'appoint aussi.
+    lireAccordsBailleur(supabase, id),
   ])
 
   if (
@@ -444,6 +459,18 @@ export default async function PageDossier({
           { id: 'engagement', titre: interfaceEspace.engagement },
           { id: 'pieces', titre: interfaceEspace.pieces },
           { id: 'decision', titre: interfaceEspace.decision },
+          ...(rubriqueBailleurVisible(
+            String(d.statut),
+            agence.statut === 'verifiee',
+            accordsBailleur.accords,
+          )
+            ? [
+                {
+                  id: 'bailleur',
+                  titre: choisir(langue, texteAccordBailleurFr, texteAccordBailleurEn).agence.titre,
+                },
+              ]
+            : []),
           ...(process.env.SIGNATURE_PARCOURS_ENABLED === 'true'
             ? [{ id: 'signature', titre: texteSignature.titre }]
             : []),
@@ -729,6 +756,20 @@ export default async function PageDossier({
                 {verification2dDocActive() && p.type === 'avis_imposition' ? (
                   <VerificationAvis pieceId={String(p.id)} />
                 ) : null}
+                {/* Le 2D-Doc ne couvre pas le bulletin de paie : deux indices, a la demande (ADR 0039). */}
+                {p.type === 'bulletin_paie' &&
+                (controleEmployeurActif() || lectureProprietesPdfActive()) ? (
+                  <IndicesBulletin
+                    pieceId={String(p.id)}
+                    pdf={p.type_reel === 'application/pdf'}
+                    employeur={controleEmployeurActif()}
+                    proprietes={lectureProprietesPdfActive()}
+                  />
+                ) : null}
+                {/* Le garant a pu deposer un justificatif France Identite : ce que l'agence y controle (ADR 0038). */}
+                {p.type === 'piece_identite' ? (
+                  <JustificatifAgence texte={justificatif} motif={motifs.copie_titre} />
+                ) : null}
                 <ExamenPiece
                   dossierId={id}
                   pieceId={String(p.id)}
@@ -747,7 +788,12 @@ export default async function PageDossier({
                 {['depot_en_cours', 'complet', 'garant_insuffisant', 'transmis'].includes(
                   String(d.statut),
                 ) && !demandes?.some((c) => c.piece_initiale === p.id) ? (
-                  <FormulaireComplement dossierId={id} cible={String(p.id)} operation="demander" />
+                  <FormulaireComplement
+                    dossierId={id}
+                    cible={String(p.id)}
+                    operation="demander"
+                    nature={String(p.type)}
+                  />
                 ) : null}
               </li>
             ))}
@@ -799,6 +845,16 @@ export default async function PageDossier({
           </a>
         </section>
       ) : null}
+
+      {/* Le meme contenu, envoye au bailleur par un lien auquel il repond (0117). */}
+      <AccordBailleur
+        dossierId={id}
+        statut={String(d.statut)}
+        demonstration={Boolean(d.demonstration)}
+        agenceVerifiee={agence.statut === 'verifiee'}
+        accords={accordsBailleur.accords}
+        panne={accordsBailleur.panne}
+      />
 
       {d.statut === 'transmis' && !d.demonstration ? (
         <section className="panneau-espace mt-8">

@@ -9,6 +9,7 @@ import { courrielsRappels as tEn, courrielsRelanceLocataire as lEn } from '@/lib
 import { choisir, lien, locale, type Langue } from '@/lib/i18n'
 import { languesCourriels } from '@/lib/langue-preferee'
 import { composerCourriel, type Corps } from './gabarit'
+import { demandeDePresentation } from './livraison-liens'
 import { jourDeParis, estJourFerie } from '@/lib/exploitation/jours-feries.mjs'
 const rappel = z.object({
   id: z.uuid(),
@@ -50,12 +51,19 @@ export async function preparerRappels(
     // le lit dans sa langue.
     const langue = (await languesCourriels(db, r.dossier_id, [r.email]))(r.email)
     const t = choisir(langue, tFr, tEn)
+    // Une candidature dont le garant n'a pas encore repondu a la demande de
+    // presentation (0115) : il n'a rien a y deposer, il a une reponse a donner.
+    const agence =
+      r.nature === 'depot' ? await demandeDePresentation(db, r.dossier_id, false) : null
+    const message = agence
+      ? { sujet: t.presentation.sujet, texte: t.presentation.texte(agence) }
+      : t[r.nature]
     const corps = composerCourriel(
       {
         langue,
         espace: r.nature === 'depot' ? 'garant' : 'agence',
-        sujet: t[r.nature].sujet,
-        paragraphes: [t[r.nature].texte],
+        sujet: message.sujet,
+        paragraphes: [message.texte],
         ...(r.nature !== 'depot'
           ? { bouton: { url: `${adresseDuSite()}/espace/dossiers/${r.dossier_id}` } }
           : {}),
@@ -66,7 +74,7 @@ export async function preparerRappels(
       },
       adresseDuSite(),
     )
-    if (!(await mettreEnFile(db, r.id, r.email, t[r.nature].sujet, corps))) echecs++
+    if (!(await mettreEnFile(db, r.id, r.email, message.sujet, corps))) echecs++
   }
   // Les relances du locataire ont leur propre lecture : `rappels_a_preparer`
   // garde le contrat que connaissait le code precedent.

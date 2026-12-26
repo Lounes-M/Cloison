@@ -49,6 +49,8 @@ export const statutsSansAgence: Record<string, string> = {
     'All the documents are there and your guarantor is eligible. Attach your file to your agency, below, so that it can view it and decide.',
   garant_insuffisant:
     'The income declared by this guarantor is not enough for this rent. To ask someone else, open a new file. This guarantor’s data stays in their own file.',
+  invitation:
+    'All the documents are there and your guarantor is eligible. Your agency is invited: your file will be linked to it as soon as it is verified on Cloison.',
 }
 
 export const espace: Textes<typeof Fr.espace> = {
@@ -113,6 +115,8 @@ export const resteAFaire: Textes<typeof Fr.resteAFaire> = {
     'Nothing to do on your side on this file. What comes next is settled with the agency, or by opening a new file.',
   attenteGarantie:
     'Nothing to do on your side here. Your agency sees the guarantee you declared and will ask you for its proof.',
+  attenteInvitation:
+    'Nothing to do on your side. Your agency is invited: your file will be linked to it as soon as it is verified. You can pass on the invitation link, further down.',
 }
 
 export const statuts: Textes<typeof Fr.statuts> = {

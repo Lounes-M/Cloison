@@ -4,6 +4,8 @@ import { verification2dDocActive } from '@/lib/2ddoc/activation'
 import { identiteEditeur as identiteEn } from '@/lib/content/en/juridique'
 import { identiteEditeur as identiteFr } from '@/lib/content/juridique'
 import { choisir, type Langue } from '@/lib/i18n'
+import { controleEmployeurActif, lectureProprietesPdfActive } from '@/lib/indices/activation'
+import { facturationMensuelle } from '@/lib/paiement/activation-mensuelle'
 
 /**
  * L'identite de l'editeur, telle que les pages juridiques l'affichent.
@@ -93,6 +95,9 @@ export function traitementsFacultatifs() {
     comparaisonAgence: process.env.COMPARAISON_IA_AGENCE === 'true',
     // Le code 2D-Doc de l'avis d'imposition : lu au depot, verifie a la demande.
     codeAvis: verification2dDocActive(),
+    // Les deux indices sur un bulletin de paie (ADR 0039), chacun sous son activation.
+    controleEmployeur: controleEmployeurActif(),
+    proprietesPdf: lectureProprietesPdfActive(),
     // Vrai seulement si l'endpoint impose est europeen : le defaut l'est, un
     // autre choix ou « aucun » ne permet plus de l'affirmer.
     lectureEnEurope:
@@ -112,6 +117,8 @@ export function traitementsFacultatifs() {
     moteurDocumentaire: process.env.DOCUMENTAIRE_DISTANT_URL?.trim()
       ? { hebergeur: lire('DOCUMENTAIRE_DISTANT_HEBERGEUR') }
       : null,
+    // La facturation mensuelle des agences (0116) : ses delais et ce que Stripe recoit du mandat.
+    facturationMensuelle: facturationMensuelle() !== null,
   }
 }
 

@@ -5,15 +5,21 @@ import { continuite as continuiteFr } from '@/lib/content/continuite'
 import { useLangue } from '@/components/langue/LangueContexte'
 import { continuite as continuiteEn } from '@/lib/content/en/continuite'
 import { choisir, type Langue } from '@/lib/i18n'
+
+import { PropositionInvitation } from './FormulairesInvitation'
+
 export function FormulaireContinuite({
   mode,
   dossierId,
   langue: langueChoisie,
   regle = false,
+  invitationEnCours = false,
 }: ({ mode: 'retrouver'; dossierId?: never } | { mode: 'agence'; dossierId: string }) & {
   langue?: Langue
   /** Le dossier est déjà réglé : ne plus dire qu’il faudra payer pour inviter le garant. */
   regle?: boolean
+  /** Le locataire a déjà invité une agence (0114) : une nouvelle invitation la remplacera. */
+  invitationEnCours?: boolean
 }) {
   const langueDuContexte = useLangue()
   const langue = langueChoisie ?? langueDuContexte
@@ -86,6 +92,18 @@ export function FormulaireContinuite({
         </button>
         {etat.message ? <p role="status">{etat.message}</p> : null}
       </form>
+      {mode === 'agence' && etat.inviter ? (
+        <div className="mt-4">
+          {/* La cle remonte le composant quand la designation change : son accord ne se reporte pas. */}
+          <PropositionInvitation
+            key={etat.inviter}
+            dossierId={dossierId}
+            designation={etat.inviter}
+            remplace={invitationEnCours}
+            langue={langue}
+          />
+        </div>
+      ) : null}
     </section>
   )
 }

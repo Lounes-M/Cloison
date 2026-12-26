@@ -1,4 +1,5 @@
 import { ExportRegistre } from '@/components/agences/ExportRegistre'
+import { FacturationMensuelle } from '@/components/agences/FacturationMensuelle'
 import { EnteteEspace } from '@/components/ui/EnteteEspace'
 import { EtatVide } from '@/components/ui/EtatVide'
 import { notFound } from 'next/navigation'
@@ -6,6 +7,12 @@ import Link from 'next/link'
 import { z } from 'zod'
 import { contexteAgence } from '@/lib/agences/contexte'
 import { payerActe } from '@/lib/paiement/action-acte'
+import { facturationMensuelle } from '@/lib/paiement/activation-mensuelle'
+import {
+  lireFacturationMensuelle,
+  moisDeParis,
+  RELEVES_PAR_PAGE,
+} from '@/lib/paiement/facturation-agence'
 import { facturation as tFr } from '@/lib/content/facturation'
 import { facturation as tEn } from '@/lib/content/en/facturation'
 import { choisir, locale } from '@/lib/i18n'
@@ -21,13 +28,16 @@ const lignes = z
       tarif_version: z.string(),
       etat: z.string(),
       anomalie: z.boolean().nullable(),
+      // Le numero de la facture mensuelle qui porte l'acte (0116), quand il y en a une.
+      releve: z.string().nullish(),
     }),
   )
   .max(20)
+const note = 'border-sky bg-sky/15 mb-5 rounded-r-xl border-l-4 px-4 py-3 text-sm leading-relaxed'
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ avant?: string; paiement?: string }>
+  searchParams: Promise<{ avant?: string; paiement?: string; releves?: string; mandat?: string }>
 }) {
   const langue = await langueEspace()
   const t = choisir(langue, tFr, tEn)
@@ -41,6 +51,18 @@ export default async function Page({
   if (r.error) throw new Error('Facturation indisponible')
   const liste = lignes.parse(r.data),
     actif = process.env.FACTURATION_ACTES_ENABLED === 'true'
+  // La facturation mensuelle (0116) s'ajoute a la page quand elle est ouverte et que la base
+  // la connait. Sinon la page garde son visage d'avant, acte par acte.
+  const ouverte = facturationMensuelle()
+  const curseur = q.releves ? z.uuid().safeParse(q.releves) : null
+  if (curseur && !curseur.success) notFound()
+  const mensuelle = ouverte
+    ? await lireFacturationMensuelle(c.supabase, ouverte.depuis, curseur?.data ?? null)
+    : null
+  // Un acte d'un mois releve part sur la facture du mois : avec un mandat, il n'a plus a
+  // se regler seul.
+  const releve = (f: (typeof liste)[number]) =>
+    Boolean(ouverte && mensuelle && moisDeParis(f.cree_le) >= ouverte.depuis)
   return (
     <div className="page-espace w-full max-w-[880px]">
       <EnteteEspace titre={t.titre} etiquette={t.etiquette}>
@@ -55,10 +77,31 @@ export default async function Page({
           {t.indisponible}
         </p>
       ) : null}
-      {!actif ? (
-        <p className="border-sky bg-sky/15 mb-5 rounded-r-xl border-l-4 px-4 py-3 text-sm leading-relaxed">
-          {t.suspendu}
+      {mensuelle && q.paiement === 'presente' ? (
+        <p role="status" className={note}>
+          {t.mensuel.releves.prelevementPresente}
         </p>
+      ) : null}
+      {mensuelle && (q.mandat === 'retire' || q.mandat === 'indisponible') ? (
+        <p role="status" className={note}>
+          {q.mandat === 'retire' ? t.mensuel.mandat.retire : t.mensuel.mandat.indisponible}
+        </p>
+      ) : null}
+      {!actif && !mensuelle ? <p className={note}>{t.suspendu}</p> : null}
+      {mensuelle ? (
+        <>
+          <FacturationMensuelle
+            langue={langue}
+            donnees={mensuelle}
+            verifiee={c.agence.statut === 'verifiee'}
+            suite={
+              mensuelle.releves.length === RELEVES_PAR_PAGE
+                ? `/espace/facturation?releves=${mensuelle.releves.at(-1)!.id}`
+                : null
+            }
+          />
+          <h2 className="mb-3 text-lg font-bold">{t.mensuel.actes.titre}</h2>
+        </>
       ) : null}
       {liste.length ? (
         <ul className="grid gap-4">
@@ -95,7 +138,16 @@ export default async function Page({
                   </dd>
                 </div>
               </dl>
-              {!f.paye_le && !f.anomalie && actif ? (
+              {f.releve ? (
+                <p className="text-muted mt-3 text-sm">{t.mensuel.actes.surFacture(f.releve)}</p>
+              ) : !f.paye_le && releve(f) ? (
+                <p className="text-muted mt-3 text-sm">{t.mensuel.actes.aVenir}</p>
+              ) : null}
+              {!f.paye_le &&
+              !f.anomalie &&
+              actif &&
+              !f.releve &&
+              !(mensuelle?.etat.mandat && releve(f)) ? (
                 <form action={payerActe} className="mt-4">
                   <input type="hidden" name="facture" value={f.id} />
                   <input type="hidden" name="montant" value={f.montant_cents} />

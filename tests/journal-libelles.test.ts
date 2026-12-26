@@ -26,6 +26,8 @@ test('chaque action du journal a un libelle pour l agence et pour le garant', as
   expect(admises).toContain('relances_reprises')
   expect(admises).toContain('code_2ddoc_verifie')
   expect(admises).toContain('comparaison_revenus')
+  expect(admises).toContain('employeur_controle')
+  expect(admises).toContain('proprietes_pdf_lues')
   for (const action of admises) {
     expect(actions[action], action).toBeTruthy()
     expect(journal.actions[action], action).toBeTruthy()

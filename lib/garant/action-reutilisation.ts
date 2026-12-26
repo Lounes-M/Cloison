@@ -1,19 +1,14 @@
 'use server'
-import { createHash } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { capaciteDepuisCookies, clientPorteurDeLien, resoudreCapacite } from '@/lib/acces/session'
 import { formulaireDuDossier } from '@/lib/acces/formulaire'
-import { clientStockage } from '@/lib/acces/stockage'
 import { estUuidCanonique } from '@/lib/validation/uuid'
-import { deposer } from '@/lib/coffre/depot'
-import { baseSupabase } from '@/lib/coffre/depot-supabase'
-import { verifierDocument } from '@/lib/coffre/validation-document'
 import { prevenirSiLeStatutAChange, statutActuel } from '@/lib/courriels/notifications'
 import { reutilisation as texteFr } from '@/lib/content/reutilisation'
 import { natureDepuis, TAILLE_MAX_DEPOT } from './validation'
 import { autoriserAnalyse } from './debit-depot'
 import { jetonDuLienSource } from './lien-source'
-import { lireOriginalGarant } from './original'
+import { copierPieceDuGarant } from './copie-piece'
 import { reutilisation as texteEn } from '@/lib/content/en/reutilisation'
 import { choisir } from '@/lib/i18n'
 import { langueEspace } from '@/lib/langue-espace'
@@ -97,37 +92,15 @@ export async function copierPiece(donnees: FormData): Promise<EtatReutilisation>
     const avant = await statutActuel(c.dbCible, c.cible.capacite.dossierId)
     if (!['ouvert', 'depot_en_cours', 'complet', 'garant_insuffisant'].includes(avant ?? ''))
       return erreur(texte.erreur)
-    const original = await lireOriginalGarant(c.dbSource, c.source, piece, TAILLE_MAX_DEPOT)
-    if (!original) return erreur(texte.erreur)
-    await verifierDocument(
-      original.contenu,
-      original.typeReel as 'application/pdf' | 'image/png' | 'image/jpeg',
-    )
-    const empreinte = createHash('sha256').update(original.contenu).digest('hex')
-    const confirmer = async () => {
-      const { data, error } = await c.dbCible
-        .from('provenances_pieces')
-        .select('piece_id,empreinte_original')
-        .eq('dossier_id', c.cible.capacite.dossierId)
-        .eq('source_piece_id', piece)
-        .maybeSingle()
-      return !error && data?.empreinte_original === empreinte && estUuidCanonique(data?.piece_id)
-    }
-    if (!(await confirmer())) {
-      const resultat = await deposer(
-        baseSupabase(
-          c.dbCible,
-          await clientStockage(c.cible.capacite, { source: c.source, piece, empreinte }),
-        ),
-        c.cible.capacite.dossierId,
-        original.nature,
-        original.contenu,
-        original.nombre,
-      )
-      // Une reponse perdue ne doit pas provoquer une seconde copie silencieuse.
-      if (!resultat.depose && !(await confirmer())) return erreur(texte.erreur)
-      if (!(await confirmer())) return erreur(texte.erreur)
-    }
+    const copiee = await copierPieceDuGarant({
+      source: c.source,
+      dbSource: c.dbSource,
+      cible: c.cible.capacite,
+      dbCible: c.dbCible,
+      piece,
+      version: 'copie-v1',
+    })
+    if (!copiee) return erreur(texte.erreur)
     await prevenirSiLeStatutAChange(c.dbCible, c.cible.capacite.dossierId, avant)
     revalidatePath('/garant')
     return { statut: 'copie' }

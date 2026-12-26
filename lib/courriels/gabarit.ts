@@ -32,6 +32,18 @@ export type Courriel = {
   /** Precisions sous le bouton : validite du lien, consigne. */
   notes?: string[]
   details?: { libelle: string; valeur: string }[]
+  /**
+   * Pourquoi ce courriel arrive a cette adresse, quand ce n'est pas un dossier
+   * qui la porte : l'invitation d'une agence (0114). Sans elle, la phrase
+   * commune du pied.
+   */
+  pourquoi?: string
+  /**
+   * Le lien par lequel le destinataire refuse tout nouveau courriel de cette
+   * sorte. Il vit au pied, a l'ecart du bouton : ce n'est pas le lien du
+   * courriel, c'est sa sortie.
+   */
+  opposition?: { url: string; libelle: string }
 }
 
 export type Corps = { text: string; html: string }
@@ -78,6 +90,10 @@ function texteBrut(c: Courriel, t: typeof gabaritFr | typeof gabaritEn): string 
   if (c.details?.length)
     lignes.push('', c.details.map((d) => `${d.libelle} : ${d.valeur}`).join('\n'))
   lignes.push('', 'Cloison', t.signature)
+  // Ce qu'un destinataire qui n'a rien demande doit pouvoir lire dans les deux
+  // versions : pourquoi on lui ecrit, et comment ne plus l'etre.
+  if (c.pourquoi) lignes.push('', c.pourquoi)
+  if (c.opposition) lignes.push('', `${c.opposition.libelle} : ${c.opposition.url}`)
   return lignes.join('\n')
 }
 
@@ -132,6 +148,11 @@ export function composerCourriel(c: Courriel, site: string): Corps {
   const logo = `CLOI<span style="display:inline-block;width:6px;height:20px;margin:0 2px;border-radius:2px;background:${COULEURS.accent};vertical-align:-3px;"></span>SON`
   const surVert = (texte: string) =>
     `<p style="margin:0 0 12px;font-family:${POLICE};font-size:13px;line-height:1.6;color:${COULEURS.clairSurVert};">${echapper(texte)}</p>`
+  const urlOpposition = c.opposition ? adresseSure(c.opposition.url) : null
+  const opposition =
+    c.opposition && urlOpposition
+      ? `<p style="margin:0 0 12px;font-family:${POLICE};font-size:13px;line-height:1.6;"><a href="${echapper(urlOpposition)}" style="color:#ffffff;text-decoration:underline;">${echapper(c.opposition.libelle)}</a></p>`
+      : ''
 
   const html = `<!doctype html>
 <html lang="${c.langue}">
@@ -162,7 +183,7 @@ ${paragraphes}${bouton}${notes}${details}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
 <tr><td style="padding:32px 0 36px;">
 <p style="margin:0 0 18px;font-family:${POLICE};font-size:15px;line-height:1.4;color:#ffffff;"><span style="display:block;margin:0 0 6px;font-size:18px;font-weight:600;">${logo}</span>${echapper(t.signature)}</p>
-${surVert(t.automatique)}${surVert(t.pourquoi)}
+${surVert(t.automatique)}${surVert(c.pourquoi ?? t.pourquoi)}${opposition}
 <p style="margin:18px 0 0;font-family:${POLICE};font-size:14px;line-height:1.6;color:#ffffff;">${pied}</p>
 </td></tr>
 </table>

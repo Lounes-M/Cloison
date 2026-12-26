@@ -3,8 +3,10 @@
  *
  * Ce module ne connait ni la base ni la personne connectee : il prend ce que
  * `preparer_synthese_bailleur` (0090) a rendu et le met en page. Le schema
- * ci-dessous est strict a dessein : il n'a pas de champ pour un revenu, et une
- * cle en trop fait echouer la lecture plutot que de voyager jusqu'au papier.
+ * de ces donnees est strict a dessein, et il vit dans `synthese-donnees`, que
+ * la page du bailleur (0117) lit aussi : il n'a pas de champ pour un revenu,
+ * et une cle en trop fait echouer la lecture plutot que de voyager jusqu'au
+ * papier.
  *
  * Une seule page, toujours : les pieces sont regroupees par nature, et il n'en
  * existe que neuf. Un dossier de quarante photos tient donc dans le meme cadre
@@ -14,66 +16,25 @@
  * part jamais tel quel : `synthese-agence` le rasterise et le filigrane.
  */
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib'
-import { z } from 'zod'
 
 import { couper, imprimable } from '@/lib/acte/pdf-cautionnement'
 import type { synthese as Fr } from '@/lib/content/synthese'
 import { locale, type Langue, type Textes } from '@/lib/i18n'
 
-const date = z.iso.datetime({ offset: true })
-const ratio = z.coerce.number().min(0).max(999.99)
+import {
+  etatActe,
+  formatsSynthese,
+  naturesExaminees,
+  type DonneesSynthese,
+} from './synthese-donnees'
 
-export const donneesSynthese = z.strictObject({
-  reference: z.string().min(1).max(40),
-  statut: z.enum(['complet', 'garant_insuffisant', 'transmis', 'signe']),
-  demonstration: z.boolean(),
-  locataire: z.string().max(240).nullable(),
-  loyer_cents: z.number().int().positive().nullable(),
-  logement: z.string().max(120).nullable(),
-  agence: z.string().min(1).max(240),
-  seuil: z.coerce.number().min(1).max(10),
-  engagement: z
-    .strictObject({
-      garant: z.string().max(241).nullable(),
-      couvre: z.enum(['loyer', 'loyer_charges']),
-      plafond_cents: z.number().int().positive().nullable(),
-      jusqu_au: z.iso.date().nullable(),
-      solidaire: z.boolean(),
-      mention_le: date.nullable(),
-      ratio: ratio.nullable(),
-      calcule_le: date.nullable(),
-    })
-    .nullable(),
-  groupe: z
-    .strictObject({ reference: z.string().min(1).max(40), ratio: ratio.nullable() })
-    .nullable(),
-  pieces: z
-    .array(
-      z.strictObject({
-        type: z.string().min(1).max(60),
-        documents: z.number().int().min(1).max(200),
-        depose_le: date,
-        examen: z.enum(['examine', 'a_revoir', 'a_examiner']).nullable(),
-        examine_le: date.nullable(),
-      }),
-    )
-    .max(400),
-  acte: z
-    .enum([
-      'preparation',
-      'a_valider',
-      'valide',
-      'document',
-      'signataire',
-      'activation',
-      'en_cours',
-      'archive',
-      'incertain',
-    ])
-    .nullable(),
-})
-
-export type DonneesSynthese = z.infer<typeof donneesSynthese>
+export {
+  donneesSynthese,
+  etatActe,
+  naturesExaminees,
+  type DonneesSynthese,
+  type NatureExaminee,
+} from './synthese-donnees'
 
 export type ContexteSynthese = {
   langue: Langue
@@ -81,57 +42,6 @@ export type ContexteSynthese = {
   /** Les libelles des natures de pieces, ceux de l'ecran de l'agence. */
   natures: Record<string, string>
   le: Date
-}
-
-type EtatExamen = 'examine' | 'a_revoir' | 'a_examiner'
-
-export type NatureExaminee = {
-  type: string
-  documents: number
-  etat: EtatExamen
-  examineLe: string | null
-}
-
-/**
- * Les pieces, regroupees par nature dans l'ordre de leur premier depot.
- *
- * Une nature n'est « examinee » que si chacune de ses pieces l'est : deux
- * bulletins lus sur trois ne font pas des bulletins examines. Une seule piece
- * a revoir l'emporte sur le reste, parce que c'est elle que le bailleur doit
- * connaitre.
- */
-export function naturesExaminees(pieces: DonneesSynthese['pieces']): NatureExaminee[] {
-  const groupes = new Map<string, NatureExaminee & { toutes: boolean }>()
-  for (const p of pieces) {
-    const g = groupes.get(p.type) ?? {
-      type: p.type,
-      documents: 0,
-      etat: 'examine' as EtatExamen,
-      examineLe: null,
-      toutes: true,
-    }
-    g.documents += p.documents
-    if (p.examen === 'a_revoir') g.etat = 'a_revoir'
-    if (p.examen !== 'examine') g.toutes = false
-    if (p.examen === 'examine' && p.examine_le && (!g.examineLe || p.examine_le > g.examineLe))
-      g.examineLe = p.examine_le
-    groupes.set(p.type, g)
-  }
-  return [...groupes.values()].map(({ toutes, ...g }) => {
-    const etat: EtatExamen = g.etat === 'a_revoir' ? 'a_revoir' : toutes ? 'examine' : 'a_examiner'
-    return { ...g, etat, examineLe: etat === 'examine' ? g.examineLe : null }
-  })
-}
-
-/** L'etat de l'acte, ramene a ce qu'un bailleur a besoin d'en savoir. */
-export function etatActe(
-  d: Pick<DonneesSynthese, 'acte' | 'statut'>,
-): keyof Textes<typeof Fr>['pdf']['actes'] {
-  if (d.acte === 'archive') return 'archive'
-  if (d.statut === 'signe') return 'signe'
-  if (d.acte === null) return 'aucun'
-  if (d.acte === 'en_cours' || d.acte === 'incertain') return d.acte
-  return 'preparation'
 }
 
 const A4 = { largeur: 595.28, hauteur: 841.89 }
@@ -160,30 +70,7 @@ export async function dessinerSynthese(d: DonneesSynthese, c: ContexteSynthese) 
   const page = doc.addPage([A4.largeur, A4.hauteur])
   let y = A4.hauteur - MARGE
 
-  const jour = (iso: string | Date) =>
-    new Date(iso).toLocaleDateString(locale(c.langue), {
-      timeZone: 'Europe/Paris',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    })
-  // Une date sans heure ne change pas de jour avec le fuseau.
-  const jourCivil = (iso: string) =>
-    new Date(`${iso}T12:00:00Z`).toLocaleDateString(locale(c.langue), {
-      timeZone: 'UTC',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    })
-  const nombre = (n: number) =>
-    n.toLocaleString(locale(c.langue), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  const euros = (cents: number) => {
-    const montant = (cents / 100).toLocaleString(locale(c.langue), {
-      minimumFractionDigits: cents % 100 ? 2 : 0,
-      maximumFractionDigits: 2,
-    })
-    return c.langue === 'en' ? `€${montant}` : `${montant} €`
-  }
+  const { jour, jourCivil, nombre, euros } = formatsSynthese(c.langue)
 
   type Style = {
     police?: PDFFont

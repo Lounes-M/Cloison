@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { contexteAgence } from './contexte'
 import { capaciteDepuisCookies, clientPorteurDeLien } from '@/lib/acces/session'
 import { formulaireDuDossier } from '@/lib/acces/formulaire'
-import { complements as complementsFr } from '@/lib/content/complements'
+import { complements as complementsFr, motifPropose } from '@/lib/content/complements'
 import { complements as complementsEn } from '@/lib/content/en/complements'
 import { choisir } from '@/lib/i18n'
 import { langueEspace } from '@/lib/langue-espace'
@@ -44,7 +44,10 @@ export async function modifierComplement(
     }
     const { data: courante, error: lecture } = await db
       .from(operation === 'demander' ? 'pieces' : 'complements_documentaires')
-      .select('id')
+      // La nature de la piece ne se lit que pour une demande : elle borne les motifs.
+      .select<string, { id: string; type?: string | null }>(
+        operation === 'demander' ? 'id,type' : 'id',
+      )
       .eq('id', cible.data)
       .eq('dossier_id', dossier.data)
       .maybeSingle()
@@ -53,6 +56,9 @@ export async function modifierComplement(
     if (operation === 'demander') {
       const motif = String(donnees.get('motif'))
       if (!Object.hasOwn(complements.motifs, motif)) return { statut: 'erreur' }
+      // La base tranche (0118) ; un motif reserve a une autre nature s'arrete ici.
+      if (!motifPropose(motif, typeof courante.type === 'string' ? courante.type : null))
+        return { statut: 'erreur' }
       rpc = 'demander_complement'
       parametres = { la_piece: cible.data, le_motif: motif }
     } else if (operation === 'fournir') {

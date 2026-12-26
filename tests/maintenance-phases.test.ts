@@ -12,6 +12,7 @@ const doubles = vi.hoisted(() => ({
   fins: vi.fn(),
   delais: vi.fn(),
   echeances: vi.fn(),
+  releves: vi.fn(),
   veille: vi.fn(),
   rpc: vi.fn(),
 }))
@@ -25,6 +26,7 @@ vi.mock('@/lib/courriels/delais-agence', () => ({ alerterDelaisAgence: doubles.d
 vi.mock('@/lib/courriels/echeances-cautionnement', () => ({
   alerterEcheancesCautionnement: doubles.echeances,
 }))
+vi.mock('@/lib/courriels/releves', () => ({ annoncerReleves: doubles.releves }))
 vi.mock('@/lib/courriels/file', () => ({ distribuerCourriels: doubles.courriels }))
 vi.mock('@/lib/exploitation/purge', () => ({ purgerCoffres: doubles.purge }))
 vi.mock('@/lib/exploitation/veille-planificateurs', () => ({
@@ -49,6 +51,7 @@ beforeEach(() => {
   doubles.fins.mockResolvedValue({ echecs: 0 })
   doubles.delais.mockResolvedValue({ echecs: 0 })
   doubles.echeances.mockResolvedValue({ echecs: 0 })
+  doubles.releves.mockResolvedValue({ echecs: 0 })
   doubles.veille.mockResolvedValue({ echecs: 0 })
 })
 afterEach(() => {
@@ -312,6 +315,54 @@ test("les alertes d'echeance de cautionnement partent apres les alertes de delai
   expect(doubles.echeances.mock.calls[0]![1]).toBe(doubles.delais.mock.calls[0]![1])
   expect(signaux).toContain(doubles.echeances.mock.calls[0]![1])
 })
+
+test('une panne des annonces de factures se voit sans arreter les courriels', async () => {
+  doubles.releves.mockRejectedValue(new Error('ADRESSE_PRIVEE'))
+  const resultat = await GET(requete())
+  expect(resultat.status).toBe(503)
+  expect((await resultat.json()).notifications.echecs).toBe(1)
+  expect(doubles.echeances).toHaveBeenCalledOnce()
+  expect(doubles.courriels).toHaveBeenCalledOnce()
+  expect(vi.mocked(console.error).mock.calls).toContainEqual([
+    '[maintenance] annonces de factures indisponibles',
+  ])
+  expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toMatch(/ADRESSE_PRIVEE/)
+})
+
+test('les annonces de factures partent apres les alertes d echeance, dans le meme budget', async () => {
+  const signaux: AbortSignal[] = []
+  doubles.client.mockImplementation(async (signal: AbortSignal) => {
+    signaux.push(signal)
+    return { rpc: doubles.rpc }
+  })
+  doubles.releves.mockResolvedValue({ echecs: 2 })
+  const resultat = await GET(requete())
+  expect(resultat.status).toBe(503)
+  expect((await resultat.json()).notifications.echecs).toBe(2)
+  expect(doubles.echeances.mock.invocationCallOrder[0]).toBeLessThan(
+    doubles.releves.mock.invocationCallOrder[0]!,
+  )
+  // Mises en file avant la distribution : elles partent avec les courriels de ce passage.
+  expect(doubles.releves.mock.invocationCallOrder[0]).toBeLessThan(
+    doubles.courriels.mock.invocationCallOrder[0]!,
+  )
+  // Le meme signal que les rappels : la phase n'ajoute rien a la duree de la route.
+  const [db, signal] = doubles.releves.mock.calls[0]!
+  expect(typeof db.rpc).toBe('function')
+  expect(signal).toBe(doubles.rappels.mock.calls[0]![1])
+  expect(signaux).toContain(signal)
+})
+
+test.each([{ echecs: -1 }, { echecs: 1.5 }, {}, null])(
+  'un compteur d annonces invalide (%j) compte comme un echec',
+  async (rendu) => {
+    doubles.releves.mockResolvedValue(rendu)
+    const resultat = await GET(requete())
+    expect(resultat.status).toBe(503)
+    expect((await resultat.json()).notifications.echecs).toBeGreaterThanOrEqual(1)
+    expect(doubles.courriels).toHaveBeenCalledOnce()
+  },
+)
 
 test('la veille des planificateurs lit avant la purge et ses alertes partent avec les courriels', async () => {
   const resultat = await GET(requete())

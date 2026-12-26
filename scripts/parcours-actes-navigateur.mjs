@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { parcourirExport } from './parcours-exports-navigateur.mjs'
 import { parcourirAccesActe } from './parcours-acces-acte-navigateur.mjs'
 import { parcourirRegistre } from './parcours-registre-navigateur.mjs'
+import { parcourirFacturation } from './parcours-facturation-navigateur.mjs'
 import {
   createCipheriv,
   createDecipheriv,
@@ -93,6 +94,55 @@ const jourDeParis = (instant = new Date()) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(instant)
 const jourPlus = (jour, n) =>
   new Date(Date.parse(`${jour}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
+// La facturation mensuelle (0116). Le premier mois releve est celui que le
+// harnais donne a l'application (FACTURATION_MENSUELLE_DEPUIS) : les actes de
+// septembre 2026 que ce parcours liste restent donc au reglement a l'acte.
+const PREMIER_MOIS_RELEVE = '2026-10-01'
+const SIREN_AGENCE = '552100554'
+// Deux factures emises : celle de novembre, dont le prelevement a ete refuse,
+// et celle d'octobre, reglee par prelevement.
+const FACTURES = [
+  {
+    id: '6f1d2c3b-4a59-4e68-9f70-8a1b2c3d4e02',
+    numero: 'F2026-000002',
+    mois: '2026-11-01',
+    rang: 1,
+    emis_le: '2026-12-02T08:00:00+00:00',
+    actes: 3,
+    total_ttc_cents: 8700,
+    deja_regle_cents: 2900,
+    net_cents: 5800,
+    echeance_le: '2027-01-01',
+    prelevement_prevu_le: '2026-12-07',
+    paye_le: null,
+    document: true,
+    moyen: null,
+    reglement: null,
+    anomalie: false,
+    dernier_echec: 'provision',
+    prelevements: 1,
+  },
+  {
+    id: '6f1d2c3b-4a59-4e68-9f70-8a1b2c3d4e01',
+    numero: 'F2026-000001',
+    mois: '2026-10-01',
+    rang: 1,
+    emis_le: '2026-11-02T08:00:00+00:00',
+    actes: 1,
+    total_ttc_cents: 2900,
+    deja_regle_cents: 0,
+    net_cents: 2900,
+    echeance_le: '2026-12-02',
+    prelevement_prevu_le: '2026-11-07',
+    paye_le: '2026-11-16T09:00:00+00:00',
+    document: true,
+    moyen: 'prelevement',
+    reglement: 'paye',
+    anomalie: false,
+    dernier_echec: null,
+    prelevements: 1,
+  },
+]
 // Ce que l'agence saisit du locataire et du logement en deposant son PDF.
 const LOCATAIRE = 'Léa Fictive'
 const LOGEMENT = '3 rue de la Recette, 75011 Paris'
@@ -126,7 +176,10 @@ export function fixtureActes(dossier, cleMaitresse, secretJwt = 'fixture') {
     journal = [],
     renouvellement = null,
     // Ce que le tableau de bord lirait des echeances proches, hors de ce parcours.
-    echeancesProches = null
+    echeancesProches = null,
+    // La facturation mensuelle (0116), telle que la base la tiendrait : ce que
+    // l'agence a saisi, son mandat, et ce qu'elle a demande.
+    mensuel = null
   const morceauxDe = (bail) =>
     morceaux.filter((m) => m.bail_id === bail.id).sort((a, b) => a.rang - b.rang)
   // Un courriel mis en file, ouvert avec la cle maitresse.
@@ -260,6 +313,15 @@ export function fixtureActes(dossier, cleMaitresse, secretJwt = 'fixture') {
       evenements = []
       journal = []
       renouvellement = null
+      mensuel = {
+        admin: true,
+        coordonnees: null,
+        mandat: null,
+        document: null,
+        demandesMandat: 0,
+        retraits: 0,
+        essais: [],
+      }
     },
     desactiver() {
       active = false
@@ -322,6 +384,25 @@ export function fixtureActes(dossier, cleMaitresse, secretJwt = 'fixture') {
     },
     remplirListes() {
       listesRemplies = true
+    },
+    /** La facturation mensuelle (0116), telle que la base la tiendrait. */
+    facturation: () => mensuel,
+    /** Les factures emises existent, avec ce document pour chacune. */
+    facturer(document) {
+      mensuel.document = document
+    },
+    /** L'agence a signe un mandat chez le prestataire. */
+    mandater() {
+      mensuel.mandat = {
+        reference: 'CLOISON-RECETTE1',
+        iban_fin: '2606',
+        pays: 'FR',
+        actif_le: '2026-10-12T09:00:00+00:00',
+      }
+    },
+    /** La page est lue par un administrateur, ou par un autre membre de l'agence. */
+    administrer(admin) {
+      mensuel.admin = admin
     },
     /** Etat final du fournisseur : PDF signe et preuve chiffres avec la cle de l'acte. */
     async archiver() {
@@ -716,8 +797,126 @@ export function fixtureActes(dossier, cleMaitresse, secretJwt = 'fixture') {
                 etat: 'litige',
                 anomalie: true,
               },
+              // Un acte porte sur une facture mensuelle (0116) nomme sa facture.
+              ...(mensuel.document
+                ? [
+                    {
+                      id: FACTURES[0].id,
+                      montant_cents: 2900,
+                      rembourse_cents: null,
+                      cree_le: '2026-11-12T10:00:00Z',
+                      paye_le: null,
+                      tarif_version: 'recette',
+                      etat: 'a_regler',
+                      anomalie: false,
+                      releve: FACTURES[0].numero,
+                    },
+                  ]
+                : []),
             ]
           : []
+      // La facturation mensuelle (0116), reduite a ce que la page en lit et en demande.
+      else if (chemin.endsWith('/rpc/ma_facturation')) {
+        assert.equal(roleDeLaRequete(req), 'authenticated')
+        assert.equal(p.depuis, PREMIER_MOIS_RELEVE, 'La page lit depuis le premier mois releve')
+        resultat = {
+          admin: mensuel.admin,
+          siren: SIREN_AGENCE,
+          coordonnees: mensuel.coordonnees,
+          mandat: mensuel.mandat,
+          mandat_en_cours: false,
+          mois: {
+            mois: `${jourDeParis().slice(0, 7)}-01`,
+            actes: mensuel.document ? 2 : 0,
+            total_cents: mensuel.document ? 5800 : 0,
+            regle_cents: 0,
+          },
+          attente: { actes: 0, total_cents: 0 },
+        }
+      } else if (chemin.endsWith('/rpc/releves_de_mon_agence')) {
+        assert.equal(p.avant, null, 'Deux factures tiennent sur la premiere page')
+        resultat = mensuel.document ? FACTURES : []
+      } else if (chemin.endsWith('/rpc/enregistrer_facturation')) {
+        // Comme la 0116 : les espaces resserres, un code postal a cinq chiffres,
+        // et un numero de TVA qui finit par le SIREN de l'agence.
+        const net = (v) =>
+          String(v ?? '')
+            .replace(/\s+/g, ' ')
+            .trim()
+        const tva =
+          String(p.la_tva ?? '')
+            .replace(/\s+/g, '')
+            .toUpperCase() || null
+        const saisie = {
+          raison_sociale: net(p.la_raison),
+          adresse: net(p.l_adresse),
+          code_postal: net(p.le_code),
+          ville: net(p.la_ville),
+          tva,
+        }
+        if (!mensuel.admin) resultat = 'refuse'
+        else if (
+          saisie.raison_sociale.length < 2 ||
+          saisie.adresse.length < 3 ||
+          !/^[0-9]{5}$/.test(saisie.code_postal) ||
+          !saisie.ville
+        )
+          resultat = 'invalide'
+        else if (tva && !(/^FR[0-9A-HJ-NP-Z]{2}[0-9]{9}$/.test(tva) && tva.endsWith(SIREN_AGENCE)))
+          resultat = 'tva'
+        else {
+          mensuel.coordonnees = saisie
+          resultat = 'enregistre'
+        }
+      } else if (chemin.endsWith('/rpc/preparer_mandat')) {
+        // La demande est reservee ; sans prestataire dans le harnais, elle n'ira pas plus loin.
+        const possible = mensuel.admin && mensuel.coordonnees
+        if (possible) mensuel.demandesMandat++
+        resultat = possible
+          ? {
+              id: randomUUID(),
+              agence: dossier,
+              client: null,
+              raison_sociale: mensuel.coordonnees.raison_sociale,
+              session: null,
+              cree_le: new Date().toISOString(),
+            }
+          : null
+      } else if (chemin.endsWith('/rpc/retirer_mandat')) {
+        resultat = mensuel.admin && Boolean(mensuel.mandat)
+        if (resultat) {
+          mensuel.mandat = null
+          mensuel.retraits++
+        }
+      } else if (chemin.endsWith('/rpc/reserver_reglement_releve')) {
+        const f = FACTURES.find((x) => x.id === p.le_releve && !x.paye_le)
+        const possible = mensuel.admin && f && (p.le_moyen === 'carte' || mensuel.mandat)
+        if (possible) mensuel.essais.push({ releve: f.id, moyen: p.le_moyen })
+        resultat = possible
+          ? {
+              id: randomUUID(),
+              releve: f.id,
+              numero: f.numero,
+              montant: f.net_cents,
+              moyen: p.le_moyen,
+              session: null,
+              paiement: null,
+              client: 'cus_recette',
+              moyen_ref: p.le_moyen === 'prelevement' ? 'pm_recette' : null,
+              mandat_ref: p.le_moyen === 'prelevement' ? 'mandate_recette' : null,
+              cree_le: new Date().toISOString(),
+            }
+          : null
+      } else if (chemin.endsWith('/rpc/document_de_mon_releve')) {
+        const f = mensuel.document && FACTURES.find((x) => x.id === p.le_releve)
+        resultat = f
+          ? {
+              numero: f.numero,
+              document: mensuel.document.toString('base64'),
+              empreinte: createHash('sha256').update(mensuel.document).digest('hex'),
+            }
+          : null
+      }
       // Le registre des cautionnements (0111), tenu sur l'acte de ce parcours.
       else if (chemin.endsWith('/rpc/cautionnements_de_mon_agence')) {
         // Un seul acte : rien ne le precede dans la pagination.
@@ -1156,6 +1355,12 @@ export async function parcourirActes(page, site, dossier, moteur, largeur, fixtu
     )
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     await auditerAccessibilite(page, `paiement-indisponible ${moteur.name()} ${largeur}`)
+    // La facturation mensuelle (0116) : les coordonnees, le mandat, les factures.
+    await parcourirFacturation(page, site, moteur, largeur, fixture, visiter, {
+      factures: FACTURES,
+      telecharger,
+      sectionTitree,
+    })
     console.log(
       `OK : acte ${moteur.name()} ${largeur}, depot chiffre, original, bail remis en deux morceaux et ouvert avant validation, consentement explicite, archive signee intacte, attestation de remise, reglement clavier et espaces archives/reglements`,
     )

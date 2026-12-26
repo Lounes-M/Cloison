@@ -12,6 +12,7 @@ export const complements: Textes<typeof Fr> = {
     illisible: 'Illegible document',
     incomplet: 'Incomplete document',
     incorrect: 'Incorrect document',
+    copie_titre: 'Copy of the identity card or passport expected',
   },
   etats: {
     demande: 'New document expected',

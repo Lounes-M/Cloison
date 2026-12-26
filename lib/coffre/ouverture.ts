@@ -3,7 +3,8 @@ import 'server-only'
 import { ouvrirMaitresse } from './rotation-maitresse'
 import { ouvrir } from './enveloppe'
 import { rasteriser, rasteriserAvecPages } from './rasterisation'
-import { traiterDocument } from './traitement-document'
+import { lireProprietesDuDocument, traiterDocument } from './traitement-document'
+import type { ProprietesDocumentaires } from './reponse-document'
 import type { TypeAccepte } from './type-reel'
 
 /**
@@ -160,6 +161,44 @@ export async function lireCodePourLAgence(
     return await traiterDocument(contenu, piece.typeReel, '', 'lire_code')
   } catch {
     console.error('[coffre] lecture du code impossible')
+    return null
+  }
+}
+
+/**
+ * Lit ce que le fichier d'une piece declare de lui-meme, pour l'AGENCE : le
+ * logiciel qui l'a produit, ses dates, le nombre de fois ou il a ete
+ * enregistre. Ni page, ni texte, ni titre ne sortent du moteur, et l'agence
+ * ne recoit toujours pas l'original.
+ *
+ * Meme regle que pour le code d'un avis : aucune inscription ici, la
+ * reservation en base l'a faite avant tout dechiffrement.
+ *
+ * `'image'` : la piece n'est pas un PDF et n'a rien a declarer ; elle n'est
+ * alors ni telechargee ni dechiffree. `null` : la piece n'a pas pu etre lue.
+ */
+export async function lireProprietesPourLAgence(
+  base: Pick<OuvertureBase, 'piece' | 'cleScellee' | 'telecharger'>,
+  pieceId: string,
+): Promise<ProprietesDocumentaires | 'image' | null> {
+  const piece = await base.piece(pieceId)
+  if (!piece) return null
+  if (piece.typeReel !== 'application/pdf') return 'image'
+  const scellee = await base.cleScellee(piece.dossierId)
+  if (!scellee) return null
+  const scelle = await base.telecharger(piece.chemin)
+  if (!scelle) return null
+  let contenu: Buffer
+  try {
+    contenu = ouvrir(scelle, ouvrirMaitresse(scellee))
+  } catch {
+    console.error('[coffre] dechiffrement impossible')
+    return null
+  }
+  try {
+    return await lireProprietesDuDocument(contenu, piece.typeReel)
+  } catch {
+    console.error('[coffre] lecture des proprietes impossible')
     return null
   }
 }

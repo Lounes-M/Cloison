@@ -28,6 +28,14 @@ const COMPTEURS = [
   // La candidature complete (0112).
   'garanties_declarees',
   'dossiers_locataire_partages',
+  // L'invitation de l'agence (0114).
+  'origine_invitation',
+  'agences_invitees',
+  'bailleurs_particuliers',
+  // Candidater ailleurs (0115).
+  'candidatures_ailleurs',
+  'dossiers_presentes',
+  'presentations_refusees',
 ]
 
 /**

@@ -157,6 +157,26 @@ await assert.rejects(
 assert.equal((await traiterDocumentIsole(demande(pdf, 'application/pdf'), image)).length, 0)
 console.log('OK : vrai moteur PDF PNG JPEG, rasterisation, document malforme et reprise')
 
+// Les proprietes d'un PDF sortent du conteneur relues champ par champ. Le
+// fichier d'essai vient d'etre ecrit une fois, par une bibliotheque qui se nomme.
+const proprietes = JSON.parse(
+  (await traiterDocumentIsole(demande(pdf, 'application/pdf', 'lire_proprietes'), image)).toString(
+    'utf8',
+  ),
+)
+assert.equal(proprietes.enregistrements, 1)
+assert.match(proprietes.producteur, /pdf-lib/)
+assert.match(proprietes.creeLe, /^20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/)
+assert.equal(proprietes.signe, false)
+// Une image n'a pas de proprietes a lire : la demande est refusee.
+await assert.rejects(
+  traiterDocumentIsole(
+    demande(createCanvas(80, 80).toBuffer('image/png'), 'image/png', 'lire_proprietes'),
+    image,
+  ),
+)
+console.log('OK : proprietes d un PDF lues dans le conteneur, image refusee')
+
 // Contre-preuves natives : le garde initial doit refuser un profil relache.
 for (const retirer of [
   '--read-only',

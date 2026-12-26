@@ -5,9 +5,14 @@ import {
 } from './parcours-reutilisation-navigateur.mjs'
 import { fixtureCandidature } from './parcours-candidature-navigateur.mjs'
 import { fixtureDeparts } from './parcours-departs-navigateur.mjs'
+import { fixtureInvitation } from './parcours-invitation-navigateur.mjs'
+import { fixtureAilleurs } from './parcours-ailleurs-navigateur.mjs'
+import { fixtureBailleur } from './parcours-bailleur-navigateur.mjs'
 import { parcourirBrouillon } from './parcours-brouillon-navigateur.mjs'
 import { parcourirOcrSelectif } from './parcours-ocr-selectif.mjs'
 import { parcourirDepot } from './parcours-depot-navigateur.mjs'
+import { parcourirJustificatif } from './parcours-justificatif-navigateur.mjs'
+import { parcourirIndices } from './parcours-indices-navigateur.mjs'
 import { parcourirCalendrier } from './parcours-calendrier-navigateur.mjs'
 import { parcourirPilotage } from './parcours-pilotage-navigateur.mjs'
 import { parcourirQr } from './parcours-qr-navigateur.mjs'
@@ -62,6 +67,15 @@ let brouillon = null
 let clesConnecteurs = []
 let examensDocumentaires = [],
   examenConflit = false
+// Le justificatif France Identite (ADR 0038) : la piece deposee devient une
+// piece d'identite, dont l'agence peut attendre la copie, ou que le garant a
+// copiee depuis un autre de ses dossiers.
+let justificatif = { identite: false, copieDemandee: false, copiee: false },
+  demandesDeRemplacement = []
+// Les indices sur un bulletin de paie (ADR 0039) : le fichier depose est un
+// PDF ou une image, et la base refuse chaque reservation, que l'on consigne.
+let indices = { image: false },
+  reservationsIndices = []
 const collegue = '22222222-2222-4222-8222-222222222222'
 let filtreDossiers = new URLSearchParams()
 let preference = { mode: 'tous', revision: null },
@@ -85,6 +99,9 @@ const reutilisation = await fixtureReutilisation(id)
 const actes = fixtureActes(id, cleFictive)
 const candidature = fixtureCandidature(id)
 const departs = fixtureDeparts(id)
+const invitation = fixtureInvitation(id, cleFictive)
+const ailleurs = await fixtureAilleurs(id, cleFictive)
+const bailleur = fixtureBailleur(id, cleFictive)
 const api = createServer(async (req, res) => {
   if (lenteur) await new Promise((r) => setTimeout(r, lenteur))
   const blocs = []
@@ -94,6 +111,9 @@ const api = createServer(async (req, res) => {
   if (reutilisation.traiter(req, res, brut)) return
   if (candidature.traiter(req, res, brut)) return
   if (departs.traiter(req, res, brut)) return
+  if (invitation.traiter(req, res, brut)) return
+  if (ailleurs.traiter(req, res, brut)) return
+  if (bailleur.traiter(req, res, brut)) return
   const entree = blocs.length ? JSON.parse(brut.toString('utf8')) : {}
   res.setHeader('Content-Type', 'application/json')
   const url = new URL(req.url, 'http://127.0.0.1'),
@@ -203,8 +223,15 @@ const api = createServer(async (req, res) => {
   else if (path.endsWith('/rpc/regler_ma_langue') || path.endsWith('/rpc/regler_langue_dossier'))
     valeur = true
   else if (path.endsWith('/rpc/ma_langue') || path.endsWith('/rpc/langue_dossier')) valeur = null
+  // Ni recherche ni presentation hors de leur parcours (0115) : `null`, ce que la
+  // base rend a qui n'en a pas. L'ecran garde alors sa propre regle de paiement.
+  else if (path.endsWith('/rpc/mes_candidatures') || path.endsWith('/rpc/mes_presentations'))
+    valeur = null
   // Connecteur Apimo ouvert sur le serveur, agence sans identifiants : rien ne part chez Apimo.
   else if (path.endsWith('/rpc/acces_apimo')) valeur = null
+  // Aucun lien envoye au bailleur hors de son parcours (0117) : la fiche propose l'envoi.
+  else if (path.endsWith('/rpc/accords_bailleur_du_dossier'))
+    valeur = { envoi: 'ouvert', liens: [] }
   else if (path.endsWith('/rpc/etat_codes_recuperation')) valeur = jeuCodes
   else if (path.endsWith('/rpc/remplacer_codes_recuperation')) {
     assert.equal(entree.empreintes.length, 10)
@@ -235,15 +262,39 @@ const api = createServer(async (req, res) => {
     valeur = [
       {
         id,
-        type: 'bulletin_paie',
+        type: justificatif.identite ? 'piece_identite' : 'bulletin_paie',
+        type_reel: indices.image ? 'image/jpeg' : 'application/pdf',
         taille_octets: 100,
         nombre_documents: 1,
         depose_le: new Date().toISOString(),
       },
     ]
+  else if (path.endsWith('/rpc/demander_complement')) {
+    demandesDeRemplacement.push(entree)
+    valeur = true
+  } else if (path === '/rest/v1/provenances_pieces')
+    valeur = justificatif.copiee ? [{ piece_id: id }] : []
+  else if (path === '/rest/v1/complements_documentaires' && justificatif.copieDemandee)
+    valeur = [
+      {
+        id: collegue,
+        dossier_id: id,
+        nature: 'piece_identite',
+        motif: 'copie_titre',
+        etat: 'demande',
+        piece_initiale: id,
+        piece_fournie: null,
+        cree_le: new Date().toISOString(),
+        attendu_depuis: new Date().toISOString(),
+      },
+    ]
   else if (path.endsWith('/rpc/journaliser')) valeur = id
   else if (path.endsWith('/rpc/reserver_lecture_ocr')) valeur = false
-  else if (path.endsWith('/rpc/responsables_des_dossiers'))
+  else if (path.endsWith('/rpc/reserver_indice_bulletin')) {
+    // Refusee : la vraie route s'arrete la, sans appel a l'annuaire ni dechiffrement.
+    reservationsIndices.push(entree)
+    valeur = false
+  } else if (path.endsWith('/rpc/responsables_des_dossiers'))
     valeur = [
       {
         dossier_id: id,
@@ -540,10 +591,16 @@ const next = spawn(
       SUPABASE_JWT_SECRET: 'fixture',
       CLE_MAITRESSE: cleFictive.toString('base64'),
       OCR_ACTIVE: 'true',
+      // Les deux indices sur un bulletin de paie (ADR 0039), ouverts pour leur parcours.
+      CONTROLE_EMPLOYEUR_ACTIF: 'true',
+      LECTURE_PROPRIETES_PDF_ACTIVE: 'true',
       CONNECTEUR_APIMO: 'true',
       SIGNATURE_PARCOURS_ENABLED: 'true',
       // Reglement ouvert sans cle Stripe : la reservation aboutit au refus prudent.
       FACTURATION_ACTES_ENABLED: 'true',
+      // La facturation mensuelle (0116), ouverte de meme, depuis octobre 2026.
+      FACTURATION_MENSUELLE_ENABLED: 'true',
+      FACTURATION_MENSUELLE_DEPUIS: '2026-10',
       SIGNATURE_ENVIRONMENT: 'sandbox',
       SIGNATURE_REGISTRE_ENABLED: 'true',
       ACTE_MODELE_VERSION: 'recette-v1',
@@ -748,6 +805,9 @@ try {
             actes,
             candidature,
             departs,
+            invitation,
+            ailleurs,
+            bailleur,
           )
           await parcourirBrouillon(page, relais.site, moteur, largeur, {
             reinitialiser: () => {
@@ -756,6 +816,30 @@ try {
             lire: () => brouillon,
           })
           await parcourirDepot(page, relais.site, moteur, largeur)
+          // Le parcours d'interface finit sur une session abaissee au premier
+          // facteur, et les parcours du second facteur, plus bas, la reprennent
+          // telle quelle. Les deux qui suivent ouvrent la fiche du dossier cote
+          // agence, que cette session renvoie a `/connexion/securite` : ils
+          // jouent sous la session complete, puis rendent la session abaissee.
+          const abaissee = (await contexte.cookies(relais.site)).find(
+            (c) => c.name === 'sb-127-auth-token',
+          )
+          assert(abaissee, 'Session absente avant le parcours du justificatif')
+          await poserSession(session)
+          await parcourirJustificatif(page, relais.site, id, moteur, largeur, {
+            regler: (valeur) => {
+              justificatif = valeur
+            },
+            demandes: () => demandesDeRemplacement,
+          })
+          await parcourirIndices(page, relais.site, id, moteur, largeur, {
+            regler: (valeur) => {
+              indices = valeur
+            },
+            reservations: () => reservationsIndices,
+            amont: site,
+          })
+          await contexte.addCookies([abaissee])
           await parcourirReutilisation(page, relais.site, moteur, largeur, reutilisation)
           await parcourirChoixMfa(page, relais.site, moteur, largeur, {
             preparer: (facteurs) => {

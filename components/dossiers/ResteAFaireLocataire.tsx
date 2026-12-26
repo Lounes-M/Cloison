@@ -29,7 +29,9 @@ export async function ResteAFaireLocataire({
         ? t.attenteInsuffisant
         : attente === 'garantie'
           ? t.attenteGarantie
-          : t.attente
+          : attente === 'invitation'
+            ? t.attenteInvitation
+            : t.attente
 
   return (
     <section aria-labelledby="reste-a-faire" className="panneau-espace mt-8">

@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 const { executer } = vi.hoisted(() => ({ executer: vi.fn() }))
 vi.mock('@/lib/coffre/processus-limite', () => ({ executerProcessus: executer }))
-import { traiterDocument } from '@/lib/coffre/traitement-document'
+import { lireProprietesDuDocument, traiterDocument } from '@/lib/coffre/traitement-document'
 
 beforeEach(() => executer.mockReset())
 
@@ -191,4 +191,51 @@ test('un budget propre est transmis au moteur local, et lui seul', async () => {
     await traiterDocument(pdf, 'application/pdf', '', 'lire_code', false, delai)
     expect(executer.mock.calls[0]).toHaveLength(2)
   }
+})
+
+const proprietes = {
+  producteur: 'Moteur PDF fictif 3.2',
+  createur: 'Paie fictive 12',
+  creeLe: '2026-11-28T09:30:00Z',
+  modifieLe: null,
+  xmpProducteur: null,
+  xmpOutil: null,
+  xmpCreeLe: null,
+  xmpModifieLe: null,
+  enregistrements: 1,
+  signe: false,
+}
+
+test('la lecture des proprietes demande cette seule operation, sans filigrane ni pagination', async () => {
+  executer.mockResolvedValue(Buffer.from(JSON.stringify({ ok: true, proprietes })))
+  expect(await lireProprietesDuDocument(pdf, 'application/pdf')).toEqual(proprietes)
+  expect(executer.mock.calls[0]).toHaveLength(2)
+  expect(JSON.parse(executer.mock.calls[0]![1].toString())).toEqual({
+    operation: 'lire_proprietes',
+    type: 'application/pdf',
+    filigrane: '',
+    contenu: pdf.toString('base64'),
+  })
+})
+
+test.each([
+  { ok: true },
+  { ok: true, proprietes, pdf: pdf.toString('base64') },
+  { ok: true, proprietes, code: '' },
+  { ok: true, proprietes: { ...proprietes, titre: 'Bulletin de paie de Mme Dupont' } },
+  { ok: true, proprietes: { ...proprietes, producteur: 'Bulletin\nde Mme Dupont' } },
+  { ok: true, pdf: pdf.toString('base64') },
+  { ok: true, code: code.toString('base64') },
+])('la lecture des proprietes refuse une sortie inattendue : %j', async (reponse) => {
+  executer.mockResolvedValue(Buffer.from(JSON.stringify(reponse)))
+  await expect(lireProprietesDuDocument(pdf, 'application/pdf')).rejects.toThrow(/invalide/)
+})
+
+test('un refus du moteur pour les proprietes garde le message controle', async () => {
+  executer.mockResolvedValue(Buffer.from(JSON.stringify({ ok: false, pages: null })))
+  await expect(lireProprietesDuDocument(pdf, 'image/png')).rejects.toThrow(
+    'Document invalide ou trop volumineux a traiter',
+  )
+  executer.mockResolvedValue(Buffer.from('revenu_12345'))
+  await expect(lireProprietesDuDocument(pdf, 'application/pdf')).rejects.not.toThrow('revenu_12345')
 })

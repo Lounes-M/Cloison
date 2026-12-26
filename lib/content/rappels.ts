@@ -40,6 +40,16 @@ export const courrielsRappels = {
     texte:
       'Le garant de ce dossier a reçu ses trois relances automatiques sans reprendre son dépôt. Cloison ne le relancera plus : un contact direct peut débloquer la situation. Le dossier porte la mention « Relances épuisées » dans votre espace.',
   },
+  /**
+   * La relance de dépôt d’une candidature dont le garant n’a pas encore
+   * répondu à la demande de présentation (migration 0115) : il n’a rien à y
+   * déposer, il a une réponse à donner depuis sa candidature d’origine.
+   */
+  presentation: {
+    sujet: 'Une demande Cloison attend votre réponse',
+    texte: (agence: string) =>
+      `Le locataire dont vous êtes garant vous a demandé de présenter votre dossier à ${agence}, et sa demande attend votre réponse. Ouvrez votre espace avec le lien reçu avec cette demande pour accepter ou refuser. Si ce lien a expiré, demandez au locataire de vous renvoyer la demande depuis son espace. Aucun justificatif ne doit être envoyé par courriel.`,
+  },
   reference: 'Référence du dossier',
   expiration: 'Échéance de conservation',
 }

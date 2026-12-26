@@ -11,8 +11,9 @@ import { env } from '@/lib/env'
 /**
  * Stripe, et rien que Stripe.
  *
- * Ce module est le seul du depot a importer la bibliotheque, et le test des
- * invariants l'y tient : `lib/paiement/` ne s'importe jamais depuis ce qui
+ * Ce module construit le client de la bibliotheque, et `stripe-releves` (la
+ * facturation mensuelle) le lui emprunte. Le test des invariants tient la
+ * bibliotheque dans `lib/paiement/`, qui ne s'importe jamais depuis ce qui
  * s'execute pour le garant. Le garant ne paie jamais, sinon ca ne part pas.
  *
  * Checkout hebergee : aucune donnee de carte ne passe par nous, ce qui est
@@ -23,7 +24,7 @@ import { env } from '@/lib/env'
 /** Version d'API figee : une montee du SDK ne la change jamais en silence. */
 const VERSION_API = '2026-11-18.endive'
 
-function stripe(): Stripe {
+export function stripe(): Stripe {
   return new Stripe(env.stripeSecretKey, {
     apiVersion: VERSION_API,
     timeout: 5000,
@@ -38,7 +39,7 @@ function stripe(): Stripe {
  * les deux modes ne se melangent jamais. Le mode test reste refuse sur le
  * deploiement de production Vercel, ou une carte d'essai ne doit rien regler.
  */
-function modeLiveAttendu(): boolean {
+export function modeLiveAttendu(): boolean {
   const cle = env.stripeSecretKey
   if (/^[sr]k_live_/.test(cle)) return true
   if (/^[sr]k_test_/.test(cle) && process.env.VERCEL_ENV !== 'production') return false

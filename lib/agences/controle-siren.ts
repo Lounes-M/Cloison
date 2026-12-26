@@ -17,7 +17,8 @@ import { fetchBorne } from '@/lib/http/fetch-borne'
  *  - seul le SIREN part, vers un service de l'Etat, sans cle ni compte.
  */
 
-const ANNUAIRE = 'https://recherche-entreprises.api.gouv.fr/search'
+/** L'annuaire public des entreprises ; le controle d'un employeur l'interroge aussi. */
+export const ANNUAIRE = 'https://recherche-entreprises.api.gouv.fr/search'
 
 export type ControleSiren =
   | { etat: 'indisponible' }

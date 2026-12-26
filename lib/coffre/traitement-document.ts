@@ -4,10 +4,47 @@ import { executerProcessus } from './processus-limite'
 import { configurationMoteurDistant, executerMoteurDistant } from './moteur-distant'
 import type { TypeAccepte } from './type-reel'
 
-import { lireReponseDocumentaire } from './reponse-document'
+import {
+  lireProprietesDocumentaires,
+  lireReponseDocumentaire,
+  type ProprietesDocumentaires,
+} from './reponse-document'
 
 /** Le budget par defaut de `executerProcessus`. */
 const DELAI_LOCAL = 15_000
+
+/** Service confine si configure, sans repli local ; processus local sinon. */
+async function executer(demande: Buffer, delai?: number): Promise<Buffer> {
+  const distant = configurationMoteurDistant()
+  const script = join(process.cwd(), 'workers', 'document.mjs')
+  // Un budget ne peut que raccourcir l'attente ; mal forme ou plus long que
+  // celui du moteur, il est ignore.
+  return distant
+    ? executerMoteurDistant(demande, distant, delai)
+    : delai !== undefined && delai > 0 && delai < DELAI_LOCAL
+      ? executerProcessus(script, demande, { delai })
+      : executerProcessus(script, demande)
+}
+
+/**
+ * Les proprietes qu'un PDF declare de lui-meme (logiciel, dates, nombre
+ * d'enregistrements), lues dans le moteur et relues champ par champ. Une
+ * image n'en a pas : le moteur refuse la demande.
+ */
+export async function lireProprietesDuDocument(
+  contenu: Buffer,
+  type: TypeAccepte,
+): Promise<ProprietesDocumentaires> {
+  const demande = Buffer.from(
+    JSON.stringify({
+      operation: 'lire_proprietes',
+      type,
+      filigrane: '',
+      contenu: contenu.toString('base64'),
+    }),
+  )
+  return lireProprietesDocumentaires(await executer(demande))
+}
 
 /**
  * `delai` : un budget plus court que celui du moteur, en millisecondes, pour
@@ -45,16 +82,7 @@ export async function traiterDocument(
       ...(pagination ? { pagination: true } : {}),
     }),
   )
-  // Service confine si configure, sans repli local ; processus local sinon.
-  const distant = configurationMoteurDistant()
-  const script = join(process.cwd(), 'workers', 'document.mjs')
-  // Un budget ne peut que raccourcir l'attente ; mal forme ou plus long que
-  // celui du moteur, il est ignore.
-  const sortie = distant
-    ? await executerMoteurDistant(demande, distant, delai)
-    : delai !== undefined && delai > 0 && delai < DELAI_LOCAL
-      ? await executerProcessus(script, demande, { delai })
-      : await executerProcessus(script, demande)
+  const sortie = await executer(demande, delai)
   return pagination
     ? lireReponseDocumentaire(sortie, 'rasteriser', true)
     : lireReponseDocumentaire(sortie, operation)

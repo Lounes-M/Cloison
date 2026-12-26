@@ -9,12 +9,15 @@ const h = vi.hoisted(() => ({
   retirer: vi.fn(),
   config: vi.fn(),
   index: vi.fn(),
+  releves: vi.fn(),
 }))
 vi.mock('@/lib/acces/serveur', () => ({ clientServeur: h.client }))
 // L'index des garants (0108) est eprouve a part : ici, une doublure.
 vi.mock('@/lib/signature/acces-durable', () => ({ rattraperIndexGarants: h.index }))
 vi.mock('@/lib/signature/parcours', () => ({ traiterActe: h.traiter, chargerActe: h.charger }))
 vi.mock('@/lib/paiement/stripe', () => ({ rapprocherSessionActe: h.rapprocher }))
+// Le passage de la facturation mensuelle (0116) est eprouve a part : ici, une doublure.
+vi.mock('@/lib/paiement/releves', () => ({ traiterReleves: h.releves }))
 vi.mock('@/lib/signature/configuration-parcours', () => ({ configurationParcours: h.config }))
 vi.mock('@/lib/signature/configuration-youtrust', () => ({ clientYoutrustConfigure: () => ({}) }))
 vi.mock('@/lib/signature/configuration-docage', () => ({ clientDocageConfigure: () => ({}) }))
@@ -34,6 +37,9 @@ beforeEach(() => {
   h.config.mockReturnValue({ mode: 'sandbox' })
   vi.stubEnv('SIGNATURE_PARCOURS_ENABLED', 'false')
   vi.stubEnv('FACTURATION_ACTES_ENABLED', 'false')
+  vi.stubEnv('FACTURATION_MENSUELLE_ENABLED', 'false')
+  vi.stubEnv('FACTURATION_MENSUELLE_DEPUIS', '2027-01')
+  h.releves.mockResolvedValue({ actif: true, traites: 0, echecs: 0 })
   h.client.mockResolvedValue({
     rpc: (nom: string, ...args: unknown[]) =>
       nom === 'confirmer_traitement_actes' ? h.confirmer(nom, ...args) : h.rpc(nom, ...args),
@@ -106,10 +112,113 @@ test('la fermeture de facturation interdit les appels Stripe', async () => {
   expect(await (await paiement(requete())).json()).toEqual({ actif: false, traites: 0, echecs: 0 })
   expect(h.rapprocher).not.toHaveBeenCalled()
   expect(h.rpc).not.toHaveBeenCalled()
+  expect(h.releves).not.toHaveBeenCalled()
   expect(h.confirmer).toHaveBeenCalledWith('confirmer_traitement_actes', {
     le_nom: 'reglements',
     reussite: true,
   })
+})
+
+// La facturation mensuelle (0116) passe par la route des reglements.
+const mensuelle = () => vi.stubEnv('FACTURATION_MENSUELLE_ENABLED', 'true')
+const confirmation = (reussite: boolean) =>
+  expect(h.confirmer).toHaveBeenCalledWith('confirmer_traitement_actes', {
+    le_nom: 'reglements',
+    reussite,
+  })
+
+test('les releves passent meme quand le reglement a l acte est ferme, sous leur propre compte', async () => {
+  mensuelle()
+  h.releves.mockResolvedValue({ actif: true, traites: 4, echecs: 0 })
+  const r = await paiement(requete())
+  expect(r.status).toBe(200)
+  // `traites` reste le compte des reglements a l'acte, que le planificateur borne a trois.
+  expect(await r.json()).toEqual({ actif: false, traites: 0, echecs: 0, releves: 4 })
+  expect(h.rapprocher).not.toHaveBeenCalled()
+  expect(h.rpc).not.toHaveBeenCalled()
+  // Le passage recoit le client du serveur, ouvert avec le signal qu'il recoit lui-meme.
+  const [db, signal] = h.releves.mock.calls[0]!
+  expect(typeof db.rpc).toBe('function')
+  expect(signal).toBeInstanceOf(AbortSignal)
+  expect(h.client.mock.calls[0]![0]).toBe(signal)
+  confirmation(true)
+})
+
+test('un premier mois illisible laisse les releves fermes, sans appel', async () => {
+  mensuelle()
+  vi.stubEnv('FACTURATION_MENSUELLE_DEPUIS', '2027')
+  expect(await (await paiement(requete())).json()).toEqual({ actif: false, traites: 0, echecs: 0 })
+  expect(h.releves).not.toHaveBeenCalled()
+})
+
+test('une base d avant la migration ne montre aucun compte de releves', async () => {
+  mensuelle()
+  h.releves.mockResolvedValue({ actif: false, traites: 0, echecs: 0 })
+  const r = await paiement(requete())
+  expect(r.status).toBe(200)
+  expect(await r.json()).toEqual({ actif: false, traites: 0, echecs: 0 })
+})
+
+test('un echec des releves fait echouer le traitement, et se voit a la surveillance', async () => {
+  mensuelle()
+  h.releves.mockResolvedValue({ actif: true, traites: 2, echecs: 3 })
+  const r = await paiement(requete())
+  expect(r.status).toBe(503)
+  expect(await r.json()).toEqual({ actif: false, traites: 0, echecs: 3, releves: 2 })
+  confirmation(false)
+})
+
+test.each(['le passage', 'le client'])(
+  'une panne des releves (%s) reste un echec sans detail prive',
+  async (ou) => {
+    mensuelle()
+    if (ou === 'le passage') h.releves.mockRejectedValue(new Error('IBAN_PRIVE'))
+    // Le premier client est celui des releves ; le suivant, celui de la confirmation.
+    else h.client.mockRejectedValueOnce(new Error('IBAN_PRIVE'))
+    const r = await paiement(requete())
+    expect(r.status).toBe(503)
+    const corps = await r.json()
+    expect(corps).toEqual({ actif: false, traites: 0, echecs: 1 })
+    expect(JSON.stringify(corps)).not.toContain('IBAN_PRIVE')
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('IBAN_PRIVE')
+    if (ou === 'le client') expect(h.releves).not.toHaveBeenCalled()
+    confirmation(false)
+  },
+)
+
+test('les deux facturations partagent le budget de la route et additionnent leurs echecs', async () => {
+  mensuelle()
+  vi.stubEnv('FACTURATION_ACTES_ENABLED', 'true')
+  h.rpc.mockImplementation(async (n) => ({
+    data:
+      n === 'reglements_actes_a_rapprocher'
+        ? [
+            { id: '11111111-1111-4111-8111-111111111111', session_ref: 'cs_un' },
+            { id: '22222222-2222-4222-8222-222222222222', session_ref: 'cs_deux' },
+          ]
+        : 0,
+    error: null,
+  }))
+  h.rapprocher.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Panne privee'))
+  h.releves.mockResolvedValue({ actif: true, traites: 5, echecs: 1 })
+  const r = await paiement(requete())
+  expect(r.status).toBe(503)
+  expect(await r.json()).toEqual({ actif: true, traites: 1, echecs: 2, releves: 5 })
+  // Un seul signal pour tout le passage : les deux clients et les deux traitements.
+  const signal = h.releves.mock.calls[0]![1]
+  expect(h.client.mock.calls.slice(0, 2).map((c) => c[0])).toEqual([signal, signal])
+  expect(h.rapprocher.mock.calls.map((c) => c[2])).toEqual([signal, signal])
+})
+
+test('une panne du reglement a l acte n empeche pas les releves de passer', async () => {
+  mensuelle()
+  vi.stubEnv('FACTURATION_ACTES_ENABLED', 'true')
+  h.rpc.mockRejectedValue(new Error('Panne privee'))
+  h.releves.mockResolvedValue({ actif: true, traites: 1, echecs: 0 })
+  const r = await paiement(requete())
+  expect(r.status).toBe(503)
+  expect(await r.json()).toEqual({ actif: true, traites: 0, echecs: 1, releves: 1 })
+  expect(h.releves).toHaveBeenCalledTimes(1)
 })
 test('une erreur de conservation reste un echec sans detail prive', async () => {
   h.rpc.mockRejectedValue(new Error('DOCUMENT_PRIVE'))

@@ -10,6 +10,7 @@ import { z } from 'zod'
 
 import { consommerDebit } from '@/lib/acces/debit'
 import { clientServeur } from '@/lib/acces/serveur'
+import { verdictDePaiement } from '@/lib/candidatures/lecture'
 import { COLONNES_PAIEMENT, resteARegler } from '@/lib/locataire/paiement-requis'
 import { capaciteDepuisCookies, clientPorteurDeLien, urlDuLien } from '@/lib/acces/session'
 import { signerJeton } from '@/lib/acces/jeton'
@@ -112,8 +113,14 @@ export async function designerMonGarant(
     }
 
     // La base refuserait de toute facon d'emettre le lien (migration 0018) ;
-    // ici on le dit avant, avec les mots de l'ecran.
-    if (resteARegler(dossier)) {
+    // ici on le dit avant, avec les mots de l'ecran. Une candidature dont la
+    // recherche est deja reglee n'attend rien (0115) : la base le sait. Si sa
+    // reponse manque, on ne presume pas d'un paiement du : elle tranchera a
+    // l'emission du lien.
+    const aRegler = dossier.demonstration
+      ? false
+      : await verdictDePaiement(supabase, resteARegler(dossier))
+    if (aRegler === true) {
       return {
         statut: 'erreur',
         message: dire(

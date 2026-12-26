@@ -12,4 +12,6 @@ export const titres = {
   garant: 'Votre dépôt',
   remise: 'Vos données personnelles',
   monActe: 'Retrouver mon acte',
+  bailleur: 'Candidature présentée par votre agence',
+  bailleurInvalide: 'Lien expiré',
 } as const

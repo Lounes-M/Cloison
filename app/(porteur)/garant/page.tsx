@@ -10,7 +10,16 @@ import { SommaireDossier } from '@/components/layout/SommaireDossier'
 import { interfaceEspace as interfaceEspaceFr } from '@/lib/content/interface'
 import { SuiviSignature } from '@/components/dossiers/SuiviSignature'
 import { FormulaireReutilisation } from '@/components/forms/FormulaireReutilisation'
+import {
+  PanneauPresentations,
+  lireIssuePresentation,
+} from '@/components/dossiers/PanneauPresentations'
+import { lireMesPresentations } from '@/lib/candidatures/lecture'
 import { Complements } from '@/components/dossiers/Complements'
+import { JustificatifGarant } from '@/components/dossiers/JustificatifIdentite'
+import { piecesCopiees } from '@/lib/garant/pieces-copiees'
+import { justificatifIdentite as justificatifFr } from '@/lib/content/justificatif-identite'
+import { justificatifIdentite as justificatifEn } from '@/lib/content/en/justificatif-identite'
 import { SupportDossier } from '@/components/dossiers/SupportDossier'
 import { type Complement } from '@/lib/content/complements'
 import { redirect } from 'next/navigation'
@@ -127,6 +136,7 @@ export default async function PageGarant({
   const informationCollecte = choisir(langue, informationCollecteFr, informationCollecteEn)
   const documentsDeclares = choisir(langue, documentsDeclaresFr, documentsDeclaresEn)
   const ouTrouver = choisir(langue, ouTrouverFr, ouTrouverEn)
+  const justificatif = choisir(langue, justificatifFr, justificatifEn)
   const profilsRessources = choisir(langue, profilsRessourcesFr, profilsRessourcesEn)
   const texteMention = choisir(langue, texteMentionFr, texteMentionEn)
   const texteJournal = choisir(langue, texteJournalFr, texteJournalEn)
@@ -213,11 +223,29 @@ export default async function PageGarant({
   const attendAgence = garantAttendAgence(String(dossier.statut), faitsAgence)
   const suivi = await agenceDuDossier(supabase)
   const coloc = suivi ? await maColocation(supabase) : null
+  // Les demandes de presentation (0115) : celles qui attendent le garant dans
+  // sa candidature d'origine, et d'ou viennent ses pieces dans une candidature
+  // nee d'une presentation. Une lecture d'appoint, comme les autres.
+  const presentations = dossier.demonstration ? null : await lireMesPresentations(supabase)
 
   // La preparation reste possible pendant le depot, des qu'un plafond existe.
   // Apres transmission les conditions et la mention sont figees par la base.
   const mentionAttendue = ouvert && engagement && Number(engagement.montant_max_cents) > 0
   const deposees = (pieces ?? []) as Piece[]
+  // L'agence a dit qu'elle attend la copie d'un titre (0118) : tant que sa
+  // demande n'est pas validee, le justificatif n'est plus propose.
+  const copieDuTitreDemandee = ((demandes ?? []) as Complement[]).some(
+    (demande) => demande.motif === 'copie_titre' && demande.etat !== 'valide',
+  )
+  // Une piece d'identite copiee depuis un autre dossier (0056, 0115) peut etre
+  // un justificatif au nom d'une autre agence. La provenance ne se lit que la
+  // ou l'avis peut s'afficher : depot ouvert, piece deposee, copie non demandee.
+  const identites = deposees.filter((piece) => piece.type === 'piece_identite')
+  const copies =
+    ouvert && identites.length > 0 && !copieDuTitreDemandee
+      ? await piecesCopiees(supabase, dossierId)
+      : new Set<string>()
+  const identiteCopiee = identites.some((piece) => copies.has(piece.id))
   const profil: ProfilRessources =
     engagement?.profil_ressources === 'retraite'
       ? 'retraite'
@@ -298,6 +326,14 @@ export default async function PageGarant({
         <Icone nom="cadenas" className="mt-0.5 size-5 shrink-0" />
         <p className="text-[14px] leading-relaxed font-medium">{depot.discretion}</p>
       </div>
+
+      {presentations ? (
+        <PanneauPresentations
+          dossierId={dossierId}
+          presentations={presentations}
+          issue={lireIssuePresentation(parametres?.presentation)}
+        />
+      ) : null}
 
       {!ouvert ? (
         <div className="bg-sun outlined shadow-brut mt-8 rounded-[18px] p-6">
@@ -435,6 +471,15 @@ export default async function PageGarant({
                       </p>
                     ) : null}
                   </details>
+                ) : null}
+                {/* Une autre forme de la piece d'identite, que le garant choisit (ADR 0038). */}
+                {ouvert && nature.valeur === 'piece_identite' ? (
+                  <JustificatifGarant
+                    texte={justificatif}
+                    agence={suivi?.agence ?? null}
+                    copieDemandee={copieDuTitreDemandee}
+                    copiee={identiteCopiee}
+                  />
                 ) : null}
 
                 {siennes.length > 0 ? (

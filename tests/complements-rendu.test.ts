@@ -69,3 +69,27 @@ test('apercus optionnels des composants reels sur fixtures', async () => {
       await rendre(agence, agence ? 'fourni' : 'demande'),
     )
 })
+
+// La copie du titre (0118) : le garant lit ce que l'agence attend, pas « Document incorrect ».
+test('une demande de copie du titre se lit en clair, cote garant comme cote agence', async () => {
+  const identite = {
+    id: '66666666-6666-4666-8666-666666666666',
+    type: 'piece_identite',
+    depose_le: '2026-09-09T11:00:00Z',
+  }
+  for (const agence of [false, true]) {
+    const html = renderToStaticMarkup(
+      await Complements({
+        dossierId: '55555555-5555-4555-8555-555555555555',
+        agence,
+        modifiable: true,
+        pieces: [identite],
+        demandes: [{ ...demande, nature: 'piece_identite', motif: 'copie_titre' }],
+      }),
+    )
+    expect(html).toContain('Copie de la carte d’identité ou du passeport attendue')
+    expect(html).not.toContain('Document incorrect')
+    // Le garant y repond comme a toute demande : avec la copie deposee depuis.
+    if (!agence) expect(html).toContain(`value="${identite.id}"`)
+  }
+})
