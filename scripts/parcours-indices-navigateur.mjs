@@ -281,9 +281,12 @@ export async function parcourirIndices(page, site, id, moteur, largeur, fixture)
     await sansDebordement('logiciel sans espace')
     await capturer('logiciel-long')
 
-    // Quitter la page des yeux efface ce qui etait affiche.
+    // Quitter la page des yeux efface ce qui etait affiche. React ne rend pas
+    // pendant un evenement qu'il n'a pas distribue lui-meme, mais juste apres :
+    // on attend la disparition, comme le parcours de la lecture OCR, au lieu de
+    // compter aussitot ce qui est encore a l'ecran.
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
-    assert.equal(await panneau.getByText('Non vérifiable', { exact: true }).count(), 0)
+    await panneau.getByText('Non vérifiable', { exact: true }).waitFor({ state: 'detached' })
 
     // La vraie route des proprietes refuse de meme, et rien n'est affiche.
     reponses.proprietes = null
