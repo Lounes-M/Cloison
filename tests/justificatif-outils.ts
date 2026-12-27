@@ -19,6 +19,14 @@ const MM = 72 / 25.4
 /** Les intervalles d'octets, ecrits a largeur fixe pour etre reecrits sur place. */
 const INTERVALLE = '0 9999999999 9999999999 9999999999'
 
+/**
+ * L'instant que le fichier declare pour sa creation : celui de sa signature
+ * fictive, le jour qu'affiche la page. pdf-lib inscrirait sinon l'instant de la
+ * fabrication, a la seconde pres, et deux fabrications ne donneraient les memes
+ * octets que si elles tombent dans la meme seconde.
+ */
+const GENERE_LE = new Date('2026-12-23T11:00:00Z')
+
 /** Ce qu'un signataire laisse dans `/Contents` : un bloc DER, puis des zeros. */
 function contenuDeSignature(): string {
   let etat = 0x2545f491
@@ -67,6 +75,8 @@ export async function justificatifFictif(
   const cote = symbole.symbol.width
 
   const doc = await PDFDocument.create()
+  doc.setCreationDate(GENERE_LE)
+  doc.setModificationDate(GENERE_LE)
   const page = doc.addPage([595.28, 841.89])
   const police = await doc.embedFont(StandardFonts.Helvetica)
   const gras = await doc.embedFont(StandardFonts.HelveticaBold)

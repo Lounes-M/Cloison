@@ -1,5 +1,5 @@
 import { PDFDocument, PDFName } from 'pdf-lib'
-import { beforeAll, describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { nouvelleCle, ouvrir, sceller } from '@/lib/coffre/enveloppe'
 import { filigranePour } from '@/lib/coffre/ouverture'
@@ -89,6 +89,24 @@ describe('le fichier d essai a bien la forme d un PDF signe', () => {
     const texte = fichier('aucune').toString('latin1')
     expect(texte).not.toMatch(/\/ByteRange|\/Sig\b|\/AcroForm|ETSI\.CAdES/)
   })
+
+  test.each(['aucune', ...SIGNEES] as FormeDeSignature[])(
+    '%s : le fichier ne depend pas de l instant ou il est fabrique',
+    async (signature) => {
+      // pdf-lib date tout document qu'il cree, a la seconde pres. Si le fichier
+      // d'essai gardait cette date, deux fabrications a cheval sur un changement
+      // de seconde differeraient, et la comparaison octet pour octet ci-dessus
+      // echouerait une fois de temps en temps. Seule l'horloge est simulee : les
+      // minuteries restent vraies.
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2031-06-15T08:00:00Z') })
+      try {
+        const plusTard = await justificatifFictif(ecrire, { code: CODE, signature })
+        expect(plusTard.equals(fichier(signature))).toBe(true)
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
 })
 
 describe('le coffre recoit le justificatif tel quel', () => {
