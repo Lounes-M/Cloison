@@ -30,7 +30,7 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "clsx": "^2.1.1",
-    "jose": "^6.2.18",
+    "jose": "^6.3.1",
     "next": "^16.5.1",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
