@@ -35,6 +35,7 @@ import { reponseConsoleExploitation } from './fixture-console-exploitation.mjs'
 import { parcourirChoixMfa } from './parcours-choix-mfa.mjs'
 import { parcourirApplicationSecours } from './parcours-application-secours.mjs'
 import { parcourirCodesRecuperation } from './parcours-codes-recuperation.mjs'
+import { temoinDeBlocage, verifierTemoinDeBlocage } from './temoin-blocage-navigateur.mjs'
 
 // Auth et donnees fictives, Next et composant reels. Aucun appel IA : POST intercepte.
 const id = '11111111-1111-4111-8111-111111111111',
@@ -642,6 +643,7 @@ try {
     if (process.env.PARCOURS_OCR_SEUL === 'chromium' && moteur !== chromium) continue
     const navigateur = await moteur.launch()
     try {
+      await verifierTemoinDeBlocage(navigateur, relais)
       for (const largeur of moteur.name() === 'chromium' ? [320, 390, 1280] : [390, 1280]) {
         clesConnecteurs = []
         examensDocumentaires = []
@@ -661,6 +663,7 @@ try {
           ignoreHTTPSErrors: true,
           serviceWorkers: 'block',
         })
+        const temoin = temoinDeBlocage(contexte, relais)
         try {
           let demandes = 0,
             panne = false
@@ -884,6 +887,12 @@ try {
               })
             },
           })
+        } catch (erreur) {
+          // Un delai depasse ne dit pas ce qui manquait. Le releve l'ecrit au
+          // journal, puis l'echec suit son cours.
+          const releve = temoin.relever(erreur)
+          if (releve.length) console.error(['Au delai depasse :', ...releve].join('\n  '))
+          throw erreur
         } finally {
           await contexte.close()
         }
